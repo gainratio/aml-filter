@@ -76,3 +76,6 @@ python -m pip freeze --all --exclude-editable > "$audit_requirements"
 pip-audit --strict --progress-spinner off --requirement "$audit_requirements"
 """ }
 gate = ["lint", "typecheck", "complexity", "test"]
+
+[tool.dagger]
+base-image = "ghcr.io/gainratio/mirror/docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e"
