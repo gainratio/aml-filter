@@ -70,7 +70,11 @@ database can be discarded and rebuilt from verified bytes. Publisher/browser par
 tests pin the same public package contract:
 
 ```ts
-import { verifyEd25519, sha256Hex, SignatureError } from "@amlfilter/browser/engine";
+import {
+	verifyEd25519,
+	sha256Hex,
+	SignatureError,
+} from "@amlfilter/browser/engine";
 
 // throws SignatureError if the detached signature does not verify (fail-closed)
 await verifyEd25519(pubkeyRaw32, bytes, sigBase64);
