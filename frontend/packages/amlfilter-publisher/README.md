@@ -56,11 +56,11 @@ source-tooling compatibility; the browser does not load it.
 import { publishWatchlist, createNodeEmbedder } from "@amlfilter/publisher";
 
 await publishWatchlist({
-  entitiesJsonlPath: "./entities.jsonl",
-  version: "2026-06-19",
-  privateKey,                 // Uint8Array(32)
-  outDir: "./public/watchlist",
-  embedder: createNodeEmbedder("../app/public/models"),
+	entitiesJsonlPath: "./entities.jsonl",
+	version: "2026-06-19",
+	privateKey, // Uint8Array(32)
+	outDir: "./public/watchlist",
+	embedder: createNodeEmbedder("../app/public/models"),
 });
 ```
 
