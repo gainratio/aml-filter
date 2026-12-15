@@ -34,6 +34,16 @@
  * that very fetch (see RequestLedger). The app requests `/manifest/<hash>` only after the pointer parsed
  * and its Ed25519 signature verified; a pointer it did not accept (stalled,
  * truncated, tampered) is never followed by one.
+ *
+ * A second false alarm (2026-12-15): the @returning pass RELOADS mid-boot, and
+ * Chromium aborts the departing document's still in-flight same-origin
+ * `/assets/` worker and WASM fetches (`embedderWorker-*.js`, `sqlite3-*.wasm`)
+ * with `net::ERR_ABORTED`. Those are the app's own assets, not a broken deploy,
+ * but the smoke failed on them and rolled production back. An `/assets/`
+ * request is excused ONLY when `net::ERR_ABORTED` AND a later main-frame
+ * navigation abandoned it; an `/assets/` fetch that failed any other way — or
+ * with no later navigation — still fails the smoke. The pointer excuse above
+ * is unchanged.
  */
 
 /** What Playwright knows about a failed request, reduced to plain values. */
@@ -66,6 +76,7 @@ const DECODED_ENCODINGS: ReadonlySet<string> = new Set([
 
 const POINTER_PATH = "/bundle/origin/latest";
 const MANIFEST_PREFIX = "/bundle/origin/manifest/";
+const ASSETS_PREFIX = "/assets/";
 const ERR_ABORTED = "net::ERR_ABORTED";
 
 /** A Content-Length header as a byte count; anything but plain digits is `null`. */
@@ -75,6 +86,11 @@ export function parseContentLength(header: string | undefined): number | null {
 
 function isPointer(url: string): boolean {
 	return new URL(url).pathname === POINTER_PATH;
+}
+
+function isAsset(url: string): boolean {
+	const path = new URL(url).pathname;
+	return path.startsWith(ASSETS_PREFIX) && path.length > ASSETS_PREFIX.length;
 }
 
 function bodyArrivedWhole(facts: FailedRequestFacts): boolean {
@@ -107,13 +123,24 @@ function completedBeforeAbort(facts: FailedRequestFacts): boolean {
 	);
 }
 
+/** An app `/assets/` worker/WASM fetch a later navigation abandoned mid-flight. */
+function isAssetAbortedByNavigation(facts: FailedRequestFacts): boolean {
+	return (
+		isAsset(facts.url) &&
+		facts.errorText === ERR_ABORTED &&
+		facts.abandonedByNavigation
+	);
+}
+
 /** True only for the pointer request aborted after a whole (or, compressed,
- * app-accepted) 2xx body, or abandoned by a later page navigation. */
+ * app-accepted) 2xx body, or for the pointer or an app `/assets/` worker/WASM
+ * request abandoned by a later page navigation. */
 export function isExcusedFailedRequest(facts: FailedRequestFacts): boolean {
 	return (
-		isPointer(facts.url) &&
-		facts.errorText === ERR_ABORTED &&
-		(facts.abandonedByNavigation || completedBeforeAbort(facts))
+		(isPointer(facts.url) &&
+			facts.errorText === ERR_ABORTED &&
+			(facts.abandonedByNavigation || completedBeforeAbort(facts))) ||
+		isAssetAbortedByNavigation(facts)
 	);
 }
 

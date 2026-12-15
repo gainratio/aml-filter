@@ -109,9 +109,73 @@ describe("the pointer request a later page navigation abandoned", () => {
 	it.each([
 		"http://127.0.0.1:5273/bundle/origin/manifest/abc.json",
 		"http://127.0.0.1:5273/bundle/origin/chunk/def.bin",
-		"http://127.0.0.1:5273/assets/index-123.js",
 	])("does not excuse %s, abandoned or not", (url) => {
 		expect(isExcusedFailedRequest({ ...abandonedPointer, url })).toBe(false);
+	});
+});
+
+describe("an app /assets/ request abandoned by a later navigation", () => {
+	const abandonedAsset: FailedRequestFacts = {
+		url: "http://127.0.0.1:5273/assets/embedderWorker-abc123.js",
+		errorText: "net::ERR_ABORTED",
+		status: null,
+		finished: false,
+		receivedBodyBytes: null,
+		contentLength: null,
+		contentEncoding: null,
+		abandonedByNavigation: true,
+		manifestFollowed: false,
+	};
+
+	it("is excused for the worker script", () => {
+		expect(isExcusedFailedRequest(abandonedAsset)).toBe(true);
+	});
+
+	it("is excused for the sqlite WASM", () => {
+		expect(
+			isExcusedFailedRequest({
+				...abandonedAsset,
+				url: "http://127.0.0.1:5273/assets/sqlite3-abc123.wasm",
+			}),
+		).toBe(true);
+	});
+
+	it("is excused with a query string on the asset URL", () => {
+		expect(
+			isExcusedFailedRequest({
+				...abandonedAsset,
+				url: "http://127.0.0.1:5273/assets/embedderWorker-abc123.js?v=1",
+			}),
+		).toBe(true);
+	});
+
+	it("is NOT excused without a later navigation", () => {
+		expect(
+			isExcusedFailedRequest({
+				...abandonedAsset,
+				abandonedByNavigation: false,
+			}),
+		).toBe(false);
+	});
+
+	it.each([
+		"net::ERR_CONNECTION_RESET",
+		"net::ERR_FAILED",
+		"net::ERR_INTERNET_DISCONNECTED",
+	])("is NOT excused when it failed with %s", (errorText) => {
+		expect(isExcusedFailedRequest({ ...abandonedAsset, errorText })).toBe(
+			false,
+		);
+	});
+
+	it.each([
+		"http://127.0.0.1:5273/assets",
+		"http://127.0.0.1:5273/assets/",
+		"http://127.0.0.1:5273/other/assets/index-123.js",
+		"http://127.0.0.1:5273/bundle/origin/manifest/abc.json",
+		"http://127.0.0.1:5273/bundle/origin/chunk/def.bin",
+	])("does not excuse %s, abandoned or not", (url) => {
+		expect(isExcusedFailedRequest({ ...abandonedAsset, url })).toBe(false);
 	});
 });
 
