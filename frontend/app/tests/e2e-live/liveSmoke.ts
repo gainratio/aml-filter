@@ -75,9 +75,8 @@ function trackNavigation(page: Page): () => boolean {
 	return () => navigating;
 }
 
-/** Record every console error, uncaught exception, and failed same-origin
- * request for the lifetime of the page (see consoleNoise.ts for the one
- * excused WebKit line). */
+/** Record every console error, uncaught exception, and failed request for the
+ * lifetime of the page (see consoleNoise.ts for the one excused WebKit line). */
 export function watchConsole(page: Page): ConsoleWatch {
 	const problems: string[] = [];
 	const duringNavigation = trackNavigation(page);
