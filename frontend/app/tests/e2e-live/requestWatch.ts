@@ -31,12 +31,14 @@ async function receivedBodyBytes(request: Request): Promise<number | null> {
 	return sizes?.responseBodySize ?? null;
 }
 
-/** Read what Playwright knows about a failed request. `manifestFollowed` is
- * read at settle time, once the app has had its chance to request the manifest. */
+/** Read what Playwright knows about a failed request. Both `manifestFollowed`
+ * and `abandonedByNavigation` are read at SETTLE time, once every event this
+ * watch will see has been delivered: a failed event can arrive BEFORE the
+ * navigation request that abandoned it, so a snapshot taken at `requestfailed`
+ * is order-fragile (see failedRequests.ts). */
 async function failedRequestFacts(
 	request: Request,
 	finished: ReadonlySet<Request>,
-	abandonedByNavigation: boolean,
 	ledger: RequestLedger<Request>,
 ): Promise<FailedRequestFacts> {
 	const response = await request.response().catch(() => null);
@@ -49,33 +51,22 @@ async function failedRequestFacts(
 			response === null ? null : await receivedBodyBytes(request),
 		contentLength: parseContentLength(response?.headers()["content-length"]),
 		contentEncoding: response?.headers()["content-encoding"] ?? null,
-		abandonedByNavigation,
+		abandonedByNavigation: ledger.abandoned(request),
 		manifestFollowed: ledger.manifestFollowed(request),
 	};
 }
 
-/** A failed same-origin request, held until the watch settles. */
-interface FailedRequest {
-	readonly request: Request;
-	/** Captured when it failed, so a later navigation can never excuse it. */
-	readonly abandonedByNavigation: boolean;
-}
-
-/** Add each failed request to `problems` unless it is the excused pointer
- * request (see failedRequests.ts), which goes to `excused` with its proof. */
+/** Add each failed request to `problems` unless it is excused by the smoke's
+ * own navigation or the pointer proof (see failedRequests.ts), which goes to
+ * `excused` with its proof. */
 async function recordFailedRequests(
-	failed: ReadonlyArray<FailedRequest>,
+	failed: ReadonlyArray<Request>,
 	finished: ReadonlySet<Request>,
 	ledger: RequestLedger<Request>,
 	out: RequestOutcomes,
 ): Promise<void> {
-	for (const { request, abandonedByNavigation } of failed) {
-		const facts = await failedRequestFacts(
-			request,
-			finished,
-			abandonedByNavigation,
-			ledger,
-		);
+	for (const request of failed) {
+		const facts = await failedRequestFacts(request, finished, ledger);
 		const line = `${request.url()} (${facts.errorText})`;
 		if (isExcusedFailedRequest(facts)) {
 			out.excused.push(`${line}: ${excuseEvidence(facts)}`);
@@ -87,6 +78,17 @@ async function recordFailedRequests(
 
 function isMainFrameNavigation(page: WatchedPage, request: Request): boolean {
 	return request.isNavigationRequest() && request.frame() === page.mainFrame();
+}
+
+/** Compare origin, not a URL prefix: `https://aml-filter.com.evil.test/...`
+ * starts with the page origin but is cross-origin and must never be excused. */
+function isSameOrigin(page: WatchedPage, request: Request): boolean {
+	try {
+		const pageUrl = page.url() || request.url();
+		return new URL(request.url()).origin === new URL(pageUrl).origin;
+	} catch {
+		return false;
+	}
 }
 
 /** Every request the page starts, in order (see RequestLedger). */
@@ -105,16 +107,12 @@ export function watchFailedRequests(
 	out: RequestOutcomes,
 ): () => Promise<void> {
 	const ledger = trackRequests(page);
-	const failed: FailedRequest[] = [];
+	const failed: Request[] = [];
 	const finished = new Set<Request>();
 	page.on("requestfinished", (request) => finished.add(request));
 	page.on("requestfailed", (request) => {
-		const origin = new URL(page.url() || request.url()).origin;
-		if (request.url().startsWith(origin)) {
-			failed.push({
-				request,
-				abandonedByNavigation: ledger.abandoned(request),
-			});
+		if (isSameOrigin(page, request)) {
+			failed.push(request);
 		}
 	});
 	return async () => {

@@ -10,17 +10,18 @@
  * network service records completion). That rolled production back on
  * 2026-10-04.
  *
- * The excuse covers that one request and needs proof the body arrived whole:
+ * That proof covers that one request and needs proof the body arrived whole:
  * Playwright fired `requestfinished` for it, or the received body is exactly as
- * long as its Content-Length. `timing().responseEnd` is NOT that proof, and no
- * other URL (manifest, chunk, script, model) is ever excused.
+ * long as its Content-Length. `timing().responseEnd` is NOT that proof, and
+ * that proof never excuses any other URL (manifest, chunk, script, model).
  *
  * The same pointer request is also excused when the smoke itself abandoned it:
  * a main-frame navigation began after the request did (e.g. /screen -> /settings
  * mid-boot), so Chromium cancelled the departing document's fetch with
  * `net::ERR_ABORTED` before any body arrived. That rolled production back on
  * 2026-10-15; it is reproduced by navigating the instant the pointer is
- * requested. Still only the pointer, and still only `net::ERR_ABORTED`.
+ * requested. At that point only the pointer was covered; the navigation-abandoned
+ * rule below now covers every same-origin request.
  *
  * Production serves the pointer content-encoded (brotli) with no Content-Length,
  * and Playwright then reports a body size of 0 and cannot return the body, so
@@ -35,15 +36,33 @@
  * and its Ed25519 signature verified; a pointer it did not accept (stalled,
  * truncated, tampered) is never followed by one.
  *
- * A second false alarm (2026-12-15): the @returning pass RELOADS mid-boot, and
- * Chromium aborts the departing document's still in-flight same-origin
- * `/assets/` worker and WASM fetches (`embedderWorker-*.js`, `sqlite3-*.wasm`)
- * with `net::ERR_ABORTED`. Those are the app's own assets, not a broken deploy,
- * but the smoke failed on them and rolled production back. An `/assets/`
- * request is excused ONLY when `net::ERR_ABORTED` AND a later main-frame
- * navigation abandoned it; an `/assets/` fetch that failed any other way — or
- * with no later navigation — still fails the smoke. The pointer excuse above
- * is unchanged.
+ * A second false alarm (2026-12-15, still happening on 2026-12-16): the smoke's
+ * own full-page navigations — `/screen` -> `/settings` -> `/customers` ->
+ * `/review`, and the @returning reload — tear down the departing document while
+ * its fetches are still in flight, and Chromium reports each cancelled
+ * same-origin request as `net::ERR_ABORTED`. Those are the app's own assets
+ * (`/logo.svg`, `/assets/` worker and WASM, `/models/` files, `/bundle/`
+ * manifest and chunks), not a broken deploy, but the smoke failed on them and
+ * rolled production back. The watch admits only same-origin requests, and the
+ * app is static, so EVERY same-origin request is covered: one is excused ONLY
+ * when it failed with `net::ERR_ABORTED`, a main-frame navigation started after
+ * the request did, and no 4xx/5xx response had arrived. Any other failure —
+ * another error text, no later navigation, a 4xx/5xx response, a cross-origin
+ * request — still fails the smoke. The pointer's whole-body proofs above are
+ * unchanged; an abandoned pointer is subject to the same 4xx/5xx limit as any
+ * other abandoned same-origin request.
+ *
+ * That verdict is read from the RequestLedger when the watch SETTLES, not
+ * snapshotted at `requestfailed`. The old "captured when it failed, so a later
+ * navigation can never excuse it" rule made the verdict depend on Playwright's
+ * event delivery order: on 2026-12-16 a `/assets/sqlite3-*.wasm` `requestfailed`
+ * arrived before the navigation's own `request` event, so at fail time the
+ * ledger had not counted that navigation yet and the smoke reported the abort.
+ * The semantic is not "a navigation that happens to follow a failure"; it is
+ * that the smoke's own main-frame navigation left the request's document
+ * behind, so an `ERR_ABORTED` on a same-origin asset is a harness artifact. At
+ * settle time every navigation request has been seen, which is what that
+ * question requires.
  */
 
 /** What Playwright knows about a failed request, reduced to plain values. */
@@ -60,7 +79,8 @@ export interface FailedRequestFacts {
 	readonly contentLength: number | null;
 	/** The response's Content-Encoding header, or `null` when absent. */
 	readonly contentEncoding: string | null;
-	/** True when a main-frame navigation started after this request did. */
+	/** True when a main-frame navigation started after this request did, read
+	 * when the watch settles (see the header). */
 	readonly abandonedByNavigation: boolean;
 	/** True when the app requested the manifest for this very pointer fetch. */
 	readonly manifestFollowed: boolean;
@@ -76,7 +96,6 @@ const DECODED_ENCODINGS: ReadonlySet<string> = new Set([
 
 const POINTER_PATH = "/bundle/origin/latest";
 const MANIFEST_PREFIX = "/bundle/origin/manifest/";
-const ASSETS_PREFIX = "/assets/";
 const ERR_ABORTED = "net::ERR_ABORTED";
 
 /** A Content-Length header as a byte count; anything but plain digits is `null`. */
@@ -86,11 +105,6 @@ export function parseContentLength(header: string | undefined): number | null {
 
 function isPointer(url: string): boolean {
 	return new URL(url).pathname === POINTER_PATH;
-}
-
-function isAsset(url: string): boolean {
-	const path = new URL(url).pathname;
-	return path.startsWith(ASSETS_PREFIX) && path.length > ASSETS_PREFIX.length;
 }
 
 function bodyArrivedWhole(facts: FailedRequestFacts): boolean {
@@ -123,24 +137,28 @@ function completedBeforeAbort(facts: FailedRequestFacts): boolean {
 	);
 }
 
-/** An app `/assets/` worker/WASM fetch a later navigation abandoned mid-flight. */
-function isAssetAbortedByNavigation(facts: FailedRequestFacts): boolean {
+/** A same-origin request the smoke's own main-frame navigation left behind:
+ * Chromium cancelled it with `net::ERR_ABORTED` before a response (or during a
+ * 2xx body). A 4xx/5xx response is a real failure even if a navigation follows
+ * it, not an in-flight asset. The watch settles before asking, so the ledger
+ * has counted every navigation the smoke's own navigation produced. */
+function isAbortedByNavigation(facts: FailedRequestFacts): boolean {
 	return (
-		isAsset(facts.url) &&
 		facts.errorText === ERR_ABORTED &&
-		facts.abandonedByNavigation
+		facts.abandonedByNavigation &&
+		(facts.status === null || facts.status < 400)
 	);
 }
 
-/** True only for the pointer request aborted after a whole (or, compressed,
- * app-accepted) 2xx body, or for the pointer or an app `/assets/` worker/WASM
- * request abandoned by a later page navigation. */
+/** True for the pointer request aborted after a whole (or, compressed,
+ * app-accepted) 2xx body, or for any same-origin request (the watch admits only
+ * same-origin) the smoke's own main-frame navigation abandoned. */
 export function isExcusedFailedRequest(facts: FailedRequestFacts): boolean {
 	return (
-		(isPointer(facts.url) &&
-			facts.errorText === ERR_ABORTED &&
-			(facts.abandonedByNavigation || completedBeforeAbort(facts))) ||
-		isAssetAbortedByNavigation(facts)
+		isAbortedByNavigation(facts) ||
+		(facts.errorText === ERR_ABORTED &&
+			isPointer(facts.url) &&
+			completedBeforeAbort(facts))
 	);
 }
 

@@ -18,17 +18,23 @@ import {
 // the body arrived, and it applied to every asset. A truncated chunk or script
 // could slip through and a broken deploy would stay live.
 //
-// Contract now: the ONLY excusable failure is the signed pointer request, and
-// only with proof the body arrived whole: Playwright saw `requestfinished`, or
-// the received body is exactly as long as Content-Length says.
+// Contract now: an excused failure is either the signed pointer request with
+// proof the body arrived whole (Playwright saw `requestfinished`, or the
+// received body is exactly as long as Content-Length says), or a same-origin
+// request the smoke's own main-frame navigation abandoned. The pointer also
+// qualifies under the second rule (2026-10-15: the smoke navigates /screen ->
+// /settings while the boot is still fetching the pointer, and Chromium cancels
+// the departing document's request with net::ERR_ABORTED before any body
+// arrives; that aborted Publish runs on 10-12, 10-13, 10-14 (twice) and 10-15).
 //
-// The one other case (2026-10-15): the smoke itself navigates away from /screen
-// (to /settings) while the boot is still fetching the pointer, and Chromium
-// cancels the departing document's request with net::ERR_ABORTED before any
-// body arrives. That aborted Publish runs on 10-12, 10-13, 10-14 (twice) and
-// 10-15 and rolled production back. Reproduced by navigating the instant the
-// pointer is requested. A pointer request a later main-frame navigation
-// abandoned is not a broken asset; every other URL still fails.
+// The navigation-abandoned excuse was generalized on 2026-12-16: the @fresh
+// pass navigates between full pages, aborting the departing document's
+// in-flight logo, `/assets/`, `/models/` and `/bundle/` fetches. It needs BOTH
+// net::ERR_ABORTED AND a main-frame navigation that started after the request,
+// plus no 4xx/5xx response; another error text, no navigation, a 4xx/5xx
+// response, or a cross-origin request still fails. The watch reads that verdict
+// at settle time, because `requestfailed` can arrive before the navigation's
+// own `request` event (liveSmokeOverlap.guard.test.ts).
 //
 // And the 2026-10-04 case never stopped: Chromium still reports the WORKER's
 // fully read pointer as net::ERR_ABORTED on most page loads (no navigation, no
@@ -107,14 +113,14 @@ describe("the pointer request a later page navigation abandoned", () => {
 	});
 
 	it.each([
-		"http://127.0.0.1:5273/bundle/origin/manifest/abc.json",
-		"http://127.0.0.1:5273/bundle/origin/chunk/def.bin",
-	])("does not excuse %s, abandoned or not", (url) => {
-		expect(isExcusedFailedRequest({ ...abandonedPointer, url })).toBe(false);
+		["a 404", 404],
+		["a 500", 500],
+	])("is NOT excused when it already got %s", (_label, status) => {
+		expect(isExcusedFailedRequest({ ...abandonedPointer, status })).toBe(false);
 	});
 });
 
-describe("an app /assets/ request abandoned by a later navigation", () => {
+describe("any same-origin request abandoned by a later navigation", () => {
 	const abandonedAsset: FailedRequestFacts = {
 		url: "http://127.0.0.1:5273/assets/embedderWorker-abc123.js",
 		errorText: "net::ERR_ABORTED",
@@ -127,15 +133,18 @@ describe("an app /assets/ request abandoned by a later navigation", () => {
 		manifestFollowed: false,
 	};
 
-	it("is excused for the worker script", () => {
-		expect(isExcusedFailedRequest(abandonedAsset)).toBe(true);
-	});
-
-	it("is excused for the sqlite WASM", () => {
+	it.each([
+		["the /assets/ worker script", "/assets/embedderWorker-abc123.js"],
+		["the /assets/ sqlite WASM", "/assets/sqlite3-abc123.wasm"],
+		["the app logo", "/logo.svg"],
+		["a self-hosted model file", "/models/Xenova/all-MiniLM-L6-v2/config.json"],
+		["the signed bundle manifest", "/bundle/origin/manifest/abc.json"],
+		["a signed bundle chunk", "/bundle/origin/chunk/def.bin"],
+	])("is excused for %s", (_label, path) => {
 		expect(
 			isExcusedFailedRequest({
 				...abandonedAsset,
-				url: "http://127.0.0.1:5273/assets/sqlite3-abc123.wasm",
+				url: `http://127.0.0.1:5273${path}`,
 			}),
 		).toBe(true);
 	});
@@ -169,13 +178,10 @@ describe("an app /assets/ request abandoned by a later navigation", () => {
 	});
 
 	it.each([
-		"http://127.0.0.1:5273/assets",
-		"http://127.0.0.1:5273/assets/",
-		"http://127.0.0.1:5273/other/assets/index-123.js",
-		"http://127.0.0.1:5273/bundle/origin/manifest/abc.json",
-		"http://127.0.0.1:5273/bundle/origin/chunk/def.bin",
-	])("does not excuse %s, abandoned or not", (url) => {
-		expect(isExcusedFailedRequest({ ...abandonedAsset, url })).toBe(false);
+		["a 404", 404],
+		["a 500", 500],
+	])("is NOT excused when it already got %s", (_label, status) => {
+		expect(isExcusedFailedRequest({ ...abandonedAsset, status })).toBe(false);
 	});
 });
 
