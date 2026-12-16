@@ -1,8 +1,9 @@
 /**
- * The live smoke's failed-request watch: which same-origin requests failed, and
- * which of those the smoke may excuse (see failedRequests.ts). Kept apart from
- * liveSmoke.ts and typed against a small slice of a Playwright Page, so a Vitest
- * guard can drive it with exact event orders a real page cannot be forced into
+ * The live smoke's failed-request watch: which same-origin requests failed,
+ * which of those the smoke may excuse (see failedRequests.ts), and which
+ * cross-origin requests failed (always a problem). Kept apart from liveSmoke.ts
+ * and typed against a small slice of a Playwright Page, so a Vitest guard can
+ * drive it with exact event orders a real page cannot be forced into
  * (src/__tests__/liveSmokeOverlap.guard.test.ts).
  */
 
@@ -100,8 +101,9 @@ function trackRequests(page: WatchedPage): RequestLedger<Request> {
 	return ledger;
 }
 
-/** Watch the page's same-origin failed requests for its lifetime. Returns the
- * settle function: it classifies every failure seen so far into `out`. */
+/** Watch the page's failed requests for its lifetime. Returns the settle
+ * function: it classifies every same-origin failure seen so far into `out`;
+ * a cross-origin failure is never an app asset, so it is reported at once. */
 export function watchFailedRequests(
 	page: WatchedPage,
 	out: RequestOutcomes,
@@ -111,9 +113,12 @@ export function watchFailedRequests(
 	const finished = new Set<Request>();
 	page.on("requestfinished", (request) => finished.add(request));
 	page.on("requestfailed", (request) => {
-		if (isSameOrigin(page, request)) {
-			failed.push(request);
+		if (!isSameOrigin(page, request)) {
+			const errorText = request.failure()?.errorText ?? "unknown";
+			out.problems.push(`requestfailed: ${request.url()} (${errorText})`);
+			return;
 		}
+		failed.push(request);
 	});
 	return async () => {
 		const settling = failed.splice(0);

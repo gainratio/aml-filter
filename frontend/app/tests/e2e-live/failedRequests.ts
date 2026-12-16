@@ -43,8 +43,8 @@
  * same-origin request as `net::ERR_ABORTED`. Those are the app's own assets
  * (`/logo.svg`, `/assets/` worker and WASM, `/models/` files, `/bundle/`
  * manifest and chunks), not a broken deploy, but the smoke failed on them and
- * rolled production back. The watch admits only same-origin requests, and the
- * app is static, so EVERY same-origin request is covered: one is excused ONLY
+ * rolled production back. The excuse applies only to same-origin requests, and
+ * the app is static, so EVERY same-origin request is covered: one is excused ONLY
  * when it failed with `net::ERR_ABORTED`, a main-frame navigation started after
  * the request did, and no 4xx/5xx response had arrived. Any other failure —
  * another error text, no later navigation, a 4xx/5xx response, a cross-origin

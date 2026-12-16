@@ -171,6 +171,8 @@ describe("live smoke watch: cross-origin failures", () => {
 		// with the page origin but is a different origin, so it is not an app
 		// asset and must never be excused.
 		expect(watch.excused).toEqual([]);
-		expect(watch.problems).toEqual([]);
+		expect(watch.problems).toEqual([
+			`requestfailed: https://aml-filter.com.evil.test/logo.svg (net::ERR_ABORTED)`,
+		]);
 	});
 });
