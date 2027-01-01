@@ -519,6 +519,35 @@ describe("DossierCard plain labels", () => {
 		}
 	});
 
+	it("says a question nobody asked did not count, not the engine's sentence", () => {
+		const { container } = renderCard(
+			scoredMatch({
+				reasons: [
+					{
+						signal: "entity_type_match",
+						value: 0,
+						weight: 0,
+						contribution: 0,
+						description: "No entity type specified in query",
+					},
+				],
+			}),
+		);
+		fireEvent.click(screen.getByText("Why this score?"));
+		expect(screen.getByText("Person or organisation")).toBeVisible();
+		expect(screen.getByText(/not asked/i)).toBeVisible();
+		expect(container.textContent).not.toMatch(/query/i);
+	});
+
+	it("labels the facts from the list in words", () => {
+		const { container } = renderCard(scoredMatch());
+		const labels = [
+			...container.querySelectorAll(".match-card__fact dt"),
+		].map((label) => label.textContent);
+		expect(labels).toContain("Also known as");
+		expect(labels).toContain("Born");
+	});
+
 	it("says a no-reason low score is weak instead of printing the engine line", () => {
 		renderCard(
 			scoredMatch({ explanation: "Low confidence match (score: 0.492)" }),

@@ -170,6 +170,8 @@ test("the example on the front page is what the app answers for that name", asyn
 	await expect(card.locator(".match-card__via")).toContainText(
 		/sounds similar/i,
 	);
+	// The engine's own sentence for "nobody asked" never reaches the reader.
+	await expect(card).not.toContainText(/query/i);
 });
 
 test("reload re-fetches ZERO chunks (delta reuse from OPFS)", async ({
