@@ -30,7 +30,7 @@ async function onboardSanctionedCustomer(page: Page): Promise<void> {
 	await page.goto("/customers");
 	await expect(page).toHaveTitle(/AML-Filter/i); // port-collision guard
 	await page.locator("#analyst-name").fill(ANALYST);
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();

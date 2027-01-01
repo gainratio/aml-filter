@@ -37,8 +37,8 @@
 		}
 	},
 	"analyst": {
-		"title": "Analyst name",
-		"label": "Analyst name"
+		"title": "Your name",
+		"label": "Your name"
 	},
 	"cache": {
 		"title": "Cached lists",

@@ -262,7 +262,7 @@ test("searches the sanctions list in-browser over the minified build, with full 
 	await search.fill("zxqwqx vbnmlk");
 	const clear = page.locator(".screen-results--clear");
 	await expect(clear).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(clear).toContainText(/no sanctions match/i);
+	await expect(clear).toContainText(/no match for/i);
 	expect(await page.locator(".match-card").count()).toBe(0);
 	expect(
 		requests.slice(queryNetworkStart),

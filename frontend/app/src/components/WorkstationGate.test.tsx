@@ -173,7 +173,7 @@ describe("WorkstationGate", () => {
 		);
 	});
 
-	it("prompts once for the analyst name, persists it, then renders children", async () => {
+	it("asks once for your name, saves it, then renders children", async () => {
 		const handle = makeHandle(null);
 		// biome-ignore lint/suspicious/noExplicitAny: structural fake for the mocked seam
 		mockWorkstation.mockResolvedValue(handle as any);
@@ -182,10 +182,10 @@ describe("WorkstationGate", () => {
 				<div>WORKSTATION CONTENT</div>
 			</WorkstationGate>,
 		);
-		// Anchored: the form's aria-label "Set analyst name" must not match.
-		const input = await screen.findByLabelText(/^analyst name$/i);
+		// Anchored: the form's aria-label "Set your name" must not match.
+		const input = await screen.findByLabelText(/^your name$/i);
 		fireEvent.change(input, { target: { value: "Avery Analyst" } });
-		fireEvent.click(screen.getByRole("button", { name: /start reviewing/i }));
+		fireEvent.click(screen.getByRole("button", { name: /continue/i }));
 		await waitFor(() =>
 			expect(screen.getByText("WORKSTATION CONTENT")).toBeInTheDocument(),
 		);

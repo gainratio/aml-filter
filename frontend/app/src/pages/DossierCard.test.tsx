@@ -400,6 +400,14 @@ describe("DossierCard retrieval provenance", () => {
 		fireEvent.click(screen.getByText("Why this score?"));
 	}
 
+	it("says what the score number means before it breaks the score down", () => {
+		renderCard(baseMatch());
+		openWhy();
+		expect(
+			screen.getByText(/from 0 to 1\. the higher it is, the closer the match/i),
+		).toBeInTheDocument();
+	});
+
 	it("threads retrieved_via from the match into the dossier", () => {
 		const match: Match = { ...baseMatch(), retrieved_via: ["token"] };
 		expect(dossierFromMatch(match).retrieved_via).toEqual(["token"]);

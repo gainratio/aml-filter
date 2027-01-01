@@ -439,6 +439,7 @@ export function DossierCard({ dossier }: DossierCardProps) {
 			{dossier.reasons !== undefined && dossier.reasons.length > 0 && (
 				<details className="match-card__details">
 					<summary>{t("dossier.whyScore")}</summary>
+					<p className="match-card__scale">{t("dossier.scoreScale")}</p>
 					<dl className="match-card__signals">
 						{dossier.reasons.map((reason) => (
 							<div className="match-card__signal" key={reason.signal}>

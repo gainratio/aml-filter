@@ -3,7 +3,7 @@
 		"eyebrow": "free · no sign-up · nothing to install",
 		"tagline": "for small businesses",
 		"title": "Check a name against the <em>sanctions lists</em>.",
-		"lede": "Type a customer's name. We check it against the US, EU, UN and UK lists and show you any close matches, and why they matched. It all happens in your browser, so nothing you type leaves your device.",
+		"lede": "Governments keep lists of people and companies you may not be allowed to do business with. Type a customer's name. We check it against the US, EU, UN and UK lists and show you any close matches, and why they matched. It all happens in your browser, so nothing you type leaves your device.",
 		"audience": "Made for small businesses that have to know who they are dealing with and don't have a compliance team. A match means “look closer”, and you make the decision. This is not legal advice and not a compliance product, so don't rely on it to meet a legal obligation.",
 		"ctaPrimary": "▶ Check a name now",
 		"ctaSecondary": "Check your customer list",
@@ -11,20 +11,19 @@
 	},
 	"example": {
 		"heading": "Example",
-		"signature": "The list is genuine ✓",
+		"madeUp": "with a made-up person",
 		"typed": "You type",
 		"stays": "stays on your device",
-		"name": "Vladimir Putin",
+		"name": "Vanya Fakovitch",
 		"searched": "We look through",
 		"found": "Possible match found",
-		"strength": "Strong",
-		"match": "Putin Vladimir Vladimirovich",
-		"where": "On the US list (OFAC) · born 7 October 1952",
+		"match": "Ivan Fakovich",
+		"where": "On the US list (OFAC) · born 14 March 1971",
 		"why": "Why it matched",
 		"reasons": {
-			"alike": "The names are very alike",
-			"alias": "“PUTIN, Vladimir” is another name on the list for him",
-			"sound": "They sound alike when you say them"
+			"alias": "The list says he also goes by “Vanya Fakovich”",
+			"spelling": "That is spelled almost the same as the name you typed",
+			"sound": "The two sound alike when you say them"
 		},
 		"decide": "Is it the same person? You decide."
 	},

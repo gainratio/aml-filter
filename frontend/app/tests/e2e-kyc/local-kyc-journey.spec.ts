@@ -132,10 +132,10 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// 2. One-time analyst name (a SQLite settings row).
 	// =======================================================================
 	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
+		page.getByRole("heading", { name: /what's your name/i }),
 	).toBeVisible();
 	await page.locator("#analyst-name").fill(ANALYST);
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();
@@ -622,10 +622,10 @@ test("customer spreadsheet transfer previews, imports, persists, and exports loc
 
 	await page.goto("/customers");
 	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
+		page.getByRole("heading", { name: /what's your name/i }),
 	).toBeVisible();
 	await page.locator("#analyst-name").fill("Spreadsheet Analyst");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();

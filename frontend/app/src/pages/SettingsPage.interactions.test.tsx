@@ -201,7 +201,7 @@ describe("SettingsPage interactions", () => {
 		it("Apply persists the trimmed analyst name", async () => {
 			await renderLoaded();
 
-			fireEvent.change(screen.getByLabelText(/analyst name/i), {
+			fireEvent.change(screen.getByLabelText(/your name/i), {
 				target: { value: "  Avery Analyst  " },
 			});
 			fireEvent.click(screen.getByRole("button", { name: /apply/i }));
@@ -217,7 +217,7 @@ describe("SettingsPage interactions", () => {
 		it("a blank analyst name is not persisted", async () => {
 			await renderLoaded();
 
-			fireEvent.change(screen.getByLabelText(/analyst name/i), {
+			fireEvent.change(screen.getByLabelText(/your name/i), {
 				target: { value: "   " },
 			});
 			fireEvent.click(screen.getByRole("button", { name: /apply/i }));
@@ -288,7 +288,7 @@ describe("SettingsPage interactions", () => {
 		it("an analyst-name-only change confirms 'applied', not 'unchanged'", async () => {
 			await renderLoaded();
 
-			fireEvent.change(screen.getByLabelText(/analyst name/i), {
+			fireEvent.change(screen.getByLabelText(/your name/i), {
 				target: { value: "Avery Analyst" },
 			});
 			fireEvent.click(screen.getByRole("button", { name: /apply/i }));

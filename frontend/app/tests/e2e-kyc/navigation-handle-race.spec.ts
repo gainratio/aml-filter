@@ -43,10 +43,10 @@ test("full-page hops across /customers → /review → /settings → /customers 
 	await page.goto("/customers");
 	await expect(page).toHaveTitle(/AML-Filter/i); // port-collision guard
 	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
+		page.getByRole("heading", { name: /what's your name/i }),
 	).toBeVisible();
 	await page.locator("#analyst-name").fill(ANALYST);
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();
@@ -81,7 +81,7 @@ test("full-page hops across /customers → /review → /settings → /customers 
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
+		page.getByRole("heading", { name: /what's your name/i }),
 	).toHaveCount(0);
 	await expectNoOpenFailureBanner(page);
 });
@@ -98,10 +98,10 @@ test("a second tab boots into REAL pool contention and takes over once the first
 	const pageA = await context.newPage();
 	await pageA.goto("/customers");
 	await expect(
-		pageA.getByRole("heading", { name: /welcome to the workstation/i }),
+		pageA.getByRole("heading", { name: /what's your name/i }),
 	).toBeVisible();
 	await pageA.locator("#analyst-name").fill(ANALYST);
-	await pageA.getByRole("button", { name: /start reviewing/i }).click();
+	await pageA.getByRole("button", { name: /continue/i }).click();
 	await expect(
 		pageA.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();

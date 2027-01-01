@@ -18,8 +18,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The app no longer suggests that it files suspicious activity reports.** "Submit SAR",
   "SARs filed" and "File SAR" only ever saved a report in this browser. The form, the
   list and the status now say that nothing is sent to FinCEN or any other authority.
-- **The home page example is a real result.** It showed a score, a "Tier 1" label and
-  signal values that the app never produced.
+- **The home page example shows what the app really answers.** A browser test types the
+  same made-up name into the app and compares. The old card showed a score, a "Tier 1"
+  label and signal values that the app never produced.
 - **Guide pages corrected against the code and the live site.** Names are not converted
   between alphabets; the first visit is about 80 MB in total, not 80 MB plus the model;
   a phone starts with the US list only; the UK list is the FCDO's UK Sanctions List; the

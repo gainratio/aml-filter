@@ -177,7 +177,7 @@ test("a new bundle version fetches ONLY the changed chunks, reusing the rest fro
 	await search.fill(NEW_V2_NAME);
 	const preClear = page.locator(".screen-results--clear");
 	await expect(preClear).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(preClear).toContainText(/no sanctions match/i);
+	await expect(preClear).toContainText(/no match for/i);
 	expect(
 		await page.locator(".match-card").count(),
 		`"${NEW_V2_NAME}" must NOT match before the v2 publish`,

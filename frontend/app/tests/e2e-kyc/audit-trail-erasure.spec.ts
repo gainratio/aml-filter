@@ -61,10 +61,10 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 	await page.goto("/customers");
 	await expect(page).toHaveTitle(/AML-Filter/i); // port-collision guard
 	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
+		page.getByRole("heading", { name: /what's your name/i }),
 	).toBeVisible();
 	await page.locator("#analyst-name").fill(ANALYST);
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();

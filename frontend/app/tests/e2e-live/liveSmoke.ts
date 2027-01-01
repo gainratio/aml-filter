@@ -97,16 +97,19 @@ export function watchConsole(page: Page): ConsoleWatch {
 	return { problems, excused, settled };
 }
 
-/** A first visit to the workstation asks for an analyst name (stored only in
- * this browser). Answer it like a user; a returning profile skips straight on.
+/** A first visit to the customer pages asks for your name (stored only in this
+ * browser). Answer it like a user; a returning profile skips straight on.
  *
- * The gate is recognised by its "Start reviewing" button, NOT by an "Analyst
- * name" textbox: /settings on an already-onboarded profile has its own "Analyst
- * name" field (to rename yourself), and keying on that sent an onboarded,
- * unprimed returning profile hunting for a gate button that is not there (the
- * 2026-09-28 deploy's @returning failure). */
+ * The gate is recognised by its "Continue" button, NOT by a "Your name" textbox:
+ * /settings on an already-onboarded profile has its own "Your name" field (to
+ * rename yourself), and keying on that sent an onboarded, unprimed returning
+ * profile hunting for a gate button that is not there (the 2026-09-28 deploy's
+ * @returning failure). Both labels also match the wording they replaced, because
+ * this smoke can meet a deployment from before the change. */
 async function passOnboarding(page: Page): Promise<void> {
-	const start = page.getByRole("button", { name: "Start reviewing" });
+	const start = page.getByRole("button", {
+		name: /^(Continue|Start reviewing)$/,
+	});
 	const lists = page.locator(
 		`#watchlist-${LIST_PROBES[0]?.list ?? "OFAC_SDN"}`,
 	);
@@ -118,7 +121,7 @@ async function passOnboarding(page: Page): Promise<void> {
 	await failOnAlert(page, "/settings");
 	if (await start.isVisible()) {
 		await page
-			.getByRole("textbox", { name: "Analyst name" })
+			.getByRole("textbox", { name: /^(Your|Analyst) name$/ })
 			.fill("Live smoke");
 		await start.click();
 	}

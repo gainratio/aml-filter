@@ -90,7 +90,7 @@ test("settings defers model/WASM allocation on mobile profiles", async ({
 	page.on("pageerror", (error) => consoleErrors.push(error.message));
 
 	await page.goto("/settings");
-	const name = page.getByLabel("Analyst name", { exact: true });
+	const name = page.getByLabel("Your name", { exact: true });
 	const dbError = page
 		.getByRole("alert")
 		.filter({ hasText: "Could not open your saved customers" });
@@ -106,7 +106,7 @@ test("settings defers model/WASM allocation on mobile profiles", async ({
 	}
 
 	await name.fill("Mobile Smoke Analyst");
-	await page.getByRole("button", { name: "Start reviewing" }).click();
+	await page.getByRole("button", { name: "Continue" }).click();
 
 	await expect(
 		page.getByRole("heading", { level: 1, name: "Settings" }),

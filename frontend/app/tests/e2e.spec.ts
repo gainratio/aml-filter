@@ -16,10 +16,10 @@ test.describe("local-first app shell", () => {
 	test("the workstation is reachable with no login gate", async ({ page }) => {
 		await page.goto("http://localhost:5173/customers");
 		// No redirect to /login; the gate boots the local DB and asks for the
-		// one-time analyst name on a fresh profile.
+		// visitor's name once on a fresh profile.
 		await expect(page).toHaveURL(/\/customers$/);
 		await expect(
-			page.getByRole("heading", { name: /welcome to the workstation/i }),
+			page.getByRole("heading", { name: /what's your name/i }),
 		).toBeVisible();
 	});
 

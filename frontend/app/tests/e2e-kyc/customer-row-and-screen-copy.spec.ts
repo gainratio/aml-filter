@@ -47,10 +47,10 @@ test("a clean customer row reads in plain words with one compact action group", 
 	await page.goto("/customers");
 	await expect(page).toHaveTitle(/AML-Filter/i);
 	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
+		page.getByRole("heading", { name: /what's your name/i }),
 	).toBeVisible();
 	await page.locator("#analyst-name").fill("E2E Analyst");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();

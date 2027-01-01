@@ -373,6 +373,7 @@ code {
 	color: #1e293b;
 }
 /* Retrieval provenance: context beside the evidence, never a score term. */
+.match-card__scale,
 .match-card__via,
 .match-card__via-note {
 	color: #475569;

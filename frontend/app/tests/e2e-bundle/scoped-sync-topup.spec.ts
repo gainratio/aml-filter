@@ -113,10 +113,10 @@ test("the cold boot fetches only the selected list, and enabling another tops up
 	// local workspace opens. Same one-time step a real first-time analyst takes.
 	await page.goto("/settings");
 	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
+		page.getByRole("heading", { name: /what's your name/i }),
 	).toBeVisible({ timeout: 60_000 });
 	await page.locator("#analyst-name").fill("Scoped Sync Tester");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: /continue/i }).click();
 
 	const euToggle = page.locator("#watchlist-EU_CONSOLIDATED");
 	await expect(euToggle).toBeVisible({ timeout: 30_000 });

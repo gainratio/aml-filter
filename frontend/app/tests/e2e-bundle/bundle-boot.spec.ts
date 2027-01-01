@@ -130,10 +130,46 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	await search.fill("zxqwqx vbnmlk");
 	const clear = page.locator(".screen-results--clear");
 	await expect(clear).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(clear).toContainText(/no sanctions match/i);
+	await expect(clear).toContainText(/no match for/i);
 	expect(await page.locator(".match-card").count()).toBe(0);
 
 	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);
+});
+
+test("the example on the front page is what the app answers for that name", async ({
+	page,
+}) => {
+	test.setTimeout(240_000);
+
+	await page.goto("/", { waitUntil: "domcontentloaded" });
+	const example = page.locator(".landing__dossier");
+	const typed = await example
+		.locator(".landing__dossier-query-val")
+		.innerText();
+	const found = await example.locator(".landing__dossier-entity").innerText();
+	await expect(example).toContainText(/on the US list \(OFAC\)/i);
+	await expect(example).toContainText("born 14 March 1971");
+	await expect(example).toContainText("also goes by “Vanya Fakovich”");
+	await expect(example).toContainText(/spelled almost the same/i);
+	await expect(example).toContainText(/sound alike/i);
+
+	await page.goto("/screen", { waitUntil: "domcontentloaded" });
+	await bootToReady(page);
+	await page.getByPlaceholder("Search a name, e.g. Ivan Fakovich").fill(typed);
+	const card = scoredCard(page);
+	await expect(card.locator(".match-card__name")).toHaveText(found, {
+		timeout: RESULT_TIMEOUT_MS,
+	});
+	await expect(card.locator(".match-card__list")).toHaveText("US OFAC");
+	await expect(card).toContainText("1971-03-14");
+	await expect(card.locator(".match-card__why")).toContainText(
+		/the spelling is very close/i,
+	);
+	await card.getByText("Why this score?").click();
+	await expect(card).toContainText("Alias match: Vanya Fakovich");
+	await expect(card.locator(".match-card__via")).toContainText(
+		/sounds similar/i,
+	);
 });
 
 test("reload re-fetches ZERO chunks (delta reuse from OPFS)", async ({

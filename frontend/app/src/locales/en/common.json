@@ -98,11 +98,11 @@
 	},
 	"workstation": {
 		"booting": "Opening your customer records…",
-		"welcomeHeading": "Welcome to the workstation",
+		"welcomeHeading": "What's your name?",
 		"nameExplain": "Your name is saved with each decision you make, so you can see later who decided what. It stays in this browser. There is no account and no server.",
-		"nameLabel": "Analyst name",
-		"nameFormAria": "Set analyst name",
-		"startReviewing": "Start reviewing",
+		"nameLabel": "Your name",
+		"nameFormAria": "Set your name",
+		"startReviewing": "Continue",
 		"engine": {
 			"downloading": "downloading the sanctions list…",
 			"verified": "getting the lists ready to search…",

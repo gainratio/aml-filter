@@ -305,7 +305,7 @@
 	box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.22);
 }
 
-.landing__dossier-seal {
+.landing__dossier-made-up {
 	font-size: 12px;
 	padding: 3px 8px;
 	border-radius: 999px;
@@ -383,13 +383,6 @@
 	gap: 11px;
 }
 
-.landing__dossier-match-head {
-	display: flex;
-	justify-content: space-between;
-	align-items: flex-start;
-	gap: 10px;
-}
-
 .landing__dossier-tier {
 	font-size: 12px;
 	font-weight: 800;
@@ -408,16 +401,6 @@
 	margin-top: 3px;
 	font-size: 12.5px;
 	color: var(--landing-muted);
-}
-
-.landing__dossier-strength {
-	font-size: 12.5px;
-	font-weight: 700;
-	color: #fff;
-	background: var(--landing-signal);
-	padding: 4px 10px;
-	border-radius: 6px;
-	flex-shrink: 0;
 }
 
 .landing__dossier-why {

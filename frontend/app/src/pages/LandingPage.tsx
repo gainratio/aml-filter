@@ -96,12 +96,13 @@ const CUSTOMERS_FLOW = [
 	"customers.flow.saved",
 ] as const;
 
-// The example beside the hero is what the live site answers for this name on the
-// US OFAC list (read 2027-01-01): a strong match, found by all three reasons.
+// The example beside the hero is a made-up person on the made-up sample list.
+// tests/e2e-bundle/bundle-boot.spec.ts types the same name into the app and
+// checks that the name, list, birth date and reasons come back as shown here.
 const EXAMPLE_LISTS = ["US", "EU", "UN", "UK"] as const;
 const EXAMPLE_REASONS = [
-	"example.reasons.alike",
 	"example.reasons.alias",
+	"example.reasons.spelling",
 	"example.reasons.sound",
 ] as const;
 
@@ -128,7 +129,7 @@ function ExampleResult() {
 					<span className="landing__dossier-pulse" />
 					<span>{t("example.heading")}</span>
 				</div>
-				<span className="landing__dossier-seal">{t("example.signature")}</span>
+				<span className="landing__dossier-made-up">{t("example.madeUp")}</span>
 			</div>
 
 			<div className="landing__dossier-body">
@@ -154,17 +155,10 @@ function ExampleResult() {
 				</div>
 
 				<div className="landing__dossier-match">
-					<div className="landing__dossier-match-head">
-						<div>
-							<div className="landing__dossier-tier">{t("example.found")}</div>
-							<div className="landing__dossier-entity">
-								{t("example.match")}
-							</div>
-							<div className="landing__dossier-where">{t("example.where")}</div>
-						</div>
-						<div className="landing__dossier-strength">
-							{t("example.strength")}
-						</div>
+					<div>
+						<div className="landing__dossier-tier">{t("example.found")}</div>
+						<div className="landing__dossier-entity">{t("example.match")}</div>
+						<div className="landing__dossier-where">{t("example.where")}</div>
 					</div>
 
 					<div className="landing__dossier-why">

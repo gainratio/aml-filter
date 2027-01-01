@@ -107,7 +107,7 @@ Go to **`/settings`** to configure the screening run. It persists to the local S
   you disable drops out of future screens; its matches become `SUPPRESSED` on the next
   rescan.
 - **Per-list overrides** — tighten or loosen the threshold for one list independently.
-- **Analyst name** — stamped on the dispositions you record.
+- **Your name** — saved with each decision you record.
 - **Clear cached lists** — drops the durable signed-bundle cache; the next load
   re-fetches and re-verifies fail-closed.
 

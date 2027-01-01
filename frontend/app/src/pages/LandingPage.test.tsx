@@ -63,6 +63,16 @@ describe("LandingPage", () => {
 		);
 	});
 
+	it("says the person in the example is made up", () => {
+		// The card names someone as "on the US list". Nobody real may be shown that
+		// way; tests/e2e-bundle/bundle-boot.spec.ts holds the card to what the app
+		// really answers for this name on the made-up sample list.
+		const { container } = renderPage();
+		const example = container.querySelector(".landing__dossier");
+		expect(example).toHaveTextContent(/made-up person/i);
+		expect(example).toHaveTextContent("Fakovich");
+	});
+
 	it("links the primary CTA to in-browser screening at /screen", () => {
 		renderPage();
 		const cta = screen.getByRole("link", { name: /check a name now/i });
