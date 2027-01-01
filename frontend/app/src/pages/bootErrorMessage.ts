@@ -234,9 +234,9 @@ export function deviceUnsupportedMessage(
  * same-origin (no separate bundle origin to name), so this surfaces only the
  * underlying cause — a fail-closed signature/format failure or a stalled model:
  *
- *   "Could not load the screening bundle: signature verification failed"
+ *   "Could not load the sanctions lists: signature verification failed"
  *
- * Keeps the "could not load the screening bundle" substring the C1 cold-boot
+ * Keeps the "could not load the sanctions lists" substring the C1 cold-boot
  * alert assertion (screen-cold-blocked.spec.ts) matches.
  *
  * The caught failure is classified through the shared `@gainratio/errors` registry
@@ -304,15 +304,15 @@ export function userFacingBootError(error: unknown): UserFacingBootError {
 	const technicalDetail = messageOf(error);
 	if (kind === "quota_exceeded") {
 		return {
-			title: "Device storage is full",
-			recovery: "Clear cached lists in Settings, then try again.",
+			title: "Your device is out of space",
+			recovery: "Clear the cached lists in Settings, then try again.",
 			technicalDetail,
 		};
 	}
 	if (kind === "device_unsupported") {
 		return {
-			title: "This browser cannot run the local engine",
-			recovery: "Open AML-Filter in a recent Safari, Chrome, Edge, or Firefox.",
+			title: "This browser can't run AML-Filter",
+			recovery: "Open it in an up-to-date Safari, Chrome, Edge or Firefox.",
 			technicalDetail,
 		};
 	}
@@ -321,38 +321,38 @@ export function userFacingBootError(error: unknown): UserFacingBootError {
 		bundleCacheRecovery(error) === "rollback"
 	) {
 		return {
-			title: "Screening list verification failed",
+			title: "We couldn't confirm the sanctions lists are genuine",
 			recovery:
-				"Retrying will not fix this: this device already holds a newer signed version of the lists.",
+				"Trying again won't fix this. This device already has a newer copy of the lists than the one it was just offered.",
 			technicalDetail,
 		};
 	}
 	if (kind === "integrity_failed") {
 		return {
-			title: "Screening list verification failed",
+			title: "We couldn't confirm the sanctions lists are genuine",
 			recovery:
-				"Retry once. If it persists, reload AML-Filter before continuing.",
+				"Try again once. If it keeps happening, reload the page before you check any names.",
 			technicalDetail,
 		};
 	}
 	if (kind === "timeout" || kind === "network" || kind === "download_failed") {
 		return {
-			title: "Screening list could not be loaded",
-			recovery: "Check your connection, then retry the local download.",
+			title: "The sanctions lists did not download",
+			recovery: "Check your internet connection, then try again.",
 			technicalDetail,
 		};
 	}
 	if (kind === "memory_exhausted") {
 		return {
-			title: "Browser memory limit reached",
+			title: "Your browser ran out of memory",
 			recovery:
-				"This device ran out of memory while starting the screening engine, so nothing was screened. Reload AML-Filter and retry; if it keeps happening on this phone or tablet, screen on a desktop browser.",
+				"No names were checked. Reload the page and try again. If it keeps happening on this phone or tablet, use a computer.",
 			technicalDetail,
 		};
 	}
 	return {
-		title: "Local screening engine unavailable",
-		recovery: "Close another AML-Filter tab, then retry.",
+		title: "AML-Filter could not start",
+		recovery: "Close any other AML-Filter tabs, then try again.",
 		technicalDetail,
 	};
 }
@@ -368,12 +368,10 @@ export function userFacingStorageError(error: unknown): UserFacingStorageError {
 	const memoryOrLockIssue =
 		/out of memory|sqlite|opfs|local kyc|database/i.test(technicalDetail);
 	return {
-		title: memoryOrLockIssue
-			? "Local workspace unavailable"
-			: "Could not open the local workspace",
+		title: "Could not open your saved customers",
 		recovery: memoryOrLockIssue
-			? "Close another AML-Filter tab, then retry."
-			: "Reload AML-Filter and retry before continuing.",
+			? "Close any other AML-Filter tabs, then try again."
+			: "Reload the page and try again.",
 		technicalDetail,
 	};
 }

@@ -1,7 +1,7 @@
 {
 	"header": {
 		"title": "Search the sanctions list",
-		"lede": "Type a name. It is checked against the public sanctions lists named below, right here in your browser — nothing you type ever leaves your device."
+		"lede": "Type a name to check it against the sanctions lists below. The search runs in your browser, so nothing you type leaves your device. A match means “look closer”. It does not prove this is the same person."
 	},
 	"search": {
 		"placeholder": "Search a name, e.g. Ivan Fakovich",
@@ -14,7 +14,7 @@
 		"usOnly": "Searching US OFAC only on this device, to save memory.",
 		"includeAll": "Search all {{count}} lists",
 		"includeAllUnknown": "Search all lists",
-		"streamingNote": "Each search takes a few seconds on this device, because the lists are checked one at a time to save memory."
+		"streamingNote": "Each search takes a few seconds on this device, because it checks the lists one at a time to save memory."
 	},
 	"list": {
 		"fresh": "{{list}} · updated {{age}}",
@@ -24,9 +24,9 @@
 		"ageUnknown": "{{list}} · Age unknown — this list cannot say when it was last refreshed"
 	},
 	"sync": {
-		"patchApplied": "Watchlist patch applied · {{fetched}} chunks updated, {{reused}} cached chunks reused",
-		"cached": "Cached watchlist verified · {{reused}} chunks reused (0 B fetched)",
-		"initial": "Signed watchlist synced · {{fetched}} chunks verified"
+		"patchApplied": "Lists updated and checked · {{fetched}} parts downloaded, {{reused}} already on this device",
+		"cached": "Lists checked · all {{reused}} parts were already on this device, nothing downloaded",
+		"initial": "Lists downloaded and checked · {{fetched}} parts"
 	},
 	"dob": {
 		"label": "Date of birth (optional)"
@@ -45,18 +45,18 @@
 		}
 	},
 	"boot": {
-		"downloading": "Downloading the signed sanctions list…",
-		"downloadingProgress": "{{label}} {{pct}}% — {{size}} so far",
-		"firstRunNote": "First visit only — up to about 80 MB. Once it's here, screening runs in this tab and nothing you type leaves the device.",
-		"verified": "List verified.",
-		"loadingModel": "Loading the name-matching model (~23 MB, once)…",
+		"downloading": "Downloading the sanctions lists…",
+		"downloadingProgress": "{{label}} {{pct}}% ({{size}} so far)",
+		"firstRunNote": "First visit only: up to about 80 MB. After that the search runs in this tab, and nothing you type leaves the device.",
+		"verified": "The lists are genuine.",
+		"loadingModel": "Getting the name checker ready (about 23 MB, first visit only)…",
 		"loadingModelProgress": "{{label}} {{pct}}%",
 		"loadingModelBytes": "{{label}} {{size}}",
 		"ready": "Ready.",
 		"retry": "Retry"
 	},
 	"results": {
-		"browsing": "Browsing all {{total}} entries on the lists — searched entirely in your browser.",
+		"browsing": "Browsing all {{total}} entries on the lists.",
 		"directoryRange": "Showing {{start}}–{{end}} of {{total}} entities",
 		"pagination": {
 			"ariaLabel": "Watchlist directory pages",
@@ -65,12 +65,12 @@
 			"page": "Page {{page}} of {{total}}"
 		},
 		"searching": "Searching…",
-		"searchError": "Screening failed — this name was NOT cleared. {{detail}}. Edit the name to try again.",
-		"noMatch": "No sanctions match “{{query}}”. Screened in {{ms}} ms.",
-		"matchCount": "{{n}} potential match{{suffix}} at the {{level}} threshold — screened in {{ms}} ms, in your browser.",
-		"noPrimaryMatch": "No match above the {{level}} threshold for “{{query}}”. Screened in {{ms}} ms.",
-		"lowConfidenceCount": "{{n}} low-confidence candidate{{suffix}} (below {{level}} threshold)",
-		"capped": "The search compared your name with the {{n}} closest names on the lists, so a weaker match further down could be missing. Add a surname or middle name to narrow it."
+		"searchError": "The search failed, so this name was NOT cleared. {{detail}}. Edit the name to try again.",
+		"noMatch": "No match for “{{query}}” on these lists. Checked in {{ms}} ms.",
+		"matchCount": "{{n}} potential match{{suffix}} with the {{level}} setting. Checked in {{ms}} ms, in your browser.",
+		"noPrimaryMatch": "No close match for “{{query}}” with the {{level}} setting. Checked in {{ms}} ms.",
+		"lowConfidenceCount": "{{n}} weak result{{suffix}} (below the {{level}} setting)",
+		"capped": "These are the {{n}} closest names on the lists, so a weaker match further down could be missing. Add a surname or middle name to narrow it."
 	},
 	"dossier": {
 		"facts": {
@@ -92,7 +92,7 @@
 				"token": "same word in the name",
 				"phonetic": "sounds similar"
 			},
-			"phoneticOnly": "This name was found only because it sounds similar. Sound never adds to the score — the score above still decides."
+			"phoneticOnly": "This name was found only because it sounds similar. Sound never adds to the score, so look at the score above."
 		},
 		"receipt": {
 			"summary": "Score proof",

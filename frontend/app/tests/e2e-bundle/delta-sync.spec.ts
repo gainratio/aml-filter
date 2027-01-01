@@ -163,7 +163,7 @@ test("a new bundle version fetches ONLY the changed chunks, reusing the rest fro
 	await page.goto("/screen", { waitUntil: "domcontentloaded" });
 	await bootToReady(page);
 	await expect(page.getByTestId("screen-sync-status")).toContainText(
-		/Signed watchlist synced/i,
+		/Lists downloaded and checked/i,
 	);
 
 	const search = page.getByPlaceholder("Search a name, e.g. Ivan Fakovich");
@@ -198,7 +198,7 @@ test("a new bundle version fetches ONLY the changed chunks, reusing the rest fro
 	await page.reload({ waitUntil: "domcontentloaded" });
 	await bootToReady(page);
 	await expect(page.getByTestId("screen-sync-status")).toContainText(
-		/Watchlist patch applied/i,
+		/Lists updated and checked/i,
 	);
 
 	// --- 4. ASSERT the delta precisely ---

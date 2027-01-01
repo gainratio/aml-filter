@@ -124,7 +124,9 @@ describe("ScreenPage — in-app recovery from a refused bundle", () => {
 		state.code = "integrity";
 		render(<ScreenPage />);
 		const alert = await waitFor(() => screen.getByRole("alert"));
-		expect(alert.textContent).toMatch(/verification failed/i);
+		expect(alert.textContent).toMatch(
+			/couldn't confirm the sanctions lists are genuine/i,
+		);
 		expect(alert.textContent).not.toMatch(/older version/i);
 		expect(
 			screen.getByRole("button", { name: /^clear cached lists$/i }),

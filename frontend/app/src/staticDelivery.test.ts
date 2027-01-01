@@ -37,9 +37,11 @@ describe("static discovery artifacts", () => {
 	test("the root document is crawlable before React boots", () => {
 		const document = parseHtml("index.html");
 
-		expect(document.title).toBe("AML-Filter | In-Browser Sanctions Screening");
+		expect(document.title).toBe(
+			"Free Sanctions Screening in Your Browser | AML-Filter",
+		);
 		expect(metaContent(document, 'meta[name="description"]')).toContain(
-			"in-browser sanctions screening",
+			"sanctions screening for small businesses",
 		);
 		expect(
 			document.querySelector('link[rel="canonical"]')?.getAttribute("href"),
@@ -55,6 +57,15 @@ describe("static discovery artifacts", () => {
 		// pre-React HTML and llms.txt are what crawlers and answer engines read.
 		expect(readAppFile("index.html")).not.toMatch(/\bdemo(nstration)?\b/i);
 		expect(readPublicFile("llms.txt")).not.toMatch(/\bdemo(nstration)?\b/i);
+	});
+
+	test("the front page explains itself without jargon", () => {
+		// The reader is a small-business owner, not an engineer. Exact terms belong
+		// on /trust and in the docs, where they are explained.
+		const frontPage = `${parseHtml("index.html").querySelector("#root")?.textContent} ${readAppFile("src/locales/en/landing.json")}`;
+		expect(frontPage).not.toMatch(
+			/ed25519|sha-?256|content-addressed|fail-closed|egress|backend|SaaS|delta|chunk|in-tab|local-first|KYC tier/i,
+		);
 	});
 
 	test("the root document publishes Open Graph, Twitter, and JSON-LD metadata", () => {
@@ -166,6 +177,23 @@ describe("static discovery artifacts", () => {
 				),
 			).not.toMatch(/<script[\s>]/i);
 			expect(html).toContain('href="/screen"');
+		}
+	});
+
+	test("the FAQ search engines read is the FAQ on the page", () => {
+		const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+		for (const route of GUIDE_ROUTES) {
+			const document = parseHtml(`public${route}index.html`);
+			const shown = [...document.querySelectorAll("details")].map((item) => [
+				squash(item.querySelector("summary")?.textContent ?? ""),
+				squash(item.querySelector("p")?.textContent ?? ""),
+			]);
+			const published = [...document.querySelectorAll("script")]
+				.map((script) => JSON.parse(script.textContent ?? "{}"))
+				.filter((block) => block["@type"] === "FAQPage")
+				.flatMap((block) => block.mainEntity)
+				.map((item) => [item.name, item.acceptedAnswer.text]);
+			expect(published, route).toEqual(shown);
 		}
 	});
 

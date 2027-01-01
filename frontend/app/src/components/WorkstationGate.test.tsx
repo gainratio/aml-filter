@@ -239,18 +239,18 @@ describe("EngineStatusStrip (rendered inside WorkstationGate once ready)", () =>
 		act(() => fireStage()({ kind: "downloading" }));
 		await screen.findByText(/downloading the sanctions list…/i);
 
-		// verified → "preparing the screening index…"
+		// verified → "getting the lists ready to search…"
 		act(() => fireStage()({ kind: "verified", version: "demo-1" }));
-		await screen.findByText(/preparing the screening index…/i);
+		await screen.findByText(/getting the lists ready to search…/i);
 
 		// loading-model without progress → no % suffix
 		act(() => fireStage()({ kind: "loading-model" }));
 		await waitFor(() => {
 			const label = screen.getByRole("status", {
 				name: (_, el) =>
-					(el?.textContent ?? "").includes("loading the name-matching model"),
+					(el?.textContent ?? "").includes("getting the name checker ready"),
 			});
-			expect(label.textContent).toMatch(/loading the name-matching model…$/);
+			expect(label.textContent).toMatch(/getting the name checker ready…$/);
 		});
 
 		// loading-model with progress → shows rounded %
@@ -260,7 +260,7 @@ describe("EngineStatusStrip (rendered inside WorkstationGate once ready)", () =>
 		await waitFor(() => {
 			const label = screen.getByRole("status", {
 				name: (_, el) =>
-					(el?.textContent ?? "").includes("loading the name-matching model"),
+					(el?.textContent ?? "").includes("getting the name checker ready"),
 			});
 			expect(label.textContent).toMatch(/43%/);
 		});
@@ -275,7 +275,7 @@ describe("EngineStatusStrip (rendered inside WorkstationGate once ready)", () =>
 		await waitFor(() => {
 			const label = screen.getByRole("status", {
 				name: (_, el) =>
-					(el?.textContent ?? "").includes("loading the name-matching model"),
+					(el?.textContent ?? "").includes("getting the name checker ready"),
 			});
 			expect(label.textContent).toMatch(/5\.2 MB/);
 			expect(label.textContent).not.toMatch(/%/);
@@ -331,7 +331,7 @@ describe("EngineStatusStrip (rendered inside WorkstationGate once ready)", () =>
 		act(() => rejectBoot()(new Error("FAISS index failed to load")));
 
 		// Warning strip appears…
-		await screen.findByText(/screening engine unavailable/i);
+		await screen.findByText(/AML-Filter could not start/i);
 		expect(screen.getByText(/FAISS index failed to load/i)).toBeInTheDocument();
 		// …but children are STILL rendered (non-blocking).
 		expect(screen.getByText("WORKSTATION CONTENT")).toBeInTheDocument();
@@ -349,13 +349,13 @@ describe("EngineStatusStrip (rendered inside WorkstationGate once ready)", () =>
 		await screen.findByText("WORKSTATION CONTENT");
 		await waitFor(() => expect(handle.engineBoot).toHaveBeenCalledTimes(1));
 		act(() => rejectBoot()(new Error("FAISS index failed to load")));
-		await screen.findByText(/screening engine unavailable/i);
+		await screen.findByText(/AML-Filter could not start/i);
 
 		fireEvent.click(screen.getByRole("button", { name: /retry/i }));
 
 		await waitFor(() => expect(handle.engineBoot).toHaveBeenCalledTimes(2));
 		expect(
-			screen.queryByText(/screening engine unavailable/i),
+			screen.queryByText(/AML-Filter could not start/i),
 		).not.toBeInTheDocument();
 		expect(screen.getByText("WORKSTATION CONTENT")).toBeInTheDocument();
 	});
@@ -391,7 +391,9 @@ describe("EngineStatusStrip — in-app recovery from a refused bundle", () => {
 		);
 
 		// The title comes from the typed error, not the flattened message.
-		await screen.findByText(/screening list verification failed/i);
+		await screen.findByText(
+			/couldn't confirm the sanctions lists are genuine/i,
+		);
 		expect(
 			screen.getByText(/older version of the screening lists/i),
 		).toBeInTheDocument();

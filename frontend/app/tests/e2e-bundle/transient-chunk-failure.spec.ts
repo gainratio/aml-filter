@@ -19,7 +19,7 @@ import { expect, type Page, test } from "@playwright/test";
  * while production is 1,296.
  *
  * Proven able to fail: with CHUNK_FETCH_ATTEMPTS reverted to 1, this run ends
- * on "Screening list could not be loaded" instead of a screenable page.
+ * on "The sanctions lists did not download" instead of a screenable page.
  *
  * NOTE: `context.route` does intercept dedicated-Worker fetches in Chromium, so
  * the abort lands on the engine Worker's own chunk request — not a main-thread

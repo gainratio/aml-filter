@@ -413,7 +413,7 @@ describe("ReviewBoardPage", () => {
 		);
 	});
 
-	it("files a local-first FinCEN SAR from a STRONG match and lists it in SAR Filings", async () => {
+	it("saves a SAR from a STRONG match, lists it, and never says it was sent", async () => {
 		mockClient.listReviewMatches.mockResolvedValue([
 			makeMatch({
 				match_id: "m-strong",
@@ -473,19 +473,24 @@ describe("ReviewBoardPage", () => {
 		const weakRow = screen.getByText("R-WEAK").closest("tr");
 		if (!strongRow || !weakRow) throw new Error("rows not found");
 
-		// STRONG match offers File SAR; WEAK pending match does not
+		// STRONG match offers Write SAR; WEAK pending match does not
 		const fileSarBtn = within(strongRow).getByRole("button", {
-			name: /file sar for R-STRONG/i,
+			name: /write sar for R-STRONG/i,
 		});
 		expect(
-			within(weakRow).queryByRole("button", { name: /file sar/i }),
+			within(weakRow).queryByRole("button", { name: /write sar/i }),
 		).toBeNull();
 
 		fireEvent.click(fileSarBtn);
-		fireEvent.change(screen.getByLabelText(/compliance officer/i), {
+		// Saving is local. A user who reads "submitted" might believe the
+		// authority has the report, so the form must say that it does not.
+		expect(
+			screen.getByText(/nothing is sent to FinCEN or any other authority/i),
+		).toBeInTheDocument();
+		fireEvent.change(screen.getByLabelText(/person responsible/i), {
 			target: { value: "Avery Analyst" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: /submit sar/i }));
+		fireEvent.click(screen.getByRole("button", { name: /save final report/i }));
 
 		await waitFor(() =>
 			expect(mockClient.createSar).toHaveBeenCalledWith(
@@ -500,18 +505,25 @@ describe("ReviewBoardPage", () => {
 
 		await waitFor(() =>
 			expect(
-				within(strongRow).getByText(/SAR filed \(SAR-20260606-0001\)/i),
+				within(strongRow).getByText(
+					/SAR saved, not sent \(SAR-20260606-0001\)/i,
+				),
 			).toBeInTheDocument(),
 		);
 
-		// Switch to SAR Filings tab and inspect the filed SAR
-		fireEvent.click(screen.getByRole("tab", { name: /sar filings/i }));
+		// Switch to the SAR tab and inspect the saved SAR
+		fireEvent.click(
+			screen.getByRole("tab", { name: /sar drafts and reports/i }),
+		);
 		expect(screen.getByText("SAR-20260606-0001")).toBeInTheDocument();
+		expect(
+			screen.getByText(/none of them has been sent to FinCEN/i),
+		).toBeInTheDocument();
 		expect(screen.getByText("Sanctions list hit")).toBeInTheDocument();
 
 		// Expand and collapse narrative dossier in SAR registry
 		const dossierBtn = screen.getByRole("button", {
-			name: /inspect narrative for SAR-20260606-0001/i,
+			name: /read the report for SAR-20260606-0001/i,
 		});
 		fireEvent.click(dossierBtn);
 		expect(
@@ -547,7 +559,7 @@ describe("ReviewBoardPage", () => {
 		});
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /export fincen json for SAR-20260606-0001/i,
+				name: /export json for SAR-20260606-0001/i,
 			}),
 		);
 		await waitFor(() =>
@@ -644,11 +656,13 @@ describe("ReviewBoardPage", () => {
 		expect(screen.getByText(/no history recorded/i)).toBeInTheDocument();
 
 		// Open SAR modal and trigger validation errors first
-		fireEvent.click(screen.getByRole("button", { name: /file sar for R-TP/i }));
-		fireEvent.change(screen.getByLabelText(/institution name/i), {
+		fireEvent.click(
+			screen.getByRole("button", { name: /write sar for R-TP/i }),
+		);
+		fireEvent.change(screen.getByLabelText(/business name/i), {
 			target: { value: "" },
 		});
-		fireEvent.change(screen.getByLabelText(/compliance contact email/i), {
+		fireEvent.change(screen.getByLabelText(/contact email/i), {
 			target: { value: "invalid-email" },
 		});
 		fireEvent.change(screen.getByLabelText(/suspicious activity narrative/i), {
@@ -658,13 +672,13 @@ describe("ReviewBoardPage", () => {
 		expect(mockClient.createSar).not.toHaveBeenCalled();
 
 		// Fill valid fields and save draft
-		fireEvent.change(screen.getByLabelText(/institution name/i), {
+		fireEvent.change(screen.getByLabelText(/business name/i), {
 			target: { value: "Acme Bank" },
 		});
-		fireEvent.change(screen.getByLabelText(/compliance officer/i), {
+		fireEvent.change(screen.getByLabelText(/person responsible/i), {
 			target: { value: "Jordan" },
 		});
-		fireEvent.change(screen.getByLabelText(/compliance contact email/i), {
+		fireEvent.change(screen.getByLabelText(/contact email/i), {
 			target: { value: "jordan@acme.example" },
 		});
 		fireEvent.change(screen.getByLabelText(/primary activity category/i), {
@@ -691,10 +705,12 @@ describe("ReviewBoardPage", () => {
 		);
 
 		// Switch to SAR filings and finalize the draft
-		fireEvent.click(screen.getByRole("tab", { name: /sar filings/i }));
+		fireEvent.click(
+			screen.getByRole("tab", { name: /sar drafts and reports/i }),
+		);
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /submit draft sar SAR-20260606-0002/i,
+				name: /mark draft sar SAR-20260606-0002 as final/i,
 			}),
 		);
 		await waitFor(() =>
@@ -710,7 +726,7 @@ describe("ReviewBoardPage", () => {
 			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
 		);
 
-		fireEvent.click(screen.getByRole("tab", { name: /strong hits/i }));
+		fireEvent.click(screen.getByRole("tab", { name: /strong matches/i }));
 		await waitFor(() =>
 			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
 				expect.objectContaining({ tier: "STRONG" }),
@@ -751,9 +767,11 @@ describe("ReviewBoardPage", () => {
 		);
 
 		// Empty SAR registry state
-		fireEvent.click(screen.getByRole("tab", { name: /sar filings/i }));
+		fireEvent.click(
+			screen.getByRole("tab", { name: /sar drafts and reports/i }),
+		);
 		expect(
-			screen.getByText(/no suspicious activity reports have been filed yet/i),
+			screen.getByText(/you have not written any reports yet/i),
 		).toBeInTheDocument();
 	});
 

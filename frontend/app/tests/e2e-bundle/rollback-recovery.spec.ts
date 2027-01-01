@@ -92,7 +92,7 @@ test("a refused rollback offers a warned, confirmed clear that restores the list
 	await page.goto("/screen", { waitUntil: "domcontentloaded" });
 	const seedOutcome = await settlePastSync(page);
 	expect(seedOutcome, "the demo-2 seed must verify").not.toContain(
-		"verification failed",
+		"couldn't confirm the sanctions lists are genuine",
 	);
 	expect(seeded()).toBeGreaterThan(0);
 	await page.unroute("**/bundle/origin/**");
@@ -102,7 +102,9 @@ test("a refused rollback offers a warned, confirmed clear that restores the list
 	const recovery = page.getByTestId("cache-recovery");
 	await expect(recovery).toBeVisible({ timeout: SYNC_TIMEOUT_MS });
 	const card = page.locator(".screen-banner--error");
-	await expect(card).toContainText("verification failed");
+	await expect(card).toContainText(
+		"couldn't confirm the sanctions lists are genuine",
+	);
 	await expect(card).toContainText("refusing rollback");
 	// The plain-language warning is on screen BEFORE anything can be cleared.
 	await expect(recovery).toContainText(
@@ -131,7 +133,9 @@ test("a refused rollback offers a warned, confirmed clear that restores the list
 		timeout: SYNC_TIMEOUT_MS,
 	});
 	const outcome = await settlePastSync(page);
-	expect(outcome).not.toContain("verification failed");
+	expect(outcome).not.toContain(
+		"couldn't confirm the sanctions lists are genuine",
+	);
 	expect(outcome).not.toContain("refusing rollback");
 	// The clear really emptied the store: the demo-1 chunks were downloaded again.
 	expect(recovered()).toBeGreaterThan(0);
@@ -139,7 +143,9 @@ test("a refused rollback offers a warned, confirmed clear that restores the list
 	// And it stays gone across a reload (the floor was really cleared, not skipped).
 	await page.reload({ waitUntil: "domcontentloaded" });
 	const reloaded = await settlePastSync(page);
-	expect(reloaded).not.toContain("verification failed");
+	expect(reloaded).not.toContain(
+		"couldn't confirm the sanctions lists are genuine",
+	);
 	await expect(page.getByTestId("cache-recovery")).toHaveCount(0);
 
 	// --- 5. the lists load again (needs the self-hosted model: always in CI) ---

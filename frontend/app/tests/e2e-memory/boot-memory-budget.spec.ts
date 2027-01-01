@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { WasmMemoryTracker } from "./wasmMemory";
 
 /**
- * Regression guard for "Browser memory limit reached" on iPhone Safari
+ * Regression guard for "Your browser ran out of memory" on iPhone Safari
  * (`[wasm] RangeError: Out of memory`, 2026-10-03).
  *
  * Three properties, all measured in the production build over the real bundle:

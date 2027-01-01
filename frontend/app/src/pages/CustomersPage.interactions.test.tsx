@@ -407,7 +407,7 @@ describe("CustomersPage", () => {
 				expect(mockSyncWatchlist).toHaveBeenCalledWith("wl-v1"),
 			);
 			expect(
-				await screen.findByText("Watchlist already current."),
+				await screen.findByText("The lists are already up to date."),
 			).toBeInTheDocument();
 		});
 

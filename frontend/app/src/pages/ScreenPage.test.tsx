@@ -514,9 +514,7 @@ describe("ScreenPage — in-browser search", () => {
 			return el;
 		});
 		fireEvent.change(box, { target: { value: "zxqw" } });
-		await waitFor(() =>
-			expect(screen.getByText(/No sanctions match/)).toBeTruthy(),
-		);
+		await waitFor(() => expect(screen.getByText(/No match for/)).toBeTruthy());
 	});
 
 	it("renders only the latest query's result when an earlier search resolves later", async () => {
@@ -646,16 +644,14 @@ describe("ScreenPage — in-browser search", () => {
 		// The disclosure summary counts the grouped candidates and names the level.
 		await waitFor(() =>
 			expect(
-				screen.getByText(
-					"2 low-confidence candidates (below Balanced threshold)",
-				),
+				screen.getByText("2 weak results (below the Balanced setting)"),
 			).toBeTruthy(),
 		);
 		// No primary match cards: the count line is absent and an honest
 		// nothing-above-the-line headline renders in its place.
 		expect(screen.queryByText(/potential match/)).toBeNull();
 		expect(
-			screen.getByText(/No match above the Balanced threshold/),
+			screen.getByText(/No close match for .* with the Balanced setting/),
 		).toBeTruthy();
 		// Every candidate is KEPT (recall) but sits INSIDE the disclosure,
 		// which starts collapsed.
@@ -676,10 +672,10 @@ describe("ScreenPage — in-browser search", () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText(/No match above the Balanced threshold/),
+				screen.getByText(/No close match for .* with the Balanced setting/),
 			).toBeTruthy(),
 		);
-		expect(screen.queryByText(/low-confidence candidate/)).toBeNull();
+		expect(screen.queryByText(/weak result/)).toBeNull();
 		expect(document.querySelector("details.screen-results__low")).toBeNull();
 		expect(screen.queryByText("Al-Assad Bashar")).toBeNull();
 		expect(screen.queryByText("Mehmood Osama")).toBeNull();
@@ -703,7 +699,7 @@ describe("ScreenPage — in-browser search", () => {
 		});
 		expect(fuzz.closest("details.screen-results__low")).not.toBeNull();
 		expect(
-			screen.getByText("1 low-confidence candidate (below Balanced threshold)"),
+			screen.getByText("1 weak result (below the Balanced setting)"),
 		).toBeTruthy();
 	});
 
@@ -713,9 +709,7 @@ describe("ScreenPage — in-browser search", () => {
 		fireEvent.change(box, { target: { value: "Zzyzx Nobody" } });
 		await waitFor(() =>
 			expect(
-				screen.getByText(
-					"2 low-confidence candidates (below Balanced threshold)",
-				),
+				screen.getByText("2 weak results (below the Balanced setting)"),
 			).toBeTruthy(),
 		);
 		fireEvent.click(screen.getByRole("radio", { name: /lenient/i }));
@@ -724,7 +718,7 @@ describe("ScreenPage — in-browser search", () => {
 		await waitFor(() =>
 			expect(screen.getByText(/2 potential matches/)).toBeTruthy(),
 		);
-		expect(screen.queryByText(/low-confidence candidate/)).toBeNull();
+		expect(screen.queryByText(/weak result/)).toBeNull();
 		expect(document.querySelector("details.screen-results__low")).toBeNull();
 		for (const fuzz of ["Zzyzx Impostor One", "Zzyzx Impostor Two"]) {
 			const card = screen.getByText(fuzz, { selector: ".match-card__name" });
@@ -875,7 +869,7 @@ describe("ScreenPage — a capped result list says so", () => {
 });
 
 describe("ScreenPage — watchlist delta-sync status line", () => {
-	it("shows 'Watchlist patch applied' when chunks were both fetched and reused", async () => {
+	it("says how much was downloaded and reused when the lists were updated", async () => {
 		mockSyncStats = {
 			version: "demo-2",
 			chunksFetched: 4,
@@ -886,11 +880,11 @@ describe("ScreenPage — watchlist delta-sync status line", () => {
 		await readyBox();
 		const line = await waitFor(() => screen.getByTestId("screen-sync-status"));
 		expect(line.textContent).toBe(
-			"Watchlist patch applied · 4 chunks updated, 46 cached chunks reused",
+			"Lists updated and checked · 4 parts downloaded, 46 already on this device",
 		);
 	});
 
-	it("shows 'Cached watchlist verified' when 0 chunks were fetched", async () => {
+	it("says nothing was downloaded when every part was already on the device", async () => {
 		mockSyncStats = {
 			version: "demo-1",
 			chunksFetched: 0,
@@ -901,11 +895,11 @@ describe("ScreenPage — watchlist delta-sync status line", () => {
 		await readyBox();
 		const line = await waitFor(() => screen.getByTestId("screen-sync-status"));
 		expect(line.textContent).toBe(
-			"Cached watchlist verified · 50 chunks reused (0 B fetched)",
+			"Lists checked · all 50 parts were already on this device, nothing downloaded",
 		);
 	});
 
-	it("shows 'Signed watchlist synced' on a cold sync", async () => {
+	it("says the lists were downloaded and checked on a first visit", async () => {
 		mockSyncStats = {
 			version: "demo-1",
 			chunksFetched: 50,
@@ -915,8 +909,6 @@ describe("ScreenPage — watchlist delta-sync status line", () => {
 		render(<ScreenPage />);
 		await readyBox();
 		const line = await waitFor(() => screen.getByTestId("screen-sync-status"));
-		expect(line.textContent).toBe(
-			"Signed watchlist synced · 50 chunks verified",
-		);
+		expect(line.textContent).toBe("Lists downloaded and checked · 50 parts");
 	});
 });

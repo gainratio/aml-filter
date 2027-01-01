@@ -121,7 +121,7 @@ describe("ScreenPage boot banner — model-load progress", () => {
 		render(<ScreenPage />);
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
-		expect(text).toMatch(/model/i);
+		expect(text).toMatch(/getting the name checker ready/i);
 		expect(text).not.toMatch(/%/);
 	});
 

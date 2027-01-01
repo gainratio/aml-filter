@@ -1,9 +1,9 @@
 {
 	"boot": {
-		"couldNotLoad": "Could not load the screening bundle: {{detail}}"
+		"couldNotLoad": "Could not load the sanctions lists: {{detail}}"
 	},
 	"device": {
-		"unsupported": "This device or browser can’t run the local engine. Everything runs in your browser, so it needs a recent desktop browser — try Chrome, Edge, Firefox, or Safari 17+.",
+		"unsupported": "This device or browser can’t run AML-Filter. The search happens on your device, so it needs an up-to-date browser. Try Chrome, Edge, Firefox, or Safari 17 or later on a computer.",
 		"missingSuffix": "{{base}} (Missing: {{missing}}.)"
 	},
 	"engine": {
@@ -11,8 +11,8 @@
 	},
 	"boundary": {
 		"title": "Something went wrong",
-		"body": "An unexpected error occurred. Please try refreshing the page.",
-		"detailsSummary": "Error Details",
+		"body": "Something broke on this page. Please refresh it.",
+		"detailsSummary": "Technical details",
 		"tryAgain": "Try Again",
 		"refresh": "Refresh Page"
 	}

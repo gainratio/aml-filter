@@ -7,7 +7,7 @@
 	},
 	"sensitivity": {
 		"title": "Screening sensitivity",
-		"description": "How closely a customer name must match a sanctioned name to flag.",
+		"description": "How close a customer's name must be to a listed name before the app shows a match. Strict shows fewer matches, lenient shows more.",
 		"ariaLabel": "Screening sensitivity",
 		"levels": {
 			"lenient": "Lenient",
@@ -17,7 +17,7 @@
 	},
 	"watchlists": {
 		"title": "Watchlists",
-		"description": "Which sanctions lists to screen against. Disabling a list removes its matches on the next re-screen.",
+		"description": "Which sanctions lists to check. If you turn a list off, its matches disappear the next time your customers are checked.",
 		"fresh": "updated {{age}}",
 		"freshFromBundle": "in a bundle built {{age}}",
 		"stale": "Not updated for {{age}}",
@@ -27,7 +27,7 @@
 		"entities_other": "{{count, number}} entities"
 	},
 	"overrides": {
-		"title": "Per-list overrides",
+		"title": "Sensitivity for one list",
 		"label": "Override for {{label}}",
 		"options": {
 			"default": "Use default",
@@ -42,15 +42,15 @@
 	},
 	"cache": {
 		"title": "Cached lists",
-		"description": "Verified watchlists are cached on this device, so a later visit starts fast instead of re-downloading them. Clearing the cache frees space; the next load re-fetches and re-verifies every list.",
+		"description": "The lists are kept on this device so later visits start fast. Clearing them frees space. The next visit then downloads and checks every list again. Your customers and decisions are not touched.",
 		"button": "Clear cached lists",
-		"cleared": "Cached lists cleared — the next load re-fetches and re-verifies."
+		"cleared": "Cached lists cleared. The next visit downloads and checks them again."
 	},
 	"banner": {
 		"error": "Error: {{error}}",
-		"applied": "Settings applied — no customers needed re-screening.",
-		"unchanged": "Settings unchanged — no changes to apply.",
-		"rescanned": "Re-screened {{customers}} customers — {{newHits}} new hits, {{clearedHits}} cleared."
+		"applied": "Settings applied. No customers needed checking again.",
+		"unchanged": "Settings unchanged. There is nothing to apply.",
+		"rescanned": "Re-screened {{customers}} customers: {{newHits}} new possible matches, {{clearedHits}} no longer matching."
 	},
 	"buttons": {
 		"apply": "Apply",

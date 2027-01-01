@@ -1,7 +1,7 @@
 {
 	"header": {
 		"title": "Review Board",
-		"subtitle": "Triage sanctions matches by strength. Strongest hits are listed first."
+		"subtitle": "Look at each possible match and decide whether it is the same person. The strongest matches come first."
 	},
 	"status": {
 		"error": "Error: {{error}}",
@@ -11,21 +11,21 @@
 		"sarFailed": "Failed to save suspicious activity report"
 	},
 	"kpis": {
-		"ariaLabel": "Compliance queue summary",
+		"ariaLabel": "Queue summary",
 		"actionRequired": "Action required",
-		"strongHits": "Strong sanctions hits",
+		"strongHits": "Strong matches",
 		"confirmedMatches": "Confirmed matches",
-		"sarsFiled": "SARs filed"
+		"sarsFiled": "Final reports saved"
 	},
 	"queues": {
 		"ariaLabel": "Case triage queues",
 		"all": "All cases",
 		"needsReview": "Needs review",
-		"strongHits": "Strong hits",
+		"strongHits": "Strong matches",
 		"changed": "Changed only",
 		"confirmed": "Confirmed matches",
 		"cleared": "Cleared",
-		"sarFilings": "SAR filings"
+		"sarFilings": "SAR drafts and reports"
 	},
 	"filters": {
 		"tier": {
@@ -66,9 +66,9 @@
 		"changedBadge": "CHANGED — needs re-review",
 		"emptyReviewer": "-",
 		"resolved": "Resolved",
-		"fileSar": "File SAR",
-		"fileSarAria": "File SAR for {{ref}}",
-		"sarFiledBadge": "SAR filed ({{ref}})",
+		"fileSar": "Write SAR",
+		"fileSarAria": "Write SAR for {{ref}}",
+		"sarFiledBadge": "SAR saved, not sent ({{ref}})",
 		"sarDraftBadge": "SAR draft ({{ref}})",
 		"history": {
 			"aria": "History for {{ref}}",
@@ -113,57 +113,57 @@
 		"submit": "Resolve"
 	},
 	"sarModal": {
-		"title": "File Suspicious Activity Report (SAR)",
-		"subtitle": "Prepare a FinCEN-aligned suspicious activity dossier stored locally in this workstation.",
+		"title": "Write a suspicious activity report (SAR)",
+		"subtitle": "This saves a report in this browser to help you prepare. Nothing is sent to FinCEN or any other authority. If you have to file a report, file it yourself through the official system.",
 		"subjectLegend": "Subject & sanctions match evidence",
 		"subjectCustomer": "Subject / customer",
 		"matchedEntity": "Matched watchlist entity",
 		"matchStrength": "Screening score",
-		"institutionLegend": "Filing institution & compliance officer",
-		"institutionLabel": "Institution name",
+		"institutionLegend": "Your business and the person responsible",
+		"institutionLabel": "Business name",
 		"institutionPlaceholder": "e.g. Acme Financial Services LLC",
-		"officerLabel": "Compliance officer",
+		"officerLabel": "Person responsible",
 		"officerPlaceholder": "e.g. Jordan Rivera",
-		"emailLabel": "Compliance contact email",
+		"emailLabel": "Contact email",
 		"emailPlaceholder": "compliance@institution.example",
 		"activityLegend": "Suspicious activity classification",
 		"categoryLabel": "Primary activity category",
 		"amountLabel": "Estimated exposure (USD, optional)",
 		"amountPlaceholder": "e.g. 25000.00",
 		"startDateLabel": "Activity date (optional)",
-		"narrativeLegend": "FinCEN SAR narrative (Five Essential Elements)",
+		"narrativeLegend": "What happened (who, what, when, where and why)",
 		"narrativeLabel": "Suspicious activity narrative",
 		"narrativeHint": "Describe who, what, when, where, and why the activity or match is suspicious.",
 		"regenerateNarrative": "Reset template narrative",
 		"saveDraft": "Save draft",
-		"submitReport": "Submit SAR",
+		"submitReport": "Save final report",
 		"cancel": "Cancel",
 		"errors": {
-			"institution": "Enter the filing institution name.",
-			"officer": "Enter the compliance officer name.",
-			"email": "Enter a valid compliance contact email.",
-			"narrative": "Provide a complete narrative (at least 30 characters)."
+			"institution": "Enter your business name.",
+			"officer": "Enter the name of the person responsible.",
+			"email": "Enter a valid contact email.",
+			"narrative": "Describe what happened in at least 30 characters."
 		}
 	},
 	"sarRegistry": {
-		"heading": "SAR Filings ({{count}})",
-		"subtitle": "Local-first FinCEN suspicious activity reports persisted in your browser database.",
-		"empty": "No suspicious activity reports have been filed yet. Use 'File SAR' on any strong or confirmed sanctions hit.",
+		"heading": "Suspicious activity reports ({{count}})",
+		"subtitle": "Reports you have written, saved in this browser. None of them has been sent to FinCEN or any other authority.",
+		"empty": "You have not written any reports yet. To write one, choose 'Write SAR' on a strong or confirmed match.",
 		"columns": {
 			"reference": "SAR Ref",
 			"subject": "Subject",
 			"matchedEntity": "Sanctioned Entity",
 			"category": "Category",
-			"officer": "Compliance Officer",
+			"officer": "Person responsible",
 			"status": "Status",
-			"filedAt": "Timestamp",
-			"actions": "Dossier Actions"
+			"filedAt": "Saved",
+			"actions": "Actions"
 		},
-		"exportJson": "Export FinCEN JSON",
-		"exportJsonAria": "Export FinCEN JSON for {{ref}}",
-		"finalize": "Submit SAR",
-		"finalizeAria": "Submit draft SAR {{ref}}",
-		"toggleNarrative": "Dossier",
-		"toggleNarrativeAria": "Inspect narrative for {{ref}}"
+		"exportJson": "Export as JSON",
+		"exportJsonAria": "Export JSON for {{ref}}",
+		"finalize": "Mark as final",
+		"finalizeAria": "Mark draft SAR {{ref}} as final",
+		"toggleNarrative": "Read",
+		"toggleNarrativeAria": "Read the report for {{ref}}"
 	}
 }

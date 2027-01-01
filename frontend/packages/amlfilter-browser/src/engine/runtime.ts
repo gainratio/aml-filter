@@ -1152,7 +1152,7 @@ export class EngineRuntime {
 			idleMs,
 			// Keep the words "timed out" — the app's error registry classifies
 			// bundle.timeout on that text, and losing it silently downgrades this to
-			// internal.unknown ("Local screening engine unavailable").
+			// internal.unknown ("AML-Filter could not start").
 			`loading the name-matching model timed out after ${idleMs}ms with no progress`,
 		);
 		modelProgressTick = warmup.tick;

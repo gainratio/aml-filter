@@ -38,49 +38,53 @@ const LIVE_LISTS = [
 ];
 
 const FALLBACK =
-	"Four public sanctions lists: US OFAC, EU, UN and the UK Sanctions List";
+	"Four sanctions lists: US OFAC, EU, UN and the UK Sanctions List";
 
 describe("LandingPage", () => {
 	it("renders the hero headline and lede", () => {
 		renderPage();
 		expect(
-			screen.getByRole("heading", { level: 1, name: /in your browser/i }),
+			screen.getByRole("heading", {
+				level: 1,
+				name: /check a name against the sanctions lists/i,
+			}),
 		).toBeInTheDocument();
 		// The lede states the privacy promise: nothing typed leaves the device.
 		expect(screen.getByText(/nothing you type leaves/i)).toBeInTheDocument();
 	});
 
-	it("names small and medium businesses with KYC obligations", () => {
+	it("says who it is for, and that it does not meet a legal obligation", () => {
 		renderPage();
-		expect(
-			screen.getByText(
-				/small and medium-sized businesses with KYC obligations/i,
-			),
-		).toBeInTheDocument();
+		const audience = screen.getByText(/made for small businesses/i);
+		expect(audience).toHaveTextContent(/not legal advice/i);
+		expect(audience).toHaveTextContent(/not a compliance product/i);
+		expect(audience).toHaveTextContent(
+			/don't rely on it to meet a legal obligation/i,
+		);
 	});
 
 	it("links the primary CTA to in-browser screening at /screen", () => {
 		renderPage();
-		const cta = screen.getByRole("link", { name: /screen a name now/i });
+		const cta = screen.getByRole("link", { name: /check a name now/i });
 		expect(cta).toHaveAttribute("href", "/screen");
 	});
 
-	it("links the secondary CTA to the workstation", () => {
+	it("links the secondary CTA to the customer records", () => {
 		renderPage();
-		const cta = screen.getByRole("link", { name: /open the workstation/i });
+		const cta = screen.getByRole("link", { name: /check your customer list/i });
 		expect(cta).toHaveAttribute("href", "/customers");
 	});
 
 	it("renders the metrics band with KPI numbers derived from the source files", () => {
 		renderPage();
 		const band = screen.getByRole("region", { name: /metrics/i });
-		// The model size follows the GENERATED single source of truth (the ONNX
-		// file), not a literal. $0 infra and 0 bytes of PII are intrinsic copy.
 		expect(within(band).getByText("$0")).toBeInTheDocument();
+		expect(within(band).getByText("names sent to us")).toBeInTheDocument();
+		// The download size follows the GENERATED single source of truth (the ONNX
+		// file), not a literal.
 		expect(
-			within(band).getByText(String(DEMO_STATS.modelSizeMb)),
+			screen.getByText(new RegExp(`a ${DEMO_STATS.modelSizeMb} MB program`)),
 		).toBeInTheDocument();
-		expect(within(band).getByText(/0 bytes/i)).toBeInTheDocument();
 	});
 
 	it("states the live catalog's entry total and list names once it is read", async () => {
@@ -88,7 +92,7 @@ describe("LandingPage", () => {
 		const band = screen.getByRole("region", { name: /metrics/i });
 		expect(await within(band).findByText("32,325")).toBeInTheDocument();
 		expect(
-			within(band).getByText("entries across 4 public sanctions lists"),
+			within(band).getByText("entries on 4 sanctions lists"),
 		).toBeInTheDocument();
 		expect(
 			within(band).getByText("US OFAC · EU · UN · UK Sanctions List"),
@@ -110,7 +114,7 @@ describe("LandingPage", () => {
 		await waitFor(() => expect(source.catalogLists).toHaveBeenCalled());
 		const band = screen.getByRole("region", { name: /metrics/i });
 		expect(await within(band).findByText(FALLBACK)).toBeInTheDocument();
-		expect(within(band).queryByText(/entries across/i)).toBeNull();
+		expect(within(band).queryByText(/entries on/i)).toBeNull();
 	});
 
 	it("disposes the catalog runtime when the landing unmounts", () => {
@@ -129,44 +133,48 @@ describe("LandingPage", () => {
 	it("renders the three 'why' cards", () => {
 		renderPage();
 		const why = screen.getByRole("region", { name: /why/i });
-		expect(within(why).getByText(/private/i)).toBeInTheDocument();
-		// Was /offline/i, matching a card titled "Local / Offline". The app has no
-		// service worker, so a reload with the network off fails outright — the
-		// card was named for a capability that does not exist. The title is now
-		// "Local"; matching on /offline/i here would pass on the withdrawal text
-		// ("there is no offline mode") and prove nothing, so it pins the title.
-		expect(within(why).getByText("Local")).toBeInTheDocument();
-		expect(within(why).getByText(/verifiable/i)).toBeInTheDocument();
+		expect(
+			within(why).getByText("Your customer list stays yours"),
+		).toBeInTheDocument();
+		expect(
+			within(why).getByText("It finds names spelled differently"),
+		).toBeInTheDocument();
+		expect(
+			within(why).getByText("It won't search a bad list"),
+		).toBeInTheDocument();
 	});
 
 	it("does not promise the app keeps working with no network", () => {
 		// The claim this guards: AML-Filter screens IN THE TAB (true) but is not
-		// an offline app (false until a service worker exists). The 'why' card
-		// must say so rather than implying a cached bundle means offline use.
+		// an offline app (false until a service worker exists). The first screen
+		// must say so rather than implying a cached list means offline use.
 		renderPage();
-		const why = screen.getByRole("region", { name: /why/i });
-		expect(within(why).queryByText(/with no network at all/i)).toBeNull();
-		expect(within(why).getByText(/no offline mode/i)).toBeInTheDocument();
+		expect(screen.queryByText(/with no network at all/i)).toBeNull();
+		expect(screen.getByText(/there is no offline mode/i)).toBeInTheDocument();
 	});
 
-	it("renders the how-it-works steps including the fail-closed verification", () => {
+	it("says a failed signature check stops the app instead of showing no matches", () => {
 		renderPage();
 		const how = screen.getByRole("region", { name: /how it works/i });
-		expect(within(how).getByText(/ed25519/i)).toBeInTheDocument();
-		expect(within(how).getByText(/fail-closed/i)).toBeInTheDocument();
+		expect(
+			within(how).getByText(/downloads the lists and checks they are genuine/i),
+		).toBeInTheDocument();
+		const why = screen.getByRole("region", { name: /why/i });
+		expect(
+			within(why).getByText(/you get an error, never a false “no match”/i),
+		).toBeInTheDocument();
 	});
 
-	it("renders the local-first workstation section linking to /customers", () => {
+	it("says customer records live in this browser only, and links to /customers", () => {
 		renderPage();
-		const workstation = screen.getByRole("region", {
-			name: /compliance workstation/i,
-		});
-		expect(within(workstation).getByText(/opfs/i)).toBeInTheDocument();
+		const records = screen.getByRole("region", { name: /customer records/i });
 		expect(
-			within(workstation).getByText(/tiered review board/i),
+			within(records).getByText(
+				/saved in this browser only, so clearing your browser data deletes it/i,
+			),
 		).toBeInTheDocument();
-		const cta = within(workstation).getByRole("link", {
-			name: /start onboarding/i,
+		const cta = within(records).getByRole("link", {
+			name: /add your first customer/i,
 		});
 		expect(cta).toHaveAttribute("href", "/customers");
 	});

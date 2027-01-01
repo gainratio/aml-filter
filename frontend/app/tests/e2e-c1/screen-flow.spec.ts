@@ -205,14 +205,14 @@ test("searches the sanctions list in-browser over the minified build, with full 
 	await expect(disclosure).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
 	await expect(
 		disclosure.locator("summary.screen-results__low-summary"),
-	).toHaveText("1 low-confidence candidate (below Balanced threshold)");
+	).toHaveText("1 weak result (below the Balanced setting)");
 	// Collapsed by default: the grouped card is in the DOM but not visible,
 	// and there is no primary count line — only the honest headline.
 	await expect(disclosure).toHaveJSProperty("open", false);
 	expect(await page.locator(".match-card:visible").count()).toBe(0);
 	await expect(page.locator(".screen-results__count")).toHaveCount(0);
 	await expect(page.locator(".screen-results__none")).toHaveText(
-		/No match above the Balanced threshold/,
+		/No close match for .* with the Balanced setting/,
 	);
 	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
 	// Expanding reveals the full scored, explainable dossier (recall intact).
@@ -246,7 +246,7 @@ test("searches the sanctions list in-browser over the minified build, with full 
 	);
 	await expect(
 		disclosure.locator("summary.screen-results__low-summary"),
-	).toHaveText("1 low-confidence candidate (below Balanced threshold)");
+	).toHaveText("1 weak result (below the Balanced setting)");
 
 	// --- junk: "Zzyzx Nobody" against this 3-entity demo list yields nothing at
 	// all → the clean clear (against the full SDN its sub-line fuzz would render

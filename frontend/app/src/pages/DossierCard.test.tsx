@@ -427,7 +427,7 @@ describe("DossierCard retrieval provenance", () => {
 		expect(screen.getByText("Found by: sounds similar")).toBeVisible();
 		expect(
 			screen.getByText(
-				"This name was found only because it sounds similar. Sound never adds to the score — the score above still decides.",
+				"This name was found only because it sounds similar. Sound never adds to the score, so look at the score above.",
 			),
 		).toBeVisible();
 	});

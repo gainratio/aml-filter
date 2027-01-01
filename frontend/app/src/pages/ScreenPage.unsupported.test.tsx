@@ -65,8 +65,10 @@ describe("ScreenPage — unsupported device", () => {
 		render(<ScreenPage />);
 
 		const alert = await waitFor(() => screen.getByRole("alert"));
-		expect(alert.textContent ?? "").toMatch(/can’t run the local engine/i);
-		expect(alert.textContent ?? "").toMatch(/desktop browser/i);
+		expect(alert.textContent ?? "").toMatch(/can’t run AML-Filter/i);
+		expect(alert.textContent ?? "").toMatch(
+			/up-to-date browser.*on a computer/i,
+		);
 		// The missing capability is named so a technical visitor can see why.
 		expect(alert.textContent ?? "").toMatch(/Web Workers/);
 

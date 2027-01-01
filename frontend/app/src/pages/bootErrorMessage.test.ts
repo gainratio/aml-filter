@@ -32,21 +32,20 @@ describe("bootErrorMessage", () => {
 			new Error("RangeError: WebAssembly.Memory.grow: out of memory"),
 		);
 
-		expect(result.title).toBe("Browser memory limit reached");
+		expect(result.title).toBe("Your browser ran out of memory");
 		// Honest about WHY and about what did not happen: the device ran out of
 		// memory (not necessarily because of other tabs), and no screen was run.
-		expect(result.recovery).toMatch(/ran out of memory/i);
-		expect(result.recovery).toMatch(/nothing was screened/i);
+		expect(result.recovery).toMatch(/no names were checked/i);
 		expect(result.recovery).toMatch(/reload/i);
-		expect(result.recovery).toMatch(/desktop/i);
+		expect(result.recovery).toMatch(/use a computer/i);
 		expect(result.technicalDetail).toContain("WebAssembly.Memory.grow");
 	});
 
 	it("keeps unrelated unknown failures on the generic recovery path", () => {
 		const result = userFacingBootError(new Error("unexpected worker failure"));
 
-		expect(result.title).toBe("Local screening engine unavailable");
-		expect(result.recovery).toMatch(/close another AML-Filter tab/i);
+		expect(result.title).toBe("AML-Filter could not start");
+		expect(result.recovery).toMatch(/close any other AML-Filter tabs/i);
 		expect(classifyBundleError(new Error("unexpected worker failure"))).toBe(
 			"unknown",
 		);
@@ -63,26 +62,26 @@ describe("bootErrorMessage", () => {
 	it("surfaces the underlying fail-closed cause", () => {
 		const msg = bootErrorMessage(new Error("signature verification failed"));
 		expect(msg).toBe(
-			"Could not load the screening bundle: signature verification failed",
+			"Could not load the sanctions lists: signature verification failed",
 		);
 	});
 
 	it("keeps the substring the C1 alert assertion matches", () => {
 		const msg = bootErrorMessage(new Error("boom"));
-		expect(msg.toLowerCase()).toContain("could not load the screening bundle");
+		expect(msg.toLowerCase()).toContain("could not load the sanctions lists");
 	});
 
 	it("coerces a non-Error rejection to a string detail", () => {
 		const msg = bootErrorMessage("raw string failure");
-		expect(msg).toBe("Could not load the screening bundle: raw string failure");
+		expect(msg).toBe("Could not load the sanctions lists: raw string failure");
 	});
 });
 
 describe("deviceUnsupportedMessage", () => {
-	it("tells the visitor to use a recent desktop browser", () => {
+	it("tells the visitor to use an up-to-date browser on a computer", () => {
 		const msg = deviceUnsupportedMessage([]);
-		expect(msg.toLowerCase()).toContain("can’t run the local engine");
-		expect(msg.toLowerCase()).toContain("desktop browser");
+		expect(msg).toContain("can’t run AML-Filter");
+		expect(msg).toMatch(/up-to-date browser.*on a computer/);
 	});
 
 	it("names the missing capabilities when any are supplied", () => {
@@ -208,21 +207,21 @@ describe("@gainratio/errors adoption (canonical-errors standard)", () => {
 		// wrapper — the specific cause rides in {detail}, exactly as before the
 		// registry was introduced.
 		expect(bootErrorMessage(new QuotaError("Not enough free storage"))).toBe(
-			"Could not load the screening bundle: Not enough free storage",
+			"Could not load the sanctions lists: Not enough free storage",
 		);
 		expect(
 			bootErrorMessage(
 				new IntegrityError("chunk abc failed content-address check"),
 			),
 		).toBe(
-			"Could not load the screening bundle: chunk abc failed content-address check",
+			"Could not load the sanctions lists: chunk abc failed content-address check",
 		);
 		expect(
 			bootErrorMessage(
 				named("NetworkError", "fetch /x failed: timed out after 15000ms"),
 			),
 		).toBe(
-			"Could not load the screening bundle: fetch /x failed: timed out after 15000ms",
+			"Could not load the sanctions lists: fetch /x failed: timed out after 15000ms",
 		);
 	});
 
@@ -247,7 +246,7 @@ describe("@gainratio/errors adoption (canonical-errors standard)", () => {
 		// default English, so a broken translation path (describe falling back to
 		// its own English, or i18n returning the bare key) turns this red.
 		const appCopy =
-			"This device or browser can’t run the local engine. Everything runs in your browser, so it needs a recent desktop browser — try Chrome, Edge, Firefox, or Safari 17+.";
+			"This device or browser can’t run AML-Filter. The search happens on your device, so it needs an up-to-date browser. Try Chrome, Edge, Firefox, or Safari 17 or later on a computer.";
 		expect(i18n.t("errors:device.unsupported")).toBe(appCopy);
 		expect(deviceUnsupportedMessage([])).toBe(appCopy);
 		// @gainratio/errors >=0.3.0 accepts i18next's own `t` as-is, no adapter.
@@ -350,14 +349,16 @@ describe("bundleCacheRecovery — which boot failures get an in-app clear", () =
 		const copy = userFacingBootError(
 			new EngineOperationError({ code: "rollback", message: "refusing" }),
 		);
-		expect(copy.title).toBe("Screening list verification failed");
-		expect(copy.recovery).toMatch(/retrying will not fix this/i);
+		expect(copy.title).toBe(
+			"We couldn't confirm the sanctions lists are genuine",
+		);
+		expect(copy.recovery).toMatch(/trying again won't fix this/i);
 		// A plain integrity failure keeps its retry advice.
 		expect(
 			userFacingBootError(
 				new EngineOperationError({ code: "integrity", message: "bad sig" }),
 			).recovery,
-		).toMatch(/^Retry once/);
+		).toMatch(/^Try again once/);
 	});
 
 	it("offers nothing for failures a cache clear cannot fix", () => {

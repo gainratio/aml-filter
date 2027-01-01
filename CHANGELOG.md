@@ -6,8 +6,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The public pages and the app's own messages are written in plain English.** The home
+  page, its example card, the five guide pages, the search page, and every loading and
+  error message now say what happens in everyday words. The exact terms (Ed25519,
+  SHA-256, sequence numbers) are explained once, on `/trust/`.
+
 ### Fixed
 
+- **The app no longer suggests that it files suspicious activity reports.** "Submit SAR",
+  "SARs filed" and "File SAR" only ever saved a report in this browser. The form, the
+  list and the status now say that nothing is sent to FinCEN or any other authority.
+- **The home page example is a real result.** It showed a score, a "Tier 1" label and
+  signal values that the app never produced.
+- **Guide pages corrected against the code and the live site.** Names are not converted
+  between alphabets; the first visit is about 80 MB in total, not 80 MB plus the model;
+  a phone starts with the US list only; the UK list is the FCDO's UK Sanctions List; the
+  app shows the list version, not the manifest hash, sequence and signature.
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
   a bot challenge on the custom domain made every PR red on a 403 unrelated to the

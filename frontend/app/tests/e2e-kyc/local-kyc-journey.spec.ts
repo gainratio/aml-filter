@@ -241,7 +241,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// A real re-screen ran against the newly-published list (≥1 customer scanned).
 	// Either the click's "Re-screened N customer(s)" or the background poll's
 	// "Watchlist updated: re-screened N customer(s)" proves it: the poll can win the
-	// race against the click, after which the click correctly says "already current"
+	// race against the click, after which the click correctly says "already up to date"
 	// (seen in the trace of a failed run). The OFAC_SDN@demo-2 stamp below is the
 	// assertion that the new publish genuinely loaded. When the poll and the click
 	// share one re-screen, the user sees ONE banner (CI run 37240578597 once showed

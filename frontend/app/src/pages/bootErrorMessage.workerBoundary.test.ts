@@ -23,7 +23,7 @@ describe("boot error copy for shared Worker failures", () => {
 
 		expect(classifyBundleError(caught)).toBe("integrity_failed");
 		expect(userFacingBootError(caught).title).toBe(
-			"Screening list verification failed",
+			"We couldn't confirm the sanctions lists are genuine",
 		);
 	});
 
@@ -33,7 +33,9 @@ describe("boot error copy for shared Worker failures", () => {
 		);
 
 		expect(classifyBundleError(caught)).toBe("quota_exceeded");
-		expect(userFacingBootError(caught).title).toBe("Device storage is full");
+		expect(userFacingBootError(caught).title).toBe(
+			"Your device is out of space",
+		);
 	});
 
 	it("renders OPFS mutation-lock contention as another-tab recovery", () => {
@@ -44,8 +46,8 @@ describe("boot error copy for shared Worker failures", () => {
 		expect(caught.code).toBe("lock");
 		expect(classifyBundleError(caught)).toBe("lock");
 		expect(userFacingBootError(caught)).toMatchObject({
-			title: "Local screening engine unavailable",
-			recovery: "Close another AML-Filter tab, then retry.",
+			title: "AML-Filter could not start",
+			recovery: "Close any other AML-Filter tabs, then try again.",
 		});
 	});
 
@@ -56,7 +58,7 @@ describe("boot error copy for shared Worker failures", () => {
 
 		expect(classifyBundleError(caught)).toBe("network");
 		expect(userFacingBootError(caught).title).toBe(
-			"Screening list could not be loaded",
+			"The sanctions lists did not download",
 		);
 	});
 
@@ -67,8 +69,8 @@ describe("boot error copy for shared Worker failures", () => {
 
 		expect(classifyBundleError(caught)).toBe("unknown");
 		expect(userFacingBootError(caught)).toMatchObject({
-			title: "Local screening engine unavailable",
-			recovery: "Close another AML-Filter tab, then retry.",
+			title: "AML-Filter could not start",
+			recovery: "Close any other AML-Filter tabs, then try again.",
 		});
 	});
 });

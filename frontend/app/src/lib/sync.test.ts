@@ -124,7 +124,7 @@ describe("checkForWatchlistUpdates", () => {
 describe("syncSummaryText", () => {
 	it("reports the rescan counts when the watchlist changed", () => {
 		expect(syncSummaryText(SUMMARY)).toBe(
-			"Re-screened 3 customer(s) — 1 new hit(s), 0 cleared.",
+			"Re-screened 3 customer(s): 1 new possible match(es), 0 no longer matching.",
 		);
 	});
 
@@ -137,7 +137,7 @@ describe("syncSummaryText", () => {
 				newHits: 0,
 				clearedHits: 0,
 			}),
-		).toBe("Watchlist already current.");
+		).toBe("The lists are already up to date.");
 	});
 });
 

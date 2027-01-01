@@ -210,7 +210,7 @@ test("everything blocked → the boot fails loudly with a working Retry, not a s
 	// a Retry button appears within a bounded time.
 	const alert = page.locator('[role="alert"]');
 	await expect(alert).toBeVisible({ timeout: FAILURE_TIMEOUT_MS });
-	await expect(alert).toContainText(/could not load the screening bundle/i);
+	await expect(alert).toContainText(/could not load the sanctions lists/i);
 
 	const retry = alert.getByRole("button", { name: "Retry" });
 	await expect(retry).toBeVisible();

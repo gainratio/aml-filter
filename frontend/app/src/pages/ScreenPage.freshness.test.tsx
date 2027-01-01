@@ -1,6 +1,6 @@
 // The age of each list `/screen` actually screens against.
 //
-// The boot banner ends on "List verified." — which readers take as a statement
+// The boot banner ends on "The lists are genuine." — which readers take as a statement
 // about the DATA, not just the signature. A visitor screening a name against a
 // three-day-old copy had no way to know. `/screen` has no list selector to hang
 // a badge off, so each list's age goes next to the search box, by plain name

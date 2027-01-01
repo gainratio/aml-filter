@@ -7,9 +7,9 @@
 		"review": "Review",
 		"settings": "Settings"
 	},
-	"layoutFooter": "Local-first sanctions screening — all data stays in this browser",
+	"layoutFooter": "Names, customers and decisions stay in this browser",
 	"indexFallback": {
-		"notice": "Low-memory mode for {{lists}}: this browser could not use persistent storage for the search index of these lists, so it is held in memory. Screening still works; close other tabs if the page slows down."
+		"notice": "Low-memory mode for {{lists}}: this browser would not save these lists to disk, so they are held in memory. Searching still works. If the page slows down, close other tabs."
 	},
 	"layoutFooterSource": "Source code on GitHub (MIT)",
 	"layoutFooterHub": "GainRatio Open Source",
@@ -72,7 +72,7 @@
 		},
 		"sarStatus": {
 			"DRAFT": "Draft",
-			"FILED": "Filed",
+			"FILED": "Final, not sent",
 			"EXPORTED": "Exported"
 		},
 		"sarActivity": {
@@ -88,8 +88,8 @@
 		"dismiss": "Dismiss"
 	},
 	"sync": {
-		"alreadyCurrent": "Watchlist already current.",
-		"summary": "Re-screened {{scanned}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
+		"alreadyCurrent": "The lists are already up to date.",
+		"summary": "Re-screened {{scanned}} customer(s): {{newHits}} new possible match(es), {{clearedHits}} no longer matching."
 	},
 	"demoFooter": {
 		"line1": "AML-Filter searches public sanctions data entirely in this browser tab. No name you type ever leaves your device.",
@@ -97,23 +97,23 @@
 		"openSourceHub": "GainRatio Open Source"
 	},
 	"workstation": {
-		"booting": "Opening the local KYC database…",
+		"booting": "Opening your customer records…",
 		"welcomeHeading": "Welcome to the workstation",
-		"nameExplain": "Your name is stamped on review decisions for the audit trail. It is stored only in this browser (a local SQLite settings row) — there is no account and no server.",
+		"nameExplain": "Your name is saved with each decision you make, so you can see later who decided what. It stays in this browser. There is no account and no server.",
 		"nameLabel": "Analyst name",
 		"nameFormAria": "Set analyst name",
 		"startReviewing": "Start reviewing",
 		"engine": {
 			"downloading": "downloading the sanctions list…",
-			"verified": "preparing the screening index…",
-			"loadingModel": "loading the name-matching model…{{detail}}"
+			"verified": "getting the lists ready to search…",
+			"loadingModel": "getting the name checker ready…{{detail}}"
 		},
-		"engineStatus": "Screening engine: {{label}}",
-		"watchlistUpdated": "Watchlist updated: re-screened {{count}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
+		"engineStatus": "Getting ready: {{label}}",
+		"watchlistUpdated": "Watchlist updated: re-screened {{count}} customer(s). {{newHits}} new possible match(es), {{clearedHits}} no longer matching."
 	},
 	"cacheRecovery": {
 		"rollbackWarning": "The server offered an older version of the screening lists than the one you already have. That can mean someone is tampering with it. Only clear if you trust this.",
-		"integrityHint": "If this keeps happening, clearing the cached lists makes the next load re-download and re-verify every list.",
+		"integrityHint": "If this keeps happening, clear the cached lists. The next visit will then download and check every list again.",
 		"clear": "Clear cached lists",
 		"confirmPrompt": "Clear the cached screening lists on this device? Your customers and reviews are not touched.",
 		"confirm": "Yes, clear cached lists",

@@ -73,7 +73,7 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	// The model is built FIRST (iOS memory order). The demo bundle is tiny, so its
 	// "downloading" banner is too brief to assert; the requests below prove the sync.
 	await expect(page.locator(".screen-banner")).toContainText(
-		/Loading the name-matching model/i,
+		/Getting the name checker ready/i,
 		{ timeout: RESULT_TIMEOUT_MS },
 	);
 	await bootToReady(page);

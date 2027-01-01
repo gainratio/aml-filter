@@ -374,7 +374,7 @@ describe("CustomersPage", () => {
 		await waitFor(() =>
 			expect(
 				screen.getByText(
-					"Re-screened 2 customer(s) — 1 new hit(s), 0 cleared.",
+					"Re-screened 2 customer(s): 1 new possible match(es), 0 no longer matching.",
 				),
 			).toBeInTheDocument(),
 		);
@@ -397,7 +397,7 @@ describe("CustomersPage", () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText("Watchlist already current."),
+				screen.getByText("The lists are already up to date."),
 			).toBeInTheDocument(),
 		);
 		// No new publish → no reload.

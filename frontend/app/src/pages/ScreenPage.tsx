@@ -111,13 +111,13 @@ const DEBOUNCE_MS = 180;
  * The age line for one list being screened against: which list, how old its
  * data is, and — when the publisher could not refresh it — why.
  *
- * WHY THIS IS ON THE PUBLIC PAGE. The boot banner ends on "List verified."
+ * WHY THIS IS ON THE PUBLIC PAGE. The boot banner ends on "The lists are genuine."
  * Readers take that as a statement about the DATA; it is only a statement about
  * the signature. A perfectly-signed three-day-old list is still three days old,
  * so each list the search covers states its own age here.
  *
  * An age that cannot be read says so. It never falls back to silence, because
- * silence next to "List verified." reads as "current".
+ * silence next to "The lists are genuine." reads as "current".
  *
  * A list from a pre-per-list-freshness bundle (`agedFrom === "generatedAt"`) has
  * a REAL age — the bundle's build time — but no per-list refresh time, so it is
@@ -468,7 +468,7 @@ export function ScreenPage() {
 				// The signed catalog already carries each list's age; read it so the
 				// page can state it. Failing to read it is NOT fatal to screening —
 				// but it must show as "age unknown", never as silence next to
-				// "List verified."
+				// "The lists are genuine."
 				const lists = await readCatalog(runtime);
 				// Re-check: the await above is a second chance to unmount, and this
 				// runs after the page is already interactive.
@@ -778,7 +778,7 @@ function BootBanner({
 	}
 	if (phase.kind === "error") {
 		// The CLASSIFIED title + recovery (from the live error object), with the
-		// app's ONE "Could not load the screening bundle: <cause>" wrapper kept as
+		// app's ONE "Could not load the sanctions lists: <cause>" wrapper kept as
 		// the technical detail. Both are contracts: bootErrorMessage.ts states the
 		// wrapper is the single user-facing framing for a load failure, and
 		// screen-cold-blocked.spec.ts asserts that substring. Classifying early

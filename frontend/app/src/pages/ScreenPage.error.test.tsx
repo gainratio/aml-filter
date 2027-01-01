@@ -108,9 +108,7 @@ describe("ScreenPage — screen rejection must not read as a clear", () => {
 
 		// First, a genuine clear: the box shows the no-match line.
 		fireEvent.change(box, { target: { value: "harmless" } });
-		await waitFor(() =>
-			expect(screen.getByText(/No sanctions match/)).toBeTruthy(),
-		);
+		await waitFor(() => expect(screen.getByText(/No match for/)).toBeTruthy());
 
 		// Now a query the engine REJECTS mid-session. The stale clear must NOT
 		// remain, and the name must NOT read as "no sanctions match".
@@ -121,7 +119,7 @@ describe("ScreenPage — screen rejection must not read as a clear", () => {
 			expect(alert.textContent ?? "").toMatch(/not.*cleared|screening failed/i);
 		});
 		// The false-clear must be gone: an unscreened name is never a cleared name.
-		expect(screen.queryByText(/No sanctions match/)).toBeNull();
+		expect(screen.queryByText(/No match for/)).toBeNull();
 	});
 
 	it("recovers to a normal result when a later search succeeds after an error", async () => {
@@ -133,9 +131,7 @@ describe("ScreenPage — screen rejection must not read as a clear", () => {
 
 		// A subsequent screenable query clears the error banner.
 		fireEvent.change(box, { target: { value: "harmless" } });
-		await waitFor(() =>
-			expect(screen.getByText(/No sanctions match/)).toBeTruthy(),
-		);
+		await waitFor(() => expect(screen.getByText(/No match for/)).toBeTruthy());
 		expect(screen.queryByRole("alert")).toBeNull();
 	});
 });

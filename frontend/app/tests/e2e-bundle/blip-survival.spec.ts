@@ -16,7 +16,7 @@ import { expect, type Page, test } from "@playwright/test";
  * OF OUTAGE SURVIVED, not attempts taken.
  *
  * Proven able to fail: with CHUNK_FETCH_ATTEMPTS back at 3, this run ends on
- * "Screening list could not be loaded" instead of a screenable page.
+ * "The sanctions lists did not download" instead of a screenable page.
  */
 
 const OUTAGE_MS = 3_000;

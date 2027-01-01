@@ -61,7 +61,9 @@ test("screening boots when WebKit exposes OPFS but cannot open it", async ({
 	await expect(search).toBeEnabled({ timeout: 120_000 });
 	await expectNoHorizontalOverflow(page);
 	await expect(
-		page.getByRole("alert").filter({ hasText: "Browser memory limit reached" }),
+		page
+			.getByRole("alert")
+			.filter({ hasText: "Your browser ran out of memory" }),
 	).toHaveCount(0);
 	expect([...requestOrigins]).toEqual([expectedOrigin]);
 	expect(consoleErrors).toEqual([]);
@@ -91,7 +93,7 @@ test("settings defers model/WASM allocation on mobile profiles", async ({
 	const name = page.getByLabel("Analyst name", { exact: true });
 	const dbError = page
 		.getByRole("alert")
-		.filter({ hasText: "Local workspace unavailable" });
+		.filter({ hasText: "Could not open your saved customers" });
 	await expect(name.or(dbError)).toBeVisible({ timeout: 30_000 });
 	// Playwright's bundled WebKit does not expose the OPFS/SQLite worker surface
 	// used by the workstation (real iOS Safari does). Keep this result explicit
@@ -164,7 +166,9 @@ test("a phone says it searches US OFAC only and can include every list in one ta
 	);
 	await expectNoHorizontalOverflow(page);
 	await expect(
-		page.getByRole("alert").filter({ hasText: "Browser memory limit reached" }),
+		page
+			.getByRole("alert")
+			.filter({ hasText: "Your browser ran out of memory" }),
 	).toHaveCount(0);
 	expect(consoleErrors).toEqual([]);
 });

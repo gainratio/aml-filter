@@ -66,7 +66,7 @@ test("a bundle that fails signature verification says so", async ({
 	expect(tampered).toBeGreaterThan(0);
 
 	// The claim: a signature failure reads as a verification failure.
-	expect(text).toContain("verification failed");
+	expect(text).toContain("We couldn't confirm the sanctions lists are genuine");
 	// And specifically NOT as a tab conflict — the exact live symptom.
-	expect(text).not.toContain("Close another AML-Filter tab");
+	expect(text).not.toContain("Close any other AML-Filter tabs");
 });

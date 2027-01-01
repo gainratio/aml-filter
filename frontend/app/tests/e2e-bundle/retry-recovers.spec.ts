@@ -52,7 +52,9 @@ test("Retry recovers a boot that failed on a chunk outage", async ({
 	//    would leave a permanently offline visitor on a spinner instead.)
 	const alert = page.locator("[role='alert']");
 	await expect(alert.first()).toBeVisible({ timeout: 90_000 });
-	await expect(alert.first()).toContainText("could not be loaded");
+	await expect(alert.first()).toContainText(
+		"The sanctions lists did not download",
+	);
 	// The outage really was injected into the Worker's own fetch path, and the
 	// widened ladder really did retry rather than give up on first contact.
 	expect(abortedChunks).toBeGreaterThan(1);
