@@ -184,6 +184,7 @@ export class MultiListScreeningEngine {
 		const queryVec = await this.#embedder.embed(query.name);
 		const matches: Match[] = [];
 		const versions: Record<string, string> = {};
+		const searched: Record<string, string> = {};
 		if (this.#lists.every((list) => list.engine !== undefined)) {
 			const responses = await Promise.all(
 				this.#lists.map((list) => {
@@ -201,6 +202,7 @@ export class MultiListScreeningEngine {
 			for (const res of responses) {
 				matches.push(...res.matches);
 				Object.assign(versions, res.list_versions_used);
+				Object.assign(searched, res.lists_searched);
 			}
 		} else {
 			for (const list of this.#lists) {
@@ -247,6 +249,7 @@ export class MultiListScreeningEngine {
 					);
 					matches.push(...res.matches);
 					Object.assign(versions, res.list_versions_used);
+					Object.assign(searched, res.lists_searched);
 				} catch (error) {
 					if (streamed && this.#resident?.listId === list.listId) {
 						this.#resident.engine.dispose();
@@ -271,6 +274,7 @@ export class MultiListScreeningEngine {
 			request_id: crypto.randomUUID(),
 			matches: sealed,
 			list_versions_used: versions,
+			lists_searched: searched,
 			execution_time_ms: Date.now() - start,
 		};
 	}

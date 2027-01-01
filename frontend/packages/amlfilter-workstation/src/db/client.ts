@@ -118,12 +118,14 @@ export class DbClient implements WorkstationStore {
 	public replaceMatches(
 		customerId: string,
 		matches: ReadonlyArray<TieredMatch>,
+		searchedLists: ReadonlyArray<string>,
 	): Promise<ReadonlyArray<ReviewRow>> {
 		return this.#call({
 			kind: "replaceMatches",
 			id: this.#allocId(),
 			customerId,
 			matches,
+			searchedLists,
 		});
 	}
 

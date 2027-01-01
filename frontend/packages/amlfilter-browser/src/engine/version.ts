@@ -27,3 +27,24 @@ export function compositeVersion(
 		.map((id) => `${id}@${versions[id]}`)
 		.join("|");
 }
+
+/**
+ * The lists and versions a {@link compositeVersion} stamp names, or null when it
+ * is not one. Null is not "no lists": a stamp nobody can read proves nothing.
+ */
+export function parseCompositeVersion(
+	stamp: string,
+): Readonly<Record<string, string>> | null {
+	if (stamp === "") {
+		return {};
+	}
+	const versions: Record<string, string> = {};
+	for (const part of stamp.split("|")) {
+		const at = part.indexOf("@");
+		if (at < 1 || at === part.length - 1) {
+			return null;
+		}
+		versions[part.slice(0, at)] = part.slice(at + 1);
+	}
+	return versions;
+}

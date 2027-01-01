@@ -264,6 +264,8 @@ export interface BundleSyncStats {
 	readonly chunksFetched: number;
 	readonly chunksReused: number;
 	readonly bytesFetched: number;
+	/** False when the sync fell back to the copy saved on this device. */
+	readonly reachedServer: boolean;
 }
 
 /** A synced bundle, exposing the SAME catalog + per-list loaders the runtime's
@@ -322,12 +324,18 @@ export async function openBundleSource(
 		// gate. Splitting the FETCH did not split the VERIFY. Phase two costs one
 		// extra pointer fetch (256 bytes); its manifest request is a conditional GET
 		// against an immutable content-addressed URL.
+		let reachedServer = false;
 		const phase1 = await client.sync(baseUrl, pubkeyUrl, {
 			expectedBundleId: null,
 			expectedChannel: null,
 			wantedPaths: [CATALOG_PATH],
 			cacheNamespace: CACHE_NAMESPACE,
 			indexedDbLayout: INDEXED_DB_LAYOUT,
+			// The library reports "promoted" only for a release the website served
+			// just now, never for its fallback to the saved copy.
+			onProgress: ({ phase }) => {
+				reachedServer ||= phase === "promoted";
+			},
 		});
 
 		const catalog = parseBundleCatalog(
@@ -353,6 +361,7 @@ export async function openBundleSource(
 			chunksReused:
 				phase1.chunksReused + Math.max(0, result.chunksReused - phase1Total),
 			bytesFetched: phase1.bytesFetched + result.bytesFetched,
+			reachedServer,
 		};
 
 		const loadList = async (
