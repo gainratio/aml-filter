@@ -420,6 +420,23 @@ describe("resolveMatch", () => {
 		);
 	});
 
+	it("keeps a decision and its entry in the history together, or neither", () => {
+		const customer = createCustomer(db, {
+			customer_reference: "R",
+			name: "Ann",
+		});
+		const [match] = recheck(customer.customer_id, [makeTiered()]);
+		if (match === undefined) throw new Error("row missing");
+		db.exec(`CREATE TRIGGER full_disk BEFORE INSERT ON match_events
+			BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`);
+
+		expect(() => resolveMatch(db, match.match_id, "TRUE_POSITIVE")).toThrow(
+			/the disk is full/,
+		);
+
+		expect(listReviewMatches(db)).toEqual([match]);
+	});
+
 	it("rejects values outside the API regex (review.py:148)", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
@@ -717,6 +734,103 @@ describe("a decision somebody made is never lost", () => {
 		).toMatchObject({
 			resolution_status: "FALSE_POSITIVE",
 			review_state: "NOT_FOUND",
+		});
+	});
+
+	describe("also when an earlier version of the app dropped it", () => {
+		/** Earlier versions deleted a decided match that one check did not find. Only
+		 * the history kept the decision. */
+		const deletedIt = () => db.exec("DELETE FROM kyc_matches");
+
+		/** When the next check found the match again, they listed it as a new one. */
+		const listedItAsNew = () =>
+			db.exec(`UPDATE kyc_matches SET resolution_status = 'PENDING',
+			   resolved_at = NULL, reviewer_id = NULL, review_notes = NULL`);
+
+		const DECISION = {
+			resolution_status: "TRUE_POSITIVE",
+			resolved_at: "2026-12-01T09:00:00.000Z",
+			reviewer_id: "Avery Analyst",
+			review_notes: "Passport checked, same person",
+		};
+		const storedDecisions = () =>
+			db.selectObjects(
+				`SELECT resolution_status, resolved_at, reviewer_id, review_notes
+				 FROM kyc_matches`,
+			);
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: new Date(DECISION.resolved_at) });
+		});
+		const aMonthLater = () =>
+			vi.setSystemTime(new Date("2027-01-01T09:00:00Z"));
+
+		it.each([
+			["deleted the match", deletedIt],
+			["had listed it as a new one", listedItAsNew],
+		])(
+			"comes back with the match and asks for a new look: it %s",
+			(_, drop) => {
+				const { customerId } = confirmedMatch();
+				drop();
+				aMonthLater();
+
+				const [back] = recheck(customerId, [makeTiered()]);
+
+				expect(storedDecisions()).toEqual([DECISION]);
+				// What the match looked like back then is gone, so it may have changed.
+				expect(back?.review_state).toBe("CHANGED");
+				expect(getMatchEvents(db, back?.match_id ?? "").at(-1)).toMatchObject({
+					event_type: "DETECTED",
+					from_status: "TRUE_POSITIVE",
+					to_status: "TRUE_POSITIVE",
+				});
+			},
+		);
+
+		it("comes back even if the match is not found any more", () => {
+			const { customerId } = confirmedMatch();
+			listedItAsNew();
+			aMonthLater();
+
+			const [gone] = recheck(customerId, []);
+
+			expect(storedDecisions()).toEqual([DECISION]);
+			expect(gone?.review_state).toBe("NOT_FOUND");
+		});
+
+		it("is the last decision, with its own name and note", () => {
+			const { customerId, decided } = confirmedMatch();
+			resolveMatch(db, decided.match_id, "FALSE_POSITIVE", "Blake");
+			deletedIt();
+
+			recheck(customerId, [makeTiered()]);
+
+			expect(storedDecisions()).toEqual([
+				{
+					...DECISION,
+					resolution_status: "FALSE_POSITIVE",
+					reviewer_id: "Blake",
+					review_notes: null,
+				},
+			]);
+		});
+
+		it("does not count as a new match, and is settled once somebody has looked", () => {
+			const { customerId } = confirmedMatch();
+			deletedIt();
+
+			const outcome = storeCheck(
+				db,
+				checkOf(customerId, { matches: [makeTiered()] }),
+			);
+			const [back] = outcome?.matches ?? [];
+			if (back === undefined) throw new Error("row missing");
+			const settled = resolveMatch(db, back.match_id, "TRUE_POSITIVE", "Blake");
+
+			expect(outcome?.newHits).toBe(0);
+			expect(settled.review_state).toBe("CURRENT");
+			expect(recheck(customerId, [makeTiered()])).toEqual([settled]);
 		});
 	});
 

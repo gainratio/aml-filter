@@ -320,17 +320,45 @@ function toReviewRow(record: Record<string, SqlValue>): ReviewRow {
 	};
 }
 
+/** What somebody decided about a match. PENDING: nobody has yet. */
+interface Decision {
+	readonly resolution_status: ResolutionStatus;
+	readonly resolved_at: string | null;
+	readonly reviewer_id: string | null;
+	readonly review_notes: string | null;
+}
+
+const UNDECIDED: Decision = {
+	resolution_status: "PENDING",
+	resolved_at: null,
+	reviewer_id: null,
+	review_notes: null,
+};
+
 /** What the next check needs to know about a match already on record. */
-interface StoredMatch {
+interface StoredMatch extends Decision {
 	readonly match_id: string;
 	readonly source_list: string;
-	readonly resolution_status: ResolutionStatus;
 	readonly material_fingerprint: string | null;
 	readonly review_state: ReviewState;
 }
 
-function isDecided({ resolution_status }: StoredMatch): boolean {
+/** In place of a fingerprint: nobody has looked at these details, or nobody knows
+ * any more what they were. Whatever a check finds next asks for a look. */
+const UNSEEN = "";
+
+function isDecided({ resolution_status }: Decision): boolean {
 	return resolution_status !== "PENDING";
+}
+
+/** A decision in the order the statements below write it. */
+function decisionValues(decision: Decision): ReadonlyArray<SqlValue> {
+	return [
+		decision.resolution_status,
+		decision.resolved_at,
+		decision.reviewer_id,
+		decision.review_notes,
+	];
 }
 
 /** A customer's matches on record, by entity id. */
@@ -339,8 +367,8 @@ function storedMatches(
 	customerId: string,
 ): Map<string, StoredMatch> {
 	const rows = db.selectObjects(
-		`SELECT match_id, ofac_entity_id, source_list, resolution_status,
-		        material_fingerprint, review_state
+		`SELECT match_id, ofac_entity_id, source_list, resolution_status, resolved_at,
+		        reviewer_id, review_notes, material_fingerprint, review_state
 		 FROM kyc_matches WHERE customer_id = ?`,
 		[customerId],
 	);
@@ -351,11 +379,49 @@ function storedMatches(
 				match_id: asString(row.match_id),
 				source_list: asString(row.source_list),
 				resolution_status: asString(row.resolution_status) as ResolutionStatus,
+				resolved_at: asNullableString(row.resolved_at),
+				reviewer_id: asNullableString(row.reviewer_id),
+				review_notes: asNullableString(row.review_notes),
 				material_fingerprint: asNullableString(row.material_fingerprint),
 				review_state: asString(row.review_state) as ReviewState,
 			},
 		]),
 	);
+}
+
+/**
+ * The matches on record, with the decisions only their history still has. Earlier
+ * versions deleted a decided match when one check did not find it, and took it for
+ * a new one when the next check did. Nobody can reopen a match, so one that is
+ * open or gone with a decision in its history has lost it that way.
+ */
+function withDroppedDecisions(
+	db: SqlDatabase,
+	customerId: string,
+	stored: ReadonlyMap<string, StoredMatch>,
+): Map<string, StoredMatch> {
+	const decisions = db.selectObjects(
+		`SELECT ofac_entity_id, to_status, at, reviewer_id, notes FROM match_events
+		 WHERE customer_id = ? AND event_type = 'DISPOSITIONED' ORDER BY at, rowid`,
+		[customerId],
+	);
+	const all = new Map(stored);
+	for (const decision of decisions) {
+		const entityId = asString(decision.ofac_entity_id);
+		const match = stored.get(entityId);
+		if (match !== undefined && isDecided(match)) continue;
+		all.set(entityId, {
+			match_id: match?.match_id ?? crypto.randomUUID(),
+			source_list: match?.source_list ?? "",
+			review_state: match?.review_state ?? "NOT_FOUND",
+			resolution_status: asString(decision.to_status) as ResolutionStatus,
+			resolved_at: asString(decision.at),
+			reviewer_id: asNullableString(decision.reviewer_id),
+			review_notes: asNullableString(decision.notes),
+			material_fingerprint: UNSEEN,
+		});
+	}
+	return all;
 }
 
 /**
@@ -369,6 +435,7 @@ function whenFound(
 ): { readonly state: ReviewState; readonly event: MatchEventType | null } {
 	if (before === undefined) return { state: "CURRENT", event: "DETECTED" };
 	const seen = before.material_fingerprint;
+	if (seen === UNSEEN) return { state: "CHANGED", event: "DETECTED" };
 	if (seen !== null && seen !== fingerprint) {
 		return { state: "CHANGED", event: "CHANGED" };
 	}
@@ -388,11 +455,13 @@ function saveFound(
 ): void {
 	const { state, event } = whenFound(before, match.material_fingerprint);
 	const matchId = before?.match_id ?? crypto.randomUUID();
+	const decision = before ?? UNDECIDED;
 	db.exec(
 		`INSERT INTO kyc_matches (match_id, customer_id, ofac_entity_id, match_score,
 		   match_tier, list_version, sanctioned_name, source_list, reasons,
-		   explanation, detected_at, material_fingerprint, review_state, named_as)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   explanation, detected_at, material_fingerprint, review_state, named_as,
+		   resolution_status, resolved_at, reviewer_id, review_notes)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (match_id) DO UPDATE SET
 		   match_score = excluded.match_score,
 		   match_tier = excluded.match_tier,
@@ -403,7 +472,11 @@ function saveFound(
 		   explanation = excluded.explanation,
 		   material_fingerprint = excluded.material_fingerprint,
 		   review_state = excluded.review_state,
-		   named_as = excluded.named_as`,
+		   named_as = excluded.named_as,
+		   resolution_status = excluded.resolution_status,
+		   resolved_at = excluded.resolved_at,
+		   reviewer_id = excluded.reviewer_id,
+		   review_notes = excluded.review_notes`,
 		[
 			matchId,
 			customerId,
@@ -419,6 +492,7 @@ function saveFound(
 			match.material_fingerprint,
 			state,
 			match.named_as,
+			...decisionValues(decision),
 		],
 	);
 	if (event === null) return;
@@ -428,19 +502,27 @@ function saveFound(
 		ofacEntityId: match.ofac_entity_id,
 		eventType: event,
 		fromStatus: before?.resolution_status ?? null,
-		toStatus: before?.resolution_status ?? "PENDING",
+		toStatus: decision.resolution_status,
 		reviewerId: null,
 		notes: null,
 		at,
 	});
 }
 
-/** Changed details nobody looked at lose their fingerprint, so a match that
- * comes back with them still asks for a look. */
-const MARK_NOT_FOUND = `UPDATE kyc_matches SET
-   material_fingerprint = CASE review_state WHEN 'CHANGED' THEN '' ELSE material_fingerprint END,
-   review_state = 'NOT_FOUND'
- WHERE match_id = ?`;
+/** Keep a decided match that is not found any more, with its decision. Changed
+ * details nobody looked at stay unseen: if they come back, they ask for a look. */
+function keepUnfound(db: SqlDatabase, match: StoredMatch): void {
+	db.exec(
+		`UPDATE kyc_matches SET review_state = 'NOT_FOUND', material_fingerprint = ?,
+		   resolution_status = ?, resolved_at = ?, reviewer_id = ?, review_notes = ?
+		 WHERE match_id = ?`,
+		[
+			match.review_state === "CHANGED" ? UNSEEN : match.material_fingerprint,
+			...decisionValues(match),
+			match.match_id,
+		],
+	);
+}
 
 /** A searched list no longer has this match. If nobody decided about it, it goes.
  * A decision stays, on the match it was made about. */
@@ -452,10 +534,8 @@ function saveLost(
 	at: string,
 ): void {
 	const decided = isDecided(lost);
-	db.exec(
-		decided ? MARK_NOT_FOUND : "DELETE FROM kyc_matches WHERE match_id = ?",
-		[lost.match_id],
-	);
+	if (decided) keepUnfound(db, lost);
+	else db.exec("DELETE FROM kyc_matches WHERE match_id = ?", [lost.match_id]);
 	appendEvent(db, {
 		matchId: decided ? lost.match_id : null,
 		customerId,
@@ -499,7 +579,11 @@ function saveCheck(
 ): Pick<CheckOutcome, "newHits" | "clearedHits"> {
 	const at = nowIso();
 	const customerId = customer.customer_id;
-	const before = storedMatches(db, customerId);
+	const before = withDroppedDecisions(
+		db,
+		customerId,
+		storedMatches(db, customerId),
+	);
 	const found = new Set(matches.map((match) => match.ofac_entity_id));
 	const lost = [...before].filter(
 		([entityId, match]) =>
@@ -593,8 +677,9 @@ function reviewRowById(db: SqlDatabase, matchId: string): ReviewRow {
 	return first;
 }
 
-/** Record a decision. It takes the place of the one before, with its own reviewer
- * and note; who decided what before, and why, stays in the match's events. */
+/** Record a decision and its entry in the match's history, in one step. It takes
+ * the place of the one before, with its own reviewer and note; who decided what
+ * before, and why, stays in the history. */
 export function resolveMatch(
 	db: SqlDatabase,
 	matchId: string,
@@ -607,33 +692,35 @@ export function resolveMatch(
 			`invalid resolution_status '${resolution}'`,
 		);
 	}
-	// Read BEFORE the UPDATE so the event records the true prior status.
-	const before = reviewRowById(db, matchId);
-	const at = nowIso();
-	// Deciding about a CHANGED match clears the flag: the reviewer has now looked
-	// at the changed facts. A match that is not found any more stays not found.
-	db.exec(
-		`UPDATE kyc_matches SET
-		   resolution_status = ?,
-		   resolved_at = ?,
-		   reviewer_id = ?,
-		   review_notes = ?,
-		   review_state = CASE review_state WHEN 'CHANGED' THEN 'CURRENT' ELSE review_state END
-		 WHERE match_id = ?`,
-		[resolution, at, reviewerId ?? null, notes ?? null, matchId],
-	);
-	appendEvent(db, {
-		matchId,
-		customerId: before.customer_id,
-		ofacEntityId: before.ofac_entity_id,
-		eventType: resolution === "PENDING" ? "REOPENED" : "DISPOSITIONED",
-		fromStatus: before.resolution_status,
-		toStatus: resolution,
-		reviewerId: reviewerId ?? null,
-		notes: notes ?? null,
-		at,
+	return db.transaction(() => {
+		// Read BEFORE the UPDATE so the event records the true prior status.
+		const before = reviewRowById(db, matchId);
+		const at = nowIso();
+		// Deciding about a CHANGED match clears the flag: the reviewer has now looked
+		// at the changed facts. A match that is not found any more stays not found.
+		db.exec(
+			`UPDATE kyc_matches SET
+			   resolution_status = ?,
+			   resolved_at = ?,
+			   reviewer_id = ?,
+			   review_notes = ?,
+			   review_state = CASE review_state WHEN 'CHANGED' THEN 'CURRENT' ELSE review_state END
+			 WHERE match_id = ?`,
+			[resolution, at, reviewerId ?? null, notes ?? null, matchId],
+		);
+		appendEvent(db, {
+			matchId,
+			customerId: before.customer_id,
+			ofacEntityId: before.ofac_entity_id,
+			eventType: "DISPOSITIONED",
+			fromStatus: before.resolution_status,
+			toStatus: resolution,
+			reviewerId: reviewerId ?? null,
+			notes: notes ?? null,
+			at,
+		});
+		return reviewRowById(db, matchId);
 	});
-	return reviewRowById(db, matchId);
 }
 
 /** The append-only audit trail for a match. */
