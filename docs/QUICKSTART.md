@@ -142,12 +142,16 @@ against the in-tab database and the signed lists.
 
 On `/customers`, use **Import CSV/XLS/XLSX** for a spreadsheet with a Reference and a Name
 column, at most 10 MB and 5,000 rows. It is read in the browser, and you see the first
-five customers before anything is saved. A row that can't be read, or whose reference
-belongs to another customer, is listed with the reason and stays out. A customer you
-already have is skipped. The page asks you when it had to guess the letters in the file,
-or when nothing in the file says whether 04/03/1980 is in March or in April. The accepted
-rows are saved in one SQLite transaction and then checked against the lists. **Export
-XLSX** saves the customer table locally.
+five customers before anything is saved. The page asks you when some letters may be wrong,
+and lets you choose whether 04/03/1980 is in March or in April. The accepted rows are saved
+in one SQLite transaction and then checked against the lists. A customer you already have
+is skipped.
+
+A row stays out when it can't be read for certain, or when its reference already belongs to
+somebody else. The page lists these rows with the reason, also after the import, because
+those customers are not checked. Save the rows as a file, correct them and import that file.
+
+**Export XLSX** saves the customer table locally.
 This spreadsheet is not a full backup: matches, audit events, settings, and the signed
 watchlist cache remain in the browser and are not included.
 
