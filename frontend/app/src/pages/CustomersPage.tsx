@@ -22,7 +22,7 @@ import {
 	screeningSummaries,
 } from "../lib/customerScreening";
 import { createCustomerExportFile } from "../lib/customerTransfer";
-import { type FinishedImport, useLastImport } from "../lib/lastImport";
+import { type FinishedImport, useImports } from "../lib/imports";
 import { createLeftOutFile, leftOutFileName } from "../lib/leftOutFile";
 import { saveFile } from "../lib/saveFile";
 import { screeningWords } from "../lib/screeningWords";
@@ -140,8 +140,8 @@ export function CustomersPage() {
 	} | null>(null);
 	const [editing, setEditing] = useState<CustomerDraft | null>(null);
 	const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
-	const [importing, setImporting] = useState(false);
-	const [lastImport, setLastImport] = useLastImport();
+	const { isImporting, setIsImporting, lastImport, setLastImport } =
+		useImports();
 	const [transferMessage, setTransferMessage] = useState<string | null>(null);
 	const importInputRef = useRef<HTMLInputElement>(null);
 	const lists = useLoadedLists();
@@ -325,7 +325,7 @@ export function CustomersPage() {
 		{ fileName, sheet }: ImportDraft,
 		plan: ImportPlan,
 	) => {
-		setImporting(true);
+		setIsImporting(true);
 		setError(null);
 		try {
 			const { screening: check } = await apiClient.importCustomers(
@@ -343,7 +343,7 @@ export function CustomersPage() {
 		} catch (err) {
 			setError(errorMessage(err, t("errors.import")));
 		} finally {
-			setImporting(false);
+			setIsImporting(false);
 		}
 	};
 
@@ -395,14 +395,14 @@ export function CustomersPage() {
 						type="file"
 						accept=".csv,.xls,.xlsx"
 						onChange={handleImportFile}
-						disabled={importing}
+						disabled={isImporting}
 						className="visually-hidden"
 						aria-label={t("transfer.fileLabel")}
 					/>
 					<button
 						type="button"
 						onClick={() => importInputRef.current?.click()}
-						disabled={importing}
+						disabled={isImporting}
 						className="btn btn-secondary btn-sm"
 					>
 						{t("transfer.import")}
@@ -410,7 +410,7 @@ export function CustomersPage() {
 					<button
 						type="button"
 						onClick={handleExport}
-						disabled={loading || importing}
+						disabled={loading || isImporting}
 						className="btn btn-secondary btn-sm"
 					>
 						{t("transfer.export")}
@@ -418,7 +418,7 @@ export function CustomersPage() {
 					<button
 						type="button"
 						onClick={handleCheckForUpdates}
-						disabled={syncing || importing}
+						disabled={syncing || isImporting}
 						className="btn btn-secondary btn-sm"
 					>
 						{syncing ? t("header.checking") : t("header.checkUpdates")}
@@ -453,7 +453,7 @@ export function CustomersPage() {
 				<ImportPreview
 					draft={importDraft}
 					customers={customers}
-					busy={importing}
+					busy={isImporting}
 					onChange={setImportDraft}
 					onLettersWrong={handleLettersWrong}
 					onImport={(plan) => handleImportConfirm(importDraft, plan)}

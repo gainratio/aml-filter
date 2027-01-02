@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomerResponse } from "../lib/api";
 import { apiClient } from "../lib/api";
 import { openCustomerFile } from "../lib/customerFile";
-import { LastImportProvider } from "../lib/lastImport";
+import { ImportsProvider } from "../lib/imports";
 import { saveFile } from "../lib/saveFile";
 import { importedCustomer } from "../test/customers";
 import { publishedLists } from "../test/lists";
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 async function renderPage(...customers: CustomerResponse[]) {
 	mockClient.listCustomers.mockResolvedValue(customers);
-	const app = render(<CustomersPage />, { wrapper: LastImportProvider });
+	const app = render(<CustomersPage />, { wrapper: ImportsProvider });
 	await screen.findByText(`Customers (${customers.length})`);
 	return {
 		goElsewhere: () => app.rerender(<p>Another page of the app</p>),
@@ -585,22 +585,28 @@ describe("the result of an import", () => {
 		expect(screen.queryByText(LEFT_OUT)).toBeNull();
 	});
 
-	it("comes before another file can be chosen", async () => {
+	it("comes before another file can be chosen, also after a look at another page", async () => {
 		let finish = () => {};
 		mockClient.importCustomers.mockReturnValue(
 			new Promise((resolve) => {
 				finish = () => resolve({ customers: [], screening: null });
 			}),
 		);
-		await renderPage();
-		const button = screen.getByRole("button", { name: "Import CSV/XLS/XLSX" });
+		const { goElsewhere, comeBack } = await renderPage();
+		const button = () =>
+			screen.getByRole("button", { name: "Import CSV/XLS/XLSX" });
 		await importFile(MIXED, "Import 2 customers");
-		expect(button).toBeDisabled();
+		expect(button()).toBeDisabled();
+		expect(fileInput()).toBeDisabled();
+
+		goElsewhere();
+		comeBack();
+		expect(button()).toBeDisabled();
 		expect(fileInput()).toBeDisabled();
 
 		finish();
 		await result();
-		expect(button).toBeEnabled();
+		expect(button()).toBeEnabled();
 		expect(fileInput()).toBeEnabled();
 	});
 });

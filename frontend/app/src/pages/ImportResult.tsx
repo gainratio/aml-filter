@@ -3,7 +3,7 @@
  * a file, so that nobody takes them for checked.
  */
 import { useTranslation } from "react-i18next";
-import type { FinishedImport } from "../lib/lastImport";
+import type { FinishedImport } from "../lib/imports";
 import { ImportPanel, LeftOutRows } from "./ImportPanel";
 
 interface ImportResultProps {

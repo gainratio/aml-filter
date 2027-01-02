@@ -12,7 +12,7 @@ import type {
 	ReviewMatch,
 } from "../lib/api";
 import { apiClient } from "../lib/api";
-import { LastImportProvider } from "../lib/lastImport";
+import { ImportsProvider } from "../lib/imports";
 import { publishedLists, stampOf } from "../test/lists";
 import { CustomersPage } from "./CustomersPage";
 
@@ -619,7 +619,7 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 			screening: null,
 		});
 		mockClient.listCustomers.mockResolvedValue([unscreened]);
-		render(<CustomersPage />, { wrapper: LastImportProvider });
+		render(<CustomersPage />, { wrapper: ImportsProvider });
 		await waitFor(() => expect(mockClient.listCustomers).toHaveBeenCalled());
 
 		fireEvent.change(screen.getByLabelText("Customer spreadsheet"), {
