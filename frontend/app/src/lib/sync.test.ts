@@ -1,7 +1,10 @@
+import type { CatalogListInfo } from "@amlfilter/browser";
 import type { SyncResult } from "@amlfilter/workstation";
 import { describe, expect, it, vi } from "vitest";
+import { publishedList, publishedLists, stampOf } from "../test/lists";
 import {
 	checkForWatchlistUpdates,
+	onRescreen,
 	runWatchlistSync,
 	syncSummaryText,
 	syncToAnnounce,
@@ -119,25 +122,69 @@ describe("checkForWatchlistUpdates", () => {
 		expect(m.syncWatchlist).toHaveBeenCalledWith("demo-1");
 		expect(result).toEqual(unchanged);
 	});
+
+	it("records the lists that were loaded, not the ones that were announced", async () => {
+		// A device that checks one list must never be recorded as having checked
+		// four, which is how a US-only check once passed for a full one.
+		const m = makeUpdateHandle("US@1", "EU@2|US@2");
+		m.reloadWatchlist.mockImplementation(async () => {
+			vi.spyOn(m.handle, "watchlistVersion").mockReturnValue("US@2");
+		});
+		await checkForWatchlistUpdates(m.handle);
+		expect(m.syncWatchlist).toHaveBeenCalledWith("US@2");
+	});
+});
+
+describe("onRescreen", () => {
+	it("tells an open page that the customers were checked again, until it leaves", async () => {
+		const { handle } = makeHandle("v2");
+		const listener = vi.fn();
+		const stop = onRescreen(listener);
+		await runWatchlistSync(handle);
+		expect(listener).toHaveBeenCalledTimes(1);
+		stop();
+		await runWatchlistSync(handle);
+		expect(listener).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("syncSummaryText", () => {
+	const nothingNew = (lists: ReadonlyArray<CatalogListInfo>): SyncResult => ({
+		changed: false,
+		version: stampOf(lists),
+		customersScanned: 0,
+		newHits: 0,
+		clearedHits: 0,
+	});
+
 	it("reports the rescan counts when the watchlist changed", () => {
-		expect(syncSummaryText(SUMMARY)).toBe(
+		expect(syncSummaryText(SUMMARY, null)).toBe(
 			"Re-screened 3 customer(s) — 1 new hit(s), 0 cleared.",
 		);
 	});
 
-	it("reports 'already current' when nothing changed", () => {
-		expect(
-			syncSummaryText({
-				changed: false,
-				version: "v1",
-				customersScanned: 0,
-				newHits: 0,
-				clearedHits: 0,
-			}),
-		).toBe("Watchlist already current.");
+	// "Already current" stood right above "197 days old".
+	it("dates the lists when there are no newer ones, and never calls them current", () => {
+		const old = publishedLists("2026-06-19");
+		expect(syncSummaryText(nothingNew(old), old)).toBe(
+			"No newer lists yet. Yours are from 19 June 2026.",
+		);
+	});
+
+	it("gives each list its own date when they differ", () => {
+		const lists = [
+			publishedList("OFAC_SDN", "2027-01-01"),
+			publishedList("EU_CONSOLIDATED", "2026-12-31"),
+		];
+		expect(syncSummaryText(nothingNew(lists), lists)).toBe(
+			"No newer lists yet. Lists updated: US (1 January 2027), EU (31 December 2026)",
+		);
+	});
+
+	it("has no date to give when every list is switched off", () => {
+		expect(syncSummaryText(nothingNew([]), publishedLists("2027-01-01"))).toBe(
+			"No newer lists yet.",
+		);
 	});
 });
 

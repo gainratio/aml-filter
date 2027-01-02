@@ -10,6 +10,10 @@
 		"historyFailed": "Failed to load history",
 		"sarFailed": "Failed to save suspicious activity report"
 	},
+	"shortChecks": {
+		"count": "No full check for {{short}} of {{total}} customers, so a match may be missing here.",
+		"link": "See your customers"
+	},
 	"kpis": {
 		"ariaLabel": "Compliance queue summary",
 		"actionRequired": "Action required",

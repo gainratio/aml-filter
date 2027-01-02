@@ -2,7 +2,9 @@ import type { ScreenResponse } from "@amlfilter/browser";
 import { RescanService, type WorkstationStore } from "@amlfilter/workstation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	readChosenLists,
 	resetWorkstationForTests,
+	saveChosenLists,
 	type WorkstationDeps,
 	workstation,
 } from "./workstation";
@@ -55,6 +57,7 @@ function makeDeps(store: WorkstationStore): WorkstationDeps {
 	const response: ScreenResponse = {
 		request_id: "r",
 		matches: [],
+		lists_searched: { OFAC_SDN: "demo-1" },
 		list_versions_used: {},
 		execution_time_ms: 1,
 	};
@@ -75,6 +78,9 @@ function makeDeps(store: WorkstationStore): WorkstationDeps {
 					catalogList("OFAC_SDN", "OFAC SDN"),
 					catalogList("EU_CONSOLIDATED", "EU Consolidated"),
 				]),
+			catalogOnlyLists: vi
+				.fn()
+				.mockResolvedValue([catalogList("UN_CONSOLIDATED", "UN Consolidated")]),
 			catalogListIds: vi
 				.fn()
 				.mockResolvedValue(["OFAC_SDN", "EU_CONSOLIDATED"]),
@@ -123,14 +129,14 @@ describe("workstation boot", () => {
 		expect(deps.runtime.version).toHaveBeenCalled();
 	});
 
-	it("an onboarded customer is marked screened against the runtime's loaded lists", async () => {
+	it("an onboarded customer is marked with the lists its search really went through", async () => {
 		const store = makeStore();
 		vi.mocked(store.createCustomer).mockResolvedValue({
 			customer_id: "c-9",
 		} as Awaited<ReturnType<WorkstationStore["createCustomer"]>>);
 		const handle = await workstation(makeDeps(store));
 		await handle.onboarding.onboard({ customer_reference: "R-9", name: "Ann" });
-		expect(store.markScreened).toHaveBeenCalledWith("c-9", "watchlist-v-test");
+		expect(store.markScreened).toHaveBeenCalledWith("c-9", "OFAC_SDN@demo-1");
 	});
 
 	it("fetchPublishedVersion + reloadWatchlist delegate to the runtime", async () => {
@@ -264,6 +270,29 @@ describe("workstation boot", () => {
 		]);
 	});
 
+	it("publishedLists reads the catalog alone, so no list is downloaded for it", async () => {
+		const deps = makeDeps(makeStore());
+		const handle = await workstation(deps);
+		const lists = await handle.publishedLists();
+		expect(lists.map(({ id }) => id)).toEqual(["UN_CONSOLIDATED"]);
+		expect(deps.runtime.catalogLists).not.toHaveBeenCalled();
+		expect(deps.runtime.bootstrap).not.toHaveBeenCalled();
+	});
+
+	it("reachedWebsite is false only when the saved lists stood in for the website's", async () => {
+		const deps = makeDeps(makeStore());
+		const handle = await workstation(deps);
+		expect(handle.reachedWebsite()).toBe(true);
+		const stats = {
+			version: "1",
+			chunksFetched: 0,
+			chunksReused: 0,
+			bytesFetched: 0,
+		};
+		deps.runtime.syncStats = () => ({ ...stats, reachedServer: false });
+		expect(handle.reachedWebsite()).toBe(false);
+	});
+
 	it("clearListCache delegates to the runtime", async () => {
 		const deps = makeDeps(makeStore());
 		const handle = await workstation(deps);
@@ -347,12 +376,12 @@ describe("workstation boot", () => {
 		expect(events).toEqual(["catalog", "clear"]);
 	});
 
-	it("setEnabledLists persists the selection, re-bootstraps, and rescans on a real change", async () => {
+	it("setEnabledLists loads the new lists, then saves the choice, and rescans", async () => {
 		const store = makeStore();
 		const deps = {
 			...makeDeps(store),
 			memoryPolicy: () => "eager" as const,
-		} as WorkstationDeps & { memoryPolicy: () => "eager" | "streaming" };
+		};
 		const handle = await workstation(deps);
 		await handle.engineBoot();
 		// Eager desktop default (unset) = all catalog ids; disabling EU_CONSOLIDATED is a change.
@@ -371,6 +400,39 @@ describe("workstation boot", () => {
 			newHits: 0,
 			clearedHits: 0,
 		});
+	});
+
+	// The choice used to be saved first. A phone that lost its connection while
+	// adding three lists was then stuck: every later start asked for lists it did
+	// not have and failed.
+	it("keeps the lists it had when the new ones cannot be loaded", async () => {
+		const store = makeStore();
+		const deps = {
+			...makeDeps(store),
+			memoryPolicy: () => "streaming" as const,
+		};
+		vi.mocked(deps.runtime.reload).mockRejectedValueOnce(new Error("offline"));
+		const handle = await workstation(deps);
+		await handle.engineBoot();
+		await expect(
+			handle.setEnabledLists(["OFAC_SDN", "EU_CONSOLIDATED"]),
+		).rejects.toThrow("offline");
+		expect(store.setSetting).not.toHaveBeenCalled();
+		await expect(handle.getEnabledLists()).resolves.toEqual(["OFAC_SDN"]);
+	});
+
+	it("starts the engine on the new lists when a settings visit has not started it", async () => {
+		const deps = {
+			...makeDeps(makeStore()),
+			memoryPolicy: () => "streaming" as const,
+		};
+		vi.mocked(deps.runtime.version).mockReturnValue(null);
+		const handle = await workstation(deps);
+		await handle.setEnabledLists(["OFAC_SDN", "EU_CONSOLIDATED"]);
+		const [, , selection] = firstCall(
+			vi.mocked(deps.runtime.bootstrap).mock.calls,
+		);
+		expect(selection?.enabledLists).toEqual(["OFAC_SDN", "EU_CONSOLIDATED"]);
 	});
 
 	it("setEnabledLists is a clean no-op when the set is unchanged", async () => {
@@ -396,5 +458,61 @@ describe("workstation boot", () => {
 		await expect(workstation(deps)).rejects.toThrow(/locked/);
 		await expect(workstation(deps)).resolves.toBeDefined();
 		expect(store.open).toHaveBeenCalledTimes(2);
+	});
+});
+
+// Only one tab can have the customers' database open, so a page that needs one
+// setting must not keep it: Customers in another tab could not open it then.
+describe("the chosen lists, for a page that does not use the database", () => {
+	const CHOSEN = JSON.stringify(["OFAC_SDN", "UK_OFSI"]);
+
+	function makeSession(stored: string | null = CHOSEN) {
+		return {
+			open: vi.fn().mockResolvedValue(1),
+			getSetting: vi.fn().mockResolvedValue(stored),
+			setSetting: vi.fn().mockResolvedValue(undefined),
+			terminate: vi.fn(),
+		};
+	}
+
+	it("are read, and the database is closed again", async () => {
+		const session = makeSession();
+		expect(await readChosenLists(() => session)).toEqual([
+			"OFAC_SDN",
+			"UK_OFSI",
+		]);
+		expect(session.terminate).toHaveBeenCalledTimes(1);
+	});
+
+	it("are saved where Customers and Settings read them", async () => {
+		const session = makeSession();
+		await saveChosenLists(["OFAC_SDN", "UK_OFSI"], () => session);
+		expect(session.setSetting).toHaveBeenCalledWith(
+			"enabled_watchlists",
+			CHOSEN,
+		);
+		expect(session.terminate).toHaveBeenCalledTimes(1);
+	});
+
+	it("are nobody's choice when the database cannot be opened", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const session = makeSession();
+		session.open.mockRejectedValue(new Error("open in another tab"));
+		expect(await readChosenLists(() => session)).toBeNull();
+		expect(session.terminate).toHaveBeenCalledTimes(1);
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining("chosen lists"),
+			expect.stringContaining("open in another tab"),
+		);
+		warn.mockRestore();
+	});
+
+	it("come from the database this tab has open, which stays open", async () => {
+		const store = makeStore();
+		vi.mocked(store.getSetting).mockResolvedValue(CHOSEN);
+		await workstation(makeDeps(store));
+		const openAnother = vi.fn(() => makeSession());
+		expect(await readChosenLists(openAnother)).toEqual(["OFAC_SDN", "UK_OFSI"]);
+		expect(openAnother).not.toHaveBeenCalled();
 	});
 });

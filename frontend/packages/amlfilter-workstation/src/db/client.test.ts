@@ -121,10 +121,13 @@ describe("DbClient", () => {
 	it("round-trips replaceMatches as its own request kind", async () => {
 		const worker = new FakeWorker();
 		const client = new DbClient(worker);
-		const promise = client.replaceMatches("c-1", []);
+		const promise = client.replaceMatches("c-1", [], ["OFAC_SDN"]);
 		const request = worker.requests[0];
 		if (request === undefined) throw new Error("request missing");
-		expect(request.kind).toBe("replaceMatches");
+		expect(request).toMatchObject({
+			kind: "replaceMatches",
+			searchedLists: ["OFAC_SDN"],
+		});
 		worker.reply({
 			ok: true,
 			id: request.id,

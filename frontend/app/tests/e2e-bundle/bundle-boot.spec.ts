@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { onADayWithFreshLists } from "../freshLists";
 
 /**
  * bundle-boot — the headline SIGNED-BUNDLE delta-sync flow, proven END-TO-END in
@@ -68,6 +69,7 @@ test("boots over the signed bundle and screens the committed demo entity", async
 		}
 	});
 
+	await onADayWithFreshLists(page); // the no-match at the end is an all-clear
 	// --- cold boot: the banner walks loading-model → downloading → verified ---
 	await page.goto("/screen", { waitUntil: "domcontentloaded" });
 	// The model is built FIRST (iOS memory order). The demo bundle is tiny, so its
@@ -120,8 +122,12 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	await expect(dobCard).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
 	await expect(dobCard).toContainText("1971-03-14");
 	await expect(
-		// The signal is labelled in plain words; the code stays `dob_match`.
-		dobCard.locator(".match-card__signal dt", { hasText: /date of birth/i }),
+		// The signal is labelled in plain words; the code stays `dob_match`. The score
+		// proof lists the same signals again as soon as its key is read: leave it out.
+		dobCard.locator(
+			"details:not(.match-card__receipt) .match-card__signal dt",
+			{ hasText: /date of birth/i },
+		),
 	).toHaveCount(1, { timeout: RESULT_TIMEOUT_MS });
 
 	// --- negative: nonsense yields a clean no-match ---
@@ -130,7 +136,9 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	await search.fill("zxqwqx vbnmlk");
 	const clear = page.locator(".screen-results--clear");
 	await expect(clear).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(clear).toContainText(/no sanctions match/i);
+	await expect(clear).toContainText(
+		"No match for “zxqwqx vbnmlk” on the US, EU, UN and UK lists.",
+	);
 	expect(await page.locator(".match-card").count()).toBe(0);
 
 	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);

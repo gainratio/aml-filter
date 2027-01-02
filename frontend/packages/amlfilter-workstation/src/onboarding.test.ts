@@ -73,17 +73,20 @@ function makeStore(): WorkstationStore {
 	} as unknown as WorkstationStore;
 }
 
-function makeScreener(matches: ReadonlyArray<Match>): NameScreener {
+function makeScreener(
+	matches: ReadonlyArray<Match>,
+	listsSearched: ScreenResponse["lists_searched"] = { DEMO_SDN: "2026-05-01" },
+): NameScreener {
 	return {
 		screen: vi.fn(
 			async (_query: ScreenQuery): Promise<ScreenResponse> => ({
 				request_id: "req-1",
 				matches,
-				list_versions_used: { DEMO_SDN: "2026-05-01" },
+				list_versions_used: {},
+				lists_searched: listsSearched,
 				execution_time_ms: 1,
 			}),
 		),
-		listVersion: () => "DEMO_SDN@2026-05-01",
 	};
 }
 
@@ -196,25 +199,37 @@ describe("LocalOnboardingService", () => {
 		expect(result.matches).toEqual([]);
 	});
 
-	it("marks a clean customer screened against the screener's lists", async () => {
+	it("returns a clean customer with the lists that were searched on record", async () => {
 		const store = makeStore();
-		const screener = { ...makeScreener([]), listVersion: () => "OFAC_SDN@v9" };
-		await new LocalOnboardingService(store, screener).onboard({
+		const stamped = {
+			...makeCustomerRow(),
+			screened_list_version: "OFAC_SDN@v9",
+		};
+		vi.mocked(store.markScreened).mockResolvedValue(stamped);
+		const screener = makeScreener([], { OFAC_SDN: "v9" });
+		const result = await new LocalOnboardingService(store, screener).onboard({
 			customer_reference: "R-1",
 			name: "Ann",
 		});
 		expect(store.markScreened).toHaveBeenCalledWith("c-1", "OFAC_SDN@v9");
+		// The page words its "no match" from this row, so it must be the stamped one.
+		expect(result.customer).toEqual(stamped);
+	});
+
+	it("with every list switched off, records that no list was searched", async () => {
+		const store = makeStore();
+		await new LocalOnboardingService(store, makeScreener([], {})).onboard({
+			customer_reference: "R-1",
+			name: "Ann",
+		});
+		expect(store.markScreened).toHaveBeenCalledWith("c-1", "");
 	});
 
 	it("marks only after the matches are stored", async () => {
 		const store = makeStore();
 		vi.mocked(store.recordMatches).mockRejectedValue(new Error("disk full"));
-		const screener = {
-			...makeScreener([makeMatch()]),
-			listVersion: () => "OFAC_SDN@v9",
-		};
 		await expect(
-			new LocalOnboardingService(store, screener).onboard({
+			new LocalOnboardingService(store, makeScreener([makeMatch()])).onboard({
 				customer_reference: "R-1",
 				name: "Ann",
 			}),
@@ -226,7 +241,6 @@ describe("LocalOnboardingService", () => {
 		const store = makeStore();
 		const screener = {
 			screen: vi.fn().mockRejectedValue(new Error("engine died")),
-			listVersion: () => "OFAC_SDN@v9",
 		};
 		await expect(
 			new LocalOnboardingService(store, screener).onboard({

@@ -3,6 +3,7 @@ import {
 	FETCH_STALL_TIMEOUT_MS,
 } from "@gainratio/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ListsUnreachableError } from "./bundleErrors";
 import type { BundleSource } from "./bundleSource";
 import type { Embedder, EmbedProgress } from "./embedder";
 import { FRESH_RESOLVED } from "./freshnessFixtures";
@@ -485,6 +486,28 @@ describe("EngineRuntime.reload", () => {
 		expect(makeEmbedder).toHaveBeenCalledTimes(1);
 	});
 
+	it("reports how far the download is to the caller of this reload, and to no later one", async () => {
+		const tick = { fetched: 3, total: 10, bytes: 300 };
+		const runtime = new EngineRuntime({
+			makeEmbedder: () => instantEmbedder(),
+			clearCache: () => Promise.resolve(),
+			openBundleSource: (_baseUrl, _pubkeyUrl, _bundleDeps, onProgress) => {
+				onProgress?.(tick);
+				return Promise.resolve(
+					fakeBundleSource(catalogOf([["OFAC_SDN", "demo-1"]]), (entry) =>
+						loadedAt(entry.version, "OFAC_SDN:E"),
+					),
+				);
+			},
+		});
+		await runtime.bootstrap(CONFIG);
+		const onProgress = vi.fn();
+		await runtime.reload(undefined, onProgress);
+		expect(onProgress.mock.calls).toEqual([[tick]]);
+		await runtime.reload();
+		expect(onProgress).toHaveBeenCalledTimes(1);
+	});
+
 	it("disposes the prior eager index before loading a replacement", async () => {
 		const events: string[] = [];
 		let opens = 0;
@@ -602,6 +625,52 @@ describe("EngineRuntime.reload", () => {
 		expect(runtime.version()).toBe("OFAC_SDN@demo-1");
 		expect(published).toBe("OFAC_SDN@demo-2");
 		expect(published).not.toBe(runtime.version());
+	});
+
+	it("fetchPublishedVersion covers the lists this device uses, not every published list", async () => {
+		const { deps } = depsForCatalogs([
+			catalogOf([
+				["EU_CONSOLIDATED", "demo-1"],
+				["OFAC_SDN", "demo-1"],
+			]),
+		]);
+		const runtime = new EngineRuntime(deps);
+		await runtime.bootstrap(CONFIG, undefined, { enabledLists: ["OFAC_SDN"] });
+
+		// Nothing new was published, so the two stamps must agree. Naming the EU
+		// list here would record a check that never searched it.
+		expect(await runtime.fetchPublishedVersion()).toBe(runtime.version());
+		expect(runtime.version()).toBe("OFAC_SDN@demo-1");
+	});
+
+	it("fetchPublishedVersion fails when only the saved copy answered, so 'nothing new' always means the website said so", async () => {
+		const dispose = vi.fn();
+		const savedCopy: BundleSource = {
+			...fakeBundleSource(
+				catalogOf([["OFAC_SDN", "demo-1"]]),
+				(entry) => loadedAt(entry.version, "OFAC_SDN:E"),
+				dispose,
+			),
+			syncStats: () => ({
+				version: "fake",
+				chunksFetched: 0,
+				chunksReused: 1,
+				bytesFetched: 0,
+				reachedServer: false,
+			}),
+		};
+		const runtime = new EngineRuntime({
+			makeEmbedder: () => instantEmbedder(),
+			clearCache: () => Promise.resolve(),
+			openBundleSource: () => Promise.resolve(savedCopy),
+		});
+		// Screening offline from the saved copy keeps working.
+		await runtime.bootstrap(CONFIG);
+
+		await expect(runtime.fetchPublishedVersion()).rejects.toBeInstanceOf(
+			ListsUnreachableError,
+		);
+		expect(dispose).toHaveBeenCalledTimes(1);
 	});
 
 	it("disposes only the temporary source used by a published-version poll", async () => {

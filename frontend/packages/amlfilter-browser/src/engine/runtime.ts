@@ -15,6 +15,7 @@
 // transformers.js 4.2.0's progress callback duplicates the ONNX fetch. It is idempotent: the
 // engine is built once and cached; later calls return the same instance.
 
+import { ListsUnreachableError } from "./bundleErrors";
 import type { OnSyncProgress, SyncProgress } from "./bundleProgress";
 import {
 	type BundleSource,
@@ -497,9 +498,9 @@ export class EngineRuntime {
 	// Abort signal for the current boot. Disposal aborts this boundary
 	// synchronously; the queued cleanup still owns final state reset.
 	#bootAbort: AbortController | null = null;
-	// The cold-sync download progress sink for the CURRENT boot only. Set for the
-	// duration of #build so the (memoized, once-called) openBundleSource threads
-	// per-chunk ticks to onStage; undefined on reload/poll opens (no banner).
+	// The download progress sink of the boot or reload that runs right now. Set for
+	// its duration so the (memoized, once-called) openBundleSource threads per-chunk
+	// ticks to whoever asked for it; undefined for version polls.
 	#onSyncProgress: OnSyncProgress | undefined = undefined;
 
 	public constructor(deps: RuntimeDeps = defaultDeps) {
@@ -799,15 +800,17 @@ export class EngineRuntime {
 	 * rejects and leaves no ready engine; the warm embedder remains available for a
 	 * retry. Used by the app's "Check for updates" path once a poll detects a new
 	 * publish. Requires a prior successful bootstrap (the embedder + pinned-key
-	 * config are captured then); calling reload before that throws.
+	 * config are captured then); calling reload before that throws. `onSyncProgress`
+	 * hears how much of the missing list data has arrived.
 	 */
 	public reload(
 		selection?: RuntimeSelection,
+		onSyncProgress?: OnSyncProgress,
 	): Promise<MultiListScreeningEngine> {
 		if (this.#reloadPromise !== null) {
 			return this.#reloadPromise;
 		}
-		const run = this.#enqueue(() => this.#reload(selection));
+		const run = this.#enqueue(() => this.#reload(selection, onSyncProgress));
 		this.#reloadPromise = run;
 		void run.then(
 			() => {
@@ -821,7 +824,8 @@ export class EngineRuntime {
 	}
 
 	async #reload(
-		selection?: RuntimeSelection,
+		selection: RuntimeSelection | undefined,
+		onSyncProgress: OnSyncProgress | undefined,
 	): Promise<MultiListScreeningEngine> {
 		if (this.#embedder === null || this.#config === null) {
 			throw new Error("reload() requires a successful bootstrap first");
@@ -845,6 +849,7 @@ export class EngineRuntime {
 		const previousSource = this.#bundleSource;
 		this.#bundleSource = null;
 		await this.#disposeBundleSource(previousSource);
+		this.#onSyncProgress = onSyncProgress;
 		try {
 			let engine: MultiListScreeningEngine;
 			if (this.#selection.residency === "streaming") {
@@ -875,6 +880,8 @@ export class EngineRuntime {
 			this.#enginePromise = null;
 			await this.#disposeBundleSource(failedSource);
 			throw error;
+		} finally {
+			this.#onSyncProgress = undefined;
 		}
 	}
 
@@ -927,7 +934,9 @@ export class EngineRuntime {
 	 * Cheap new-publish poll: fetch + verify (fail-closed) the catalog + EACH
 	 * list's tiny manifest (no vectors, no model) and return the SAME composite
 	 * stamp shape as {@link version}. The "Check for updates" path compares the
-	 * two; a bumped per-list version OR a list add/remove changes the stamp.
+	 * two; a bumped per-list version changes the stamp. It names only the lists
+	 * this device uses, so it can never stand for a list nobody searched.
+	 * Rejects with {@link ListsUnreachableError} when only the saved copy answered.
 	 * Requires a prior bootstrap (the pinned-key config is captured then).
 	 */
 	public fetchPublishedVersion(): Promise<string> {
@@ -959,9 +968,11 @@ export class EngineRuntime {
 			[],
 		);
 		try {
-			const catalog = pollSource.loadCatalog();
+			if (pollSource.syncStats?.().reachedServer === false) {
+				throw new ListsUnreachableError();
+			}
 			const versions: Record<string, string> = {};
-			for (const entry of catalog.lists) {
+			for (const entry of this.#selectedEntries(pollSource.loadCatalog())) {
 				versions[entry.id] = entry.version;
 			}
 			return compositeVersion(versions);
@@ -1033,23 +1044,29 @@ export class EngineRuntime {
 	}
 
 	/**
+	 * The catalog lists the active selection covers. Without `enabledLists` that is
+	 * every list; an id in `enabledLists` that is absent from the catalog is
+	 * silently skipped (the catalog is the source of truth for existence); an empty
+	 * enabled set selects nothing.
+	 */
+	#selectedEntries(
+		catalog: WatchlistCatalog,
+	): ReadonlyArray<WatchlistCatalogEntry> {
+		const enabled = this.#selection.enabledLists;
+		return enabled === undefined
+			? catalog.lists
+			: catalog.lists.filter((entry) => enabled.includes(entry.id));
+	}
+
+	/**
 	 * Load + verify the ENABLED catalog lists, fail-closed: a verify/load failure
 	 * on any single enabled list rejects the whole load (a verify failure is a
-	 * security event, not degraded mode — no catch-and-skip). When the active
-	 * selection has no `enabledLists`, every catalog list loads (today's behavior);
-	 * an id in `enabledLists` that is absent from the catalog is silently skipped
-	 * (the catalog is the source of truth for existence); an empty enabled set
-	 * loads nothing.
+	 * security event, not degraded mode — no catch-and-skip).
 	 */
 	async #loadEnabledLists(config: RuntimeConfig): Promise<LoadedWatchlist[]> {
 		const catalog = await this.#loadCatalog(config);
-		const enabled = this.#selection.enabledLists;
-		const entries =
-			enabled === undefined
-				? catalog.lists
-				: catalog.lists.filter((entry) => enabled.includes(entry.id));
 		const loaded: LoadedWatchlist[] = [];
-		for (const entry of entries) {
+		for (const entry of this.#selectedEntries(catalog)) {
 			loaded.push(await this.#loadList(config, entry));
 		}
 		return loaded;
@@ -1065,14 +1082,8 @@ export class EngineRuntime {
 				"streaming residency is unavailable for this bundle source",
 			);
 		}
-		const catalog = source.loadCatalog();
-		const enabled = this.#selection.enabledLists;
-		const entries =
-			enabled === undefined
-				? catalog.lists
-				: catalog.lists.filter((entry) => enabled.includes(entry.id));
 		const sources: StreamingListSource[] = [];
-		for (const entry of entries) {
+		for (const entry of this.#selectedEntries(source.loadCatalog())) {
 			const metadata = await source.loadListMetadata(entry);
 			if (metadata.listId !== entry.id || metadata.version !== entry.version) {
 				throw new WatchlistFormatError(

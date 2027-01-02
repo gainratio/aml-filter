@@ -1,4 +1,6 @@
+import type { CatalogListInfo } from "@amlfilter/browser";
 import { describe, expect, it, vi } from "vitest";
+import { publishedList, publishedLists, stampOf } from "../test/lists";
 import type { ReviewMatch } from "./api";
 import {
 	listAllReviewMatches,
@@ -110,48 +112,87 @@ describe("listAllReviewMatches — every match, not just the first page", () => 
 	});
 });
 
-describe("screeningStateFor — clear needs proof against the current lists", () => {
+const NOW = new Date("2027-01-01T18:00:00Z");
+
+const TODAY = "2027-01-01";
+const LISTS = publishedLists(TODAY);
+const ALL = stampOf(LISTS);
+const US_ONLY = stampOf([publishedList("OFAC_SDN", TODAY)]);
+
+describe("screeningStateFor — clear needs proof of a full, current check", () => {
 	const clean = screeningSummaries([]);
-	const proven = { customer_id: "c-1", screened_list_version: "L@1" };
+	const dismissed = screeningSummaries([
+		match({ resolution_status: "FALSE_POSITIVE" }),
+	]);
 
-	it("proven against the loaded lists and no matches: clear", () => {
-		expect(screeningStateFor(clean, proven, "L@1").state).toBe("clear");
+	/** The state of a customer checked with `stamp` while `loaded` is in use. */
+	function stateOf(
+		stamp: string | null,
+		loaded: string | null,
+		summaries: typeof clean | null = clean,
+		catalog: ReadonlyArray<CatalogListInfo> | null = LISTS,
+		failed = false,
+	) {
+		return screeningStateFor(
+			summaries,
+			{ customer_id: "c-1", screened_list_version: stamp },
+			{ version: loaded, catalog, failed },
+			NOW,
+		).state;
+	}
+
+	it("every list searched, none out of date, no matches: clear", () => {
+		expect(stateOf(ALL, ALL)).toBe("clear");
+		expect(stateOf(ALL, ALL, dismissed)).toBe("cleared");
 	});
 
-	it("never screened: not screened yet", () => {
-		expect(
-			screeningStateFor(
-				clean,
-				{ ...proven, screened_list_version: null },
-				"L@1",
-			).state,
-		).toBe("notScreened");
+	it("only some lists searched: partial, never clear", () => {
+		expect(stateOf(US_ONLY, US_ONLY)).toBe("partial");
+		expect(stateOf(US_ONLY, US_ONLY, dismissed)).toBe("partialCleared");
 	});
 
-	it("screened against other lists: not screened yet", () => {
-		expect(screeningStateFor(clean, proven, "L@2").state).toBe("notScreened");
+	it("searched an old copy of the lists: partial, never clear", () => {
+		const old = publishedLists("2026-06-19");
+		expect(stateOf(stampOf(old), stampOf(old), clean, old)).toBe("partial");
+	});
+
+	it("every list switched off: partial, never clear", () => {
+		expect(stateOf("", "")).toBe("partial");
+	});
+
+	it("nothing on record about the check: check again", () => {
+		expect(stateOf(null, ALL)).toBe("checkAgain");
+		expect(stateOf(null, ALL, dismissed)).toBe("checkAgain");
+	});
+
+	it("checked against other lists than the ones in use: check again", () => {
+		expect(stateOf(US_ONLY, ALL)).toBe("checkAgain");
+		// A full check followed by a switch to fewer lists must not stay clear.
+		expect(stateOf(ALL, US_ONLY)).toBe("checkAgain");
+	});
+
+	it("a newer copy of the same lists is in use: check again, never clear", () => {
+		const yesterday = stampOf(publishedLists("2026-12-31"));
+		expect(stateOf(yesterday, ALL)).toBe("checkAgain");
+		expect(stateOf(yesterday, ALL, dismissed)).toBe("checkAgain");
+	});
+
+	it("nobody can say which lists there are: partial, never clear", () => {
+		expect(stateOf(ALL, ALL, clean, null)).toBe("partial");
 	});
 
 	it("lists not loaded yet: loading, never clear", () => {
-		expect(screeningStateFor(clean, proven, null).state).toBe("listsLoading");
+		expect(stateOf(ALL, null)).toBe("listsLoading");
 	});
 
-	it("matches could not be read: unknown", () => {
-		expect(screeningStateFor(null, proven, "L@1").state).toBe("unknown");
+	it("matches could not be read, or the engine did not start: unknown", () => {
+		expect(stateOf(ALL, ALL, null)).toBe("unknown");
+		expect(stateOf(ALL, null, clean, null, true)).toBe("unknown");
 	});
 
-	it("dismissed matches need proof too before reading cleared", () => {
-		const dismissed = screeningSummaries([
-			match({ resolution_status: "FALSE_POSITIVE" }),
-		]);
-		expect(screeningStateFor(dismissed, proven, "L@1").state).toBe("cleared");
-		expect(screeningStateFor(dismissed, proven, "L@2").state).toBe(
-			"notScreened",
-		);
-	});
-
-	it("open or confirmed matches show regardless of proof", () => {
+	it("open matches show whatever the check covered", () => {
 		const open = screeningSummaries([match()]);
-		expect(screeningStateFor(open, proven, null).state).toBe("toReview");
+		expect(stateOf(ALL, null, open)).toBe("toReview");
+		expect(stateOf(US_ONLY, US_ONLY, open)).toBe("toReview");
 	});
 });

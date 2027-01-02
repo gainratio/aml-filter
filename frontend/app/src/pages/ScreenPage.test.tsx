@@ -19,6 +19,9 @@ const DEBOUNCE_MS = 180;
 // red rather than silently testing nothing.
 const SEARCH_K = 25;
 
+/** The one list of the fake catalog, in the copy every fake search goes through. */
+const LISTS_SEARCHED = { OFAC_SDN: "demo-1" };
+
 // Minimal Entity/Match doubles — only the fields ScreenPage reads.
 const ivanEntity = {
 	entity_id: "DEMO:1",
@@ -250,7 +253,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					title: "OFAC SDN",
 					version: "demo-1",
 					entitiesCount: 1,
-					fetchedAt: "2026-08-01T08:00:00Z",
+					fetchedAt: new Date().toISOString(),
 					agedFrom: "fetchedAt",
 					sourceUpdatedAt: null,
 					stale: false,
@@ -290,6 +293,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower.includes("ivan") && dob === "1971-03-14") {
 						return Promise.resolve({
 							request_id: "ivandob",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 4,
 							matches: [
@@ -314,6 +318,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower.includes("ivan fal")) {
 						return Promise.resolve({
 							request_id: "ivanfal",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 3,
 							matches: [ivanCloseMatch, hassanNoiseMatch],
@@ -323,6 +328,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower === "bank") {
 						return Promise.resolve({
 							request_id: "bank",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 3,
 							matches: [bankMatch],
@@ -332,6 +338,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower === "banco") {
 						return Promise.resolve({
 							request_id: "banco",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 3,
 							matches: [bancoMatch],
@@ -342,6 +349,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower.includes("zzyzx")) {
 						return Promise.resolve({
 							request_id: "zzyzx",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 3,
 							matches: [zzyzxFuzzOne, zzyzxFuzzTwo],
@@ -350,6 +358,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower === "obama") {
 						return Promise.resolve({
 							request_id: "obama",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 3,
 							matches: obamaNoise,
@@ -359,6 +368,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower.includes("nobody ivan")) {
 						return Promise.resolve({
 							request_id: "mixed",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 3,
 							matches: [ivanCloseMatch, nobodyFuzz],
@@ -369,6 +379,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower.includes("mohammed")) {
 						return Promise.resolve({
 							request_id: "capped",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 6,
 							matches: broadMatches("Mohammed", SEARCH_K),
@@ -377,6 +388,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower === "jane smith") {
 						return Promise.resolve({
 							request_id: "jane",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 5,
 							matches: janeSmithCandidates(),
@@ -387,6 +399,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					if (lower.includes("mustafa")) {
 						return Promise.resolve({
 							request_id: "nearcap",
+							lists_searched: LISTS_SEARCHED,
 							list_versions_used: {},
 							execution_time_ms: 6,
 							matches: broadMatches("Mustafa", SEARCH_K - 1),
@@ -400,6 +413,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 								() =>
 									resolve({
 										request_id: "slow",
+										lists_searched: LISTS_SEARCHED,
 										list_versions_used: {},
 										execution_time_ms: 80,
 										matches: [slowMatch],
@@ -414,6 +428,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 								() =>
 									resolve({
 										request_id: "fast",
+										lists_searched: LISTS_SEARCHED,
 										list_versions_used: {},
 										execution_time_ms: 5,
 										matches: [fastMatch],
@@ -424,6 +439,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					}
 					return Promise.resolve({
 						request_id: "t",
+						lists_searched: LISTS_SEARCHED,
 						list_versions_used: {},
 						execution_time_ms: 4,
 						matches: lower.includes("ivan") ? [ivanMatch] : [],
@@ -515,7 +531,9 @@ describe("ScreenPage — in-browser search", () => {
 		});
 		fireEvent.change(box, { target: { value: "zxqw" } });
 		await waitFor(() =>
-			expect(screen.getByText(/No sanctions match/)).toBeTruthy(),
+			expect(
+				screen.getByText("No match for “zxqw” on the US list."),
+			).toBeTruthy(),
 		);
 	});
 
@@ -654,9 +672,7 @@ describe("ScreenPage — in-browser search", () => {
 		// No primary match cards: the count line is absent and an honest
 		// nothing-above-the-line headline renders in its place.
 		expect(screen.queryByText(/potential match/)).toBeNull();
-		expect(
-			screen.getByText(/No match above the Balanced threshold/),
-		).toBeTruthy();
+		expect(screen.getByText(/^No close match for/)).toBeTruthy();
 		// Every candidate is KEPT (recall) but sits INSIDE the disclosure,
 		// which starts collapsed.
 		const details = document.querySelector(
@@ -675,9 +691,7 @@ describe("ScreenPage — in-browser search", () => {
 		fireEvent.change(box, { target: { value: "obama" } });
 
 		await waitFor(() =>
-			expect(
-				screen.getByText(/No match above the Balanced threshold/),
-			).toBeTruthy(),
+			expect(screen.getByText(/^No close match for/)).toBeTruthy(),
 		);
 		expect(screen.queryByText(/low-confidence candidate/)).toBeNull();
 		expect(document.querySelector("details.screen-results__low")).toBeNull();
