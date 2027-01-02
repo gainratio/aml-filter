@@ -642,9 +642,7 @@ test("customer spreadsheet transfer previews, imports, persists, and exports loc
 	).toBeVisible();
 	await expect(page.getByText(/1 ready · 0 duplicate/)).toBeVisible();
 	await page.getByRole("button", { name: "Import 1 customer" }).click();
-	await expect(
-		page.getByRole("status").filter({ hasText: /Imported 1 customer/ }),
-	).toContainText(/Imported 1 customer/, {
+	await expect(page.getByText("1 customer is saved and checked.")).toBeVisible({
 		timeout: 120_000,
 	});
 	await expect(
