@@ -49,6 +49,23 @@ export interface ListCoverage {
 	readonly notSearched: ReadonlyArray<CatalogListInfo>;
 }
 
+/**
+ * True when a copy of a list is too old to clear anyone: past the limit, marked
+ * by the website as not refreshed, or of an age nobody can read.
+ */
+export function isOutOfDate(
+	fetchedAt: string | null,
+	notRefreshed: boolean,
+	now: Date = new Date(),
+): boolean {
+	const age = listAge(fetchedAt, now);
+	return (
+		notRefreshed ||
+		age === null ||
+		(age.unit === "day" && age.value >= OLD_LIST_AFTER_DAYS)
+	);
+}
+
 /** A published list's version is the day it was fetched. */
 const DAY_VERSION = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -64,16 +81,12 @@ function coveredList(
 		: DAY_VERSION.test(version)
 			? version
 			: null;
-	const age = listAge(fetchedAt, now);
 	return {
 		id,
 		title: entry?.title,
 		version,
 		fetchedAt,
-		outOfDate:
-			age === null ||
-			(age.unit === "day" && age.value >= OLD_LIST_AFTER_DAYS) ||
-			(sameCopy && entry.stale),
+		outOfDate: isOutOfDate(fetchedAt, sameCopy && entry.stale, now),
 	};
 }
 

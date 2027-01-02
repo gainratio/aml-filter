@@ -23,6 +23,12 @@
 			"UN_CONSOLIDATED": "UN",
 			"UK_OFSI": "UK Sanctions List"
 		},
+		"listShort": {
+			"OFAC_SDN": "US",
+			"EU_CONSOLIDATED": "EU",
+			"UN_CONSOLIDATED": "UN",
+			"UK_OFSI": "UK"
+		},
 		"status": {
 			"PENDING": "Needs review",
 			"TRUE_POSITIVE": "Confirmed match",
@@ -82,6 +88,32 @@
 			"STRUCTURING": "Transaction structuring",
 			"OTHER": "Other suspicious activity"
 		}
+	},
+	"coverage": {
+		"title": {
+			"partial": "Not a full check",
+			"outOfDate": "Not up to date",
+			"none": "Nothing was checked",
+			"unknown": "Maybe not a full check"
+		},
+		"notSearched_one": "The {{lists}} list was not searched.",
+		"notSearched_other": "The {{lists}} lists were not searched.",
+		"old_one": "The {{lists}} list is from {{date}} ({{age}} old). Anyone added since then is missing.",
+		"old_other": "The {{lists}} lists are from {{date}} ({{age}} old). Anyone added since then is missing.",
+		"ageUnknown_one": "We can't tell how old the {{lists}} list is.",
+		"ageUnknown_other": "We can't tell how old the {{lists}} lists are.",
+		"none": "No list was searched.",
+		"unknown": "We don't know which lists this was checked against. Check again.",
+		"catalogUnknown": "We could not see whether there are more lists. Reload the page and check again.",
+		"datedList": "{{list}} ({{date}})",
+		"dateUnknown": "date not known"
+	},
+	"listAge": {
+		"fresh": "updated {{age}} ({{date}})",
+		"freshFromBundle": "in a bundle built {{age}} ({{date}})",
+		"old": "Not updated for {{age}} (last update {{date}})",
+		"oldWithReason": "Not updated for {{age}} (last update {{date}}) — {{reason}}",
+		"unknown": "Age unknown — this list cannot say when it was last refreshed"
 	},
 	"actions": {
 		"retry": "Retry",

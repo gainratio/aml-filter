@@ -6,7 +6,13 @@
 // a badge off, so each list's age goes next to the search box, by plain name
 // ("US OFAC", not the catalog's "OFAC SDN").
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Frozen clock: the ages asserted here are exact.
@@ -61,7 +67,12 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 		engine() {
 			return {
 				allEntities: () => [OFAC_ENTITY],
-				screen: () => Promise.resolve({ matches: [], execution_time_ms: 1 }),
+				screen: () =>
+					Promise.resolve({
+						lists_searched: { OFAC_SDN: "demo-1" },
+						matches: [],
+						execution_time_ms: 1,
+					}),
 			};
 		}
 		dispose() {}
@@ -92,7 +103,7 @@ describe("ScreenPage — the age of the list being screened against", () => {
 	it("names the list and states its age once booted", async () => {
 		render(<ScreenPage />);
 		expect(
-			await screen.findByText(/US OFAC.*updated 6 hours ago/i),
+			await screen.findByText("US OFAC · updated 6 hours ago (1 August 2026)"),
 		).toBeInTheDocument();
 	});
 
@@ -111,26 +122,44 @@ describe("ScreenPage — the age of the list being screened against", () => {
 		};
 		render(<ScreenPage />);
 		const warning = await screen.findByText(
-			/Not updated for 3 days — the OFAC feed was unreachable/i,
+			"US OFAC · Not updated for 3 days (last update 29 July 2026) — the OFAC feed was unreachable",
 		);
 		expect(warning).toBeVisible();
 	});
 
-	it("announces the stale warning to assistive tech, not by colour alone", async () => {
+	// CONTRACT CHANGE: an old list was only a warning when the website had marked
+	// it as not refreshed. A copy that is simply old (a phone that was offline for
+	// weeks) was printed in calm grey as "updated 30 days ago".
+	it("warns about a list that is simply old, without the website's say-so", async () => {
 		catalogListsResult = {
 			resolve: () =>
-				Promise.resolve([
-					ofacList({
-						fetchedAt: "2026-07-29T12:00:00Z",
-						agedFrom: "fetchedAt",
-						stale: true,
-						staleReason: "the OFAC feed was unreachable",
-					}),
-				]),
+				Promise.resolve([ofacList({ fetchedAt: "2026-07-02T12:00:00Z" })]),
 		};
 		render(<ScreenPage />);
-		const alert = await screen.findByRole("alert");
-		expect(alert.textContent).toMatch(/Not updated for 3 days/);
+		const warning = await screen.findByText(
+			"US OFAC · Not updated for 30 days (last update 2 July 2026)",
+		);
+		expect(warning).toHaveClass("screen-list-age--stale");
+	});
+
+	// CONTRACT CHANGE: this line used to be an alert. It is on the page before any
+	// name is typed, so it interrupted a screen reader about a search nobody had
+	// made. The warning now speaks up with the result it changes, in the live
+	// region that announces results.
+	it("says the warning again with the result, where a screen reader announces it", async () => {
+		catalogListsResult = {
+			resolve: () =>
+				Promise.resolve([ofacList({ fetchedAt: "2026-07-29T12:00:00Z" })]),
+		};
+		render(<ScreenPage />);
+		const box = await screen.findByRole("searchbox");
+		await waitFor(() => expect(box).toBeEnabled());
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+		fireEvent.change(box, { target: { value: "Quillon Obbledorf" } });
+		const warning = await screen.findByText(
+			/The US list is from 29 July 2026 \(3 days old\)/,
+		);
+		expect(warning.closest("[aria-live='polite']")).not.toBeNull();
 	});
 
 	it("does not present a stale list as freshly updated", async () => {
