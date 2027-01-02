@@ -132,7 +132,10 @@ test("a confirmed match stays when a stricter setting no longer finds it", async
 test("every open match is within reach, however many there are", async ({
 	page,
 }) => {
-	const references = Array.from({ length: 110 }, (_, i) => `MANY-${i + 1}`);
+	const references = Array.from(
+		{ length: 110 },
+		(_, i) => `MANY-${String(i + 1).padStart(3, "0")}`,
+	);
 	await openCustomers(page);
 	await startImport(page, references, ON_US_LIST);
 	await importToFinish(page, references.length);
@@ -152,6 +155,7 @@ test("every open match is within reach, however many there are", async ({
 	expect(new Set(seen)).toEqual(new Set(references));
 
 	const last = matchOf(page, seen.at(-1) ?? "");
+	await last.getByRole("combobox").selectOption("FALSE_POSITIVE");
 	await last.locator("button.btn-primary").click();
 	await expect(needsReview).toContainText("109");
 	await expect(shown).toHaveCount(10);
