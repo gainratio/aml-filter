@@ -37,6 +37,11 @@ export function listShortName(
 	return lookup(t, "listShort", id, title ?? id);
 }
 
+/** What our copy of a list leaves out; empty for a list we carry whole. */
+export function listLimit(id: string, t: Translate): string {
+	return lookup(t, "listLimit", id, "");
+}
+
 /** A review status or disposition (`PENDING`, `FALSE_POSITIVE`, …) in words. */
 export function resolutionLabel(code: string, t: Translate): string {
 	return lookup(t, "status", code, code);

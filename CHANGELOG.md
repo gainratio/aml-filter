@@ -40,6 +40,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **One word for each thing on the customer and review pages.** The button that adds a
   customer says **Save customer** instead of "Onboard", and the one on a match says **Save
   decision** instead of "Resolve". The page titles, columns and messages follow.
+- **The app says what its copies of the US and UK lists leave out.** Beside an all-clear,
+  above the customer rows and in the settings: the US list is OFAC's main list (SDN),
+  without OFAC's smaller lists, and the UK list has only the entries with an asset freeze.
+  The settings now call the lists by the same names as every other page.
 - **Guide pages corrected against the code and the live site.** Names are not converted
   between alphabets; no search finds every spelling; a phone starts with the US list
   only; only the Customers page checks customers again when a list changes; the UK list

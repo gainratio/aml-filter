@@ -28,7 +28,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { SigningKeySection } from "../components/SigningKeySection";
 import { apiClient } from "../lib/api";
-import { listAgeText, listNames } from "../lib/coverageText";
+import { listAgeText, listLimits, listNames } from "../lib/coverageText";
+import { listName } from "../lib/plainLabels";
 import { workstation } from "../lib/workstation";
 import "../styles/common.css";
 
@@ -138,10 +139,10 @@ function WatchlistToggle({
 				checked={enabled}
 				onChange={(e) => onToggle(list.id, e.target.checked)}
 			/>{" "}
-			{list.title}{" "}
+			{listName(list.id, t, list.title)}{" "}
 			{/* The age rides INSIDE the label, so it is part of the checkbox's
-			    accessible name — a screen reader announces "EU Consolidated, Not
-			    updated for 3 days …" when the user lands on the control. The ⚠ is
+			    accessible name — a screen reader announces "EU, Not updated for
+			    3 days …" when the user lands on the control. The ⚠ is
 			    decorative; the warning is carried by the text, never by colour. */}
 			<span
 				className={
@@ -480,6 +481,7 @@ export function SettingsPage() {
 					<section className="card">
 						<h2>{t("watchlists.title")}</h2>
 						<p className="text-muted">{t("watchlists.description")}</p>
+						<p className="text-muted">{listLimits(catalog, t)}</p>
 						{catalog.map((list) => (
 							<WatchlistToggle
 								key={list.id}
@@ -510,7 +512,7 @@ export function SettingsPage() {
 							<OverrideSelect
 								key={list.id}
 								id={list.id}
-								label={list.title}
+								label={listName(list.id, t, list.title)}
 								value={overrides[list.id] ?? ""}
 								onChange={(value) =>
 									setOverrides((prev) => setOverride(prev, list.id, value))

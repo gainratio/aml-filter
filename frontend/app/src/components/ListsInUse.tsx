@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { listDates, listNames } from "../lib/coverageText";
+import { listDates, listLimits, listNames } from "../lib/coverageText";
 import { checkCoverage } from "../lib/listCoverage";
 import { checkForWatchlistUpdates } from "../lib/sync";
 import type { LoadedLists } from "../lib/useLoadedLists";
@@ -50,7 +50,12 @@ export function ListsInUse({ lists, onChanged }: ListsInUseProps) {
 	});
 	if (kind === "full") {
 		const dates = t("coverage.listDates", { dates: listDates(searched, t) });
-		return <p className="text-muted text-sm">{`${names} ${dates}`}</p>;
+		return (
+			<div className="text-muted text-sm">
+				<p>{`${names} ${dates}`}</p>
+				<p>{listLimits(searched, t)}</p>
+			</div>
+		);
 	}
 	return (
 		<CoverageNote

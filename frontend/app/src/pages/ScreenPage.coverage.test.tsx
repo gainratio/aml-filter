@@ -259,6 +259,13 @@ describe("ScreenPage — every list searched", () => {
 		expect(result).toHaveTextContent("Lists updated: 1 January 2027");
 	});
 
+	it("says beside the all-clear which US lists were not searched", async () => {
+		await open();
+		const result = await resultFor(NOBODY);
+		expect(document.querySelector(".screen-results--clear")).toBeVisible();
+		expect(result).toHaveTextContent(/OFAC's smaller lists are not included/);
+	});
+
 	it("stays neutral, with names and dates, when there were weaker matches", async () => {
 		await open();
 		const result = await resultFor(LOOSELY_ALIKE);

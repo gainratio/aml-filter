@@ -29,6 +29,10 @@
 			"UN_CONSOLIDATED": "UN",
 			"UK_OFSI": "UK"
 		},
+		"listLimit": {
+			"OFAC_SDN": "US list: the main OFAC list (SDN). OFAC's smaller lists are not included.",
+			"UK_OFSI": "UK list: only the entries with an asset freeze. Nearly all the others are ships."
+		},
 		"status": {
 			"PENDING": "Needs review",
 			"TRUE_POSITIVE": "Confirmed match",

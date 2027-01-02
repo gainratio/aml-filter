@@ -7,6 +7,7 @@ import {
 	dayText,
 	listAgeText,
 	listDates,
+	listLimits,
 	listNames,
 } from "./coverageText";
 import { listCoverage } from "./listCoverage";
@@ -45,6 +46,20 @@ function sentences(
 		ids === null ? null : Object.fromEntries(ids.map((id) => [id, "v1"]));
 	return coverageSentences(listCoverage(searched, catalog, NOW), t, NOW);
 }
+
+describe("listLimits — what our copies of the lists leave out", () => {
+	it("says that OFAC has more lists, and which UK entries we keep", () => {
+		const text = listLimits(CATALOG, t);
+		expect(text).toMatch(/main OFAC list \(SDN\)/);
+		expect(text).toMatch(/OFAC's smaller lists are not included/);
+		expect(text).toMatch(/UK list: only the entries with an asset freeze/);
+	});
+
+	it("speaks only about the lists that were searched", () => {
+		expect(listLimits([US], t)).not.toMatch(/UK/);
+		expect(listLimits([UN, EU], t)).toBe("");
+	});
+});
 
 describe("coverageSentences — what a check did not cover", () => {
 	it("names every list that was left out", () => {

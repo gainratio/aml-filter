@@ -231,7 +231,7 @@ describe("SettingsPage interactions", () => {
 		it("resetting an override back to 'Use default' removes it from the config", async () => {
 			await renderLoaded();
 
-			const select = screen.getByLabelText(/override for OFAC SDN/i);
+			const select = screen.getByLabelText("Override for US OFAC");
 			fireEvent.change(select, { target: { value: "strict" } });
 			fireEvent.change(select, { target: { value: "" } });
 			fireEvent.click(screen.getByRole("button", { name: /apply/i }));
@@ -249,7 +249,7 @@ describe("SettingsPage interactions", () => {
 			await renderLoaded();
 
 			const euCheckbox = await screen.findByRole("checkbox", {
-				name: /EU Consolidated/,
+				name: /^EU /,
 			});
 			fireEvent.click(euCheckbox); // disable
 			fireEvent.click(euCheckbox); // re-enable
@@ -300,7 +300,7 @@ describe("SettingsPage interactions", () => {
 		it("a per-list override change confirms 'applied', not 'unchanged'", async () => {
 			await renderLoaded();
 
-			fireEvent.change(screen.getByLabelText(/override for OFAC SDN/i), {
+			fireEvent.change(screen.getByLabelText("Override for US OFAC"), {
 				target: { value: "strict" },
 			});
 			fireEvent.click(screen.getByRole("button", { name: /apply/i }));

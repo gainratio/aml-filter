@@ -27,7 +27,12 @@ import {
 import { CoverageNote } from "../components/CoverageNote";
 import { Footer } from "../components/Footer";
 import { SigningKeyNotice } from "../components/SigningKeyNotice";
-import { listAgeText, listDates, listNames } from "../lib/coverageText";
+import {
+	listAgeText,
+	listDates,
+	listLimits,
+	listNames,
+} from "../lib/coverageText";
 import { FIRST_VISIT_MB } from "../lib/firstVisit";
 import { formatBytes } from "../lib/formatBytes";
 import { type ListCoverage, listCoverage } from "../lib/listCoverage";
@@ -1011,6 +1016,7 @@ function NoMatch({
 				{answer}
 			</p>
 			<p>{t("common:coverage.listDates", { dates: listDates(searched, t) })}</p>
+			<p>{listLimits(searched, t)}</p>
 		</div>
 	);
 }

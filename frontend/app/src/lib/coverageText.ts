@@ -10,7 +10,7 @@ import {
 	isOutOfDate,
 	type ListCoverage,
 } from "./listCoverage";
-import { listShortName } from "./plainLabels";
+import { listLimit, listShortName } from "./plainLabels";
 
 type Translate = TFunction<"common"> | TFunction;
 
@@ -64,6 +64,17 @@ export function listDates(
 ): string {
 	const [first, ...others] = new Set(lists.map((l) => dayText(l.fetchedAt)));
 	return first != null && others.length === 0 ? first : datedNames(lists, t);
+}
+
+/** What our copies of these lists leave out, or "" when they are whole. */
+export function listLimits(
+	lists: ReadonlyArray<NamedList>,
+	t: Translate,
+): string {
+	return lists
+		.map(({ id }) => listLimit(id, t))
+		.filter((limit) => limit !== "")
+		.join(" ");
 }
 
 function oldListSentences(

@@ -315,7 +315,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page
 		.getByRole("textbox", { name: `Edit country for ${CUSTOMER_REF}` })
 		.fill("RU");
-	await page.getByRole("button", { name: "Save" }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	// The Save (re-screen) settled — the inline editor closed (Edit is back).
 	await expect(
 		page.getByRole("button", { name: `Edit ${CUSTOMER_REF}` }),
@@ -379,7 +379,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page
 		.getByRole("textbox", { name: `Edit country for ${CUSTOMER_REF}` })
 		.fill("RU");
-	await page.getByRole("button", { name: "Save" }).click();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await expect(
 		page.getByRole("button", { name: `Edit ${CUSTOMER_REF}` }),
 	).toBeVisible({ timeout: 120_000 });
@@ -545,19 +545,12 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	//     hit survives), and the selection persists across a full reload (OPFS).
 	// =======================================================================
 	// All four committed demo lists are present and on by default.
-	for (const title of [
-		"OFAC SDN",
-		"EU Consolidated",
-		"UN Consolidated",
-		"UK OFSI",
-	]) {
+	for (const title of ["US OFAC", /^EU /, /^UN /, "UK Sanctions List"]) {
 		await expect(page.getByRole("checkbox", { name: title })).toBeChecked();
 	}
 	// Disable a non-OFAC list, then Apply (re-bootstrap + re-screen).
-	await page.getByRole("checkbox", { name: "EU Consolidated" }).click();
-	await expect(
-		page.getByRole("checkbox", { name: "EU Consolidated" }),
-	).not.toBeChecked();
+	await page.getByRole("checkbox", { name: /^EU / }).click();
+	await expect(page.getByRole("checkbox", { name: /^EU / })).not.toBeChecked();
 	await page.getByRole("button", { name: "Apply" }).click();
 	// Apply resolves with a confirmation banner — screening completed cleanly.
 	await expect(page.locator(".alert-success")).toBeVisible({
@@ -577,10 +570,8 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.goto("/settings");
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-	await expect(
-		page.getByRole("checkbox", { name: "EU Consolidated" }),
-	).not.toBeChecked();
-	await expect(page.getByRole("checkbox", { name: "OFAC SDN" })).toBeChecked();
+	await expect(page.getByRole("checkbox", { name: /^EU / })).not.toBeChecked();
+	await expect(page.getByRole("checkbox", { name: "US OFAC" })).toBeChecked();
 
 	await page.goto("/review");
 	await page.reload();

@@ -243,6 +243,15 @@ describe("CustomersPage — every list, all up to date", () => {
 		submitNewCustomer();
 		expect(await onboardMessage("NEW-1")).toHaveClass("alert-success");
 	});
+
+	it("says above the green rows which US lists were not searched", async () => {
+		device.enabled = device.catalog.map(({ id }) => id);
+		device.customers = [customer("C-1", stampOf(device.catalog))];
+		render(<CustomersPage />);
+		expect(
+			await screen.findByText(/OFAC's smaller lists are not included/),
+		).toBeVisible();
+	});
 });
 
 describe("CustomersPage — lists that are out of date", () => {

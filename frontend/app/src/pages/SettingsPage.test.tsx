@@ -139,7 +139,7 @@ describe("SettingsPage", () => {
 			expect(mockClient.getScreeningConfig).toHaveBeenCalled(),
 		);
 
-		fireEvent.change(screen.getByLabelText(/override for OFAC SDN/i), {
+		fireEvent.change(screen.getByLabelText("Override for US OFAC"), {
 			target: { value: "strict" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: /apply/i }));
@@ -154,12 +154,17 @@ describe("SettingsPage", () => {
 	it("renders a checkbox per catalog list, all checked by default", async () => {
 		render(<SettingsPage />);
 		await waitFor(() => expect(mockCatalogLists).toHaveBeenCalled());
-		for (const list of FOUR_LISTS) {
-			const checkbox = await screen.findByRole("checkbox", {
-				name: new RegExp(list.title),
-			});
-			expect(checkbox).toBeChecked();
+		// The same names as on every other page, not the catalog's own titles.
+		for (const name of [/^US OFAC /, /^EU /, /^UN /, /^UK Sanctions List /]) {
+			expect(await screen.findByRole("checkbox", { name })).toBeChecked();
 		}
+	});
+
+	it("says which US lists are not among them", async () => {
+		render(<SettingsPage />);
+		expect(
+			await screen.findByText(/OFAC's smaller lists are not included/),
+		).toBeVisible();
 	});
 
 	it("renders one override row per ENABLED list (not just OFAC)", async () => {
@@ -167,20 +172,18 @@ describe("SettingsPage", () => {
 		render(<SettingsPage />);
 		await waitFor(() => expect(mockGetEnabledLists).toHaveBeenCalled());
 		expect(
-			await screen.findByLabelText(/override for OFAC SDN/i),
+			await screen.findByLabelText("Override for US OFAC"),
 		).toBeInTheDocument();
-		expect(
-			await screen.findByLabelText(/override for UN Consolidated/i),
-		).toBeInTheDocument();
+		expect(await screen.findByLabelText("Override for UN")).toBeInTheDocument();
 		// EU is NOT enabled → no override row for it.
-		expect(screen.queryByLabelText(/override for EU Consolidated/i)).toBeNull();
+		expect(screen.queryByLabelText("Override for EU")).toBeNull();
 	});
 
 	it("unchecking a list then Apply calls setEnabledLists without that id", async () => {
 		render(<SettingsPage />);
 		await waitFor(() => expect(mockCatalogLists).toHaveBeenCalled());
 		const euCheckbox = await screen.findByRole("checkbox", {
-			name: /EU Consolidated/,
+			name: /^EU /,
 		});
 		fireEvent.click(euCheckbox); // disable EU
 		fireEvent.click(screen.getByRole("button", { name: /apply/i }));
@@ -202,7 +205,7 @@ describe("SettingsPage", () => {
 		render(<SettingsPage />);
 		await waitFor(() => expect(mockCatalogLists).toHaveBeenCalled());
 		const euCheckbox = await screen.findByRole("checkbox", {
-			name: /EU Consolidated/,
+			name: /^EU /,
 		});
 		fireEvent.click(euCheckbox);
 		fireEvent.click(screen.getByRole("button", { name: /apply/i }));

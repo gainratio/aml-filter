@@ -120,12 +120,7 @@ test("with every list turned off, a new customer is not cleared", async ({
 	await page.goto("/customers");
 	await startReviewing(page);
 	await page.goto("/settings");
-	for (const list of [
-		"OFAC SDN",
-		"EU Consolidated",
-		"UN Consolidated",
-		"UK OFSI",
-	]) {
+	for (const list of ["US OFAC", /^EU /, /^UN /, "UK Sanctions List"]) {
 		const choice = page.getByRole("checkbox", { name: list });
 		await expect(choice).toBeEnabled();
 		await choice.uncheck();
@@ -177,7 +172,7 @@ test("a customer checked against one list reads that way, and keeps the alerts o
 
 	// With the EU list off again, the alert it raised stays.
 	await page.goto("/settings");
-	for (const list of ["EU Consolidated", "UN Consolidated", "UK OFSI"]) {
+	for (const list of [/^EU /, /^UN /, "UK Sanctions List"]) {
 		await page.getByRole("checkbox", { name: list }).uncheck();
 	}
 	await page.getByRole("button", { name: "Apply" }).click();
