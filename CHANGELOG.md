@@ -18,7 +18,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   customer, the review board, the exported spreadsheet and the report file, which now
   name the lists searched, the lists not searched and the date of each list.
   A customer whose record does not say which lists were used reads "We don't know which
-  lists this was checked against. Check again."
+  lists this was checked against. Check again." With every list turned off, a new customer
+  reads "No list was searched."
 - **A check no longer deletes matches from lists it did not search.** Checking a
   customer again with fewer lists removed the matches found on the others and turned the
   customer green. **Reversed contract:** turning a list off used to remove its matches;
@@ -28,9 +29,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Changing the lists while offline no longer leaves the workstation unable to start.**
   The new choice is saved only after the lists have loaded.
 - "Check for updates" without a connection says that the website could not be reached,
-  instead of "Watchlist already current". An open Customers page now shows the result of
-  a check that ran in the background. The review history calls a match that is gone "No
-  longer matched", not "Unchanged, kept as decided".
+  instead of "Watchlist already current". Asking for more lists without one says "Check
+  your connection", instead of "Close another AML-Filter tab".
+- An open Customers page now shows the result of a check that ran in the background. The
+  review history calls a match that is gone "No longer matched", not "Unchanged, kept as
+  decided".
 
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
