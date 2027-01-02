@@ -138,17 +138,18 @@ function referenceFindings(reference: string): ReadonlyArray<Finding> {
 function nameFindings(written: string): ReadonlyArray<Finding> {
 	const name = written.trim();
 	const original = rereadName(written);
+	const hasHole = hasLostLetter(original);
 	return [
 		name === "" && "The name is missing.",
 		name.length > MAX_NAME_CHARS &&
 			`The name is longer than ${MAX_NAME_CHARS} characters.`,
 		NEXT_ROW.test(name) &&
 			"This name goes on in the next line. Write one customer in each row, and the whole name in one line.",
-		original !== null &&
-			`The letters in this name were mixed up before the file got here. It should read ${original}. Correct the name in the file, or add this customer by hand.`,
-		original === null &&
-			hasLostLetter(name) &&
+		hasHole &&
 			"This name has a question mark or an unreadable sign where a letter should be. Correct the name in the file, or add this customer by hand.",
+		!hasHole &&
+			original !== written &&
+			`The letters in this name were mixed up before the file got here. It should read ${original}. Correct the name in the file, or add this customer by hand.`,
 	];
 }
 

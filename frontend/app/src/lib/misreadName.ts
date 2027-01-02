@@ -4,19 +4,46 @@
  * all leaves "Iv?n". Neither can be compared with a sanctions list.
  */
 
-/** Every byte as the character that Windows-1252 shows for it. */
-const WINDOWS_1252 = new TextDecoder("windows-1252").decode(
-	Uint8Array.from({ length: 256 }, (_, byte) => byte),
-);
+const ALL_BYTES = Uint8Array.from({ length: 256 }, (_, byte) => byte);
 
 /**
- * What a correctly written name does not have: control codes, signs such as
- * "¡", "¾" and "€", and the characters that misread Latin, Cyrillic and Hebrew
- * start with. Without this check "CAFFÈ–BAR" would count as misread, because its
- * bytes happen to be valid UTF-8 too.
+ * What a program may take UTF-8 for: Latin-1, an alphabet of Windows before
+ * Unicode, or that of a Mac. Each is the 256 characters it shows. When several
+ * explain a name, the first one counts. So the Baltic alphabet (1257) stands
+ * before the Central European one (1250): "Ć\u00AD" is "í" in the one, and a
+ * letter of no name in the other.
  */
-const MISREAD_SIGN =
-	/[\u0080-\u009F¡-©¬-¶¸¹¼-¿€‚ƒ„…†‡ˆ‰‹•˜™›ÂÃÅÐÑ×]|Ä(?!\u00A0)|Èš/;
+const OLD_ALPHABETS = [
+	String.fromCharCode(...ALL_BYTES),
+	...[
+		"windows-1252",
+		"windows-1254",
+		"windows-1257",
+		"windows-1250",
+		"windows-1258",
+		"windows-1251",
+		"windows-1253",
+		"windows-1255",
+		"windows-1256",
+		"macintosh",
+	].map((name) => new TextDecoder(name).decode(ALL_BYTES)),
+];
+
+/**
+ * What a misread name has and a correct one has not. Without this check
+ * "CAFFÈ–BAR" would count as misread, because its bytes happen to be valid UTF-8.
+ */
+const MISREAD_SIGN = new RegExp(
+	[
+		// Control codes, and signs such as "¡", "¾", "€" and, from a Mac, "√".
+		String.raw`[\u0080-\u009F¡-©¬-¶¸¹¼-¿€‚ƒ„…†‡ˆ‰‹•˜™›ˇ˝√≈]`,
+		// The two halves of a Latin, Cyrillic or Hebrew letter, as the West sees them.
+		String.raw`[ÂÃÅÐÑ×]\P{ASCII}|Ä[^\p{ASCII}\u00A0]|Èš`,
+		// Those of a Latin letter farther east. "PĂŞCAN" is a correct name.
+		String.raw`Ĺ\P{ASCII}|[ĂĆ](?!Ş)[^\P{L}\p{ASCII}]`,
+	].join("|"),
+	"u",
+);
 
 /** "NESTLÉ®" is written correctly: the sign belongs to the word in front of it. */
 const SIGN_OF_ITS_OWN = /(\p{Lu}{2})[©®™…](?!\p{L})/gu;
@@ -26,7 +53,10 @@ const SIGN_OF_ITS_OWN = /(\p{Lu}{2})[©®™…](?!\p{L})/gu;
  * word can a question mark be meant, as in "Guess? Inc.".
  */
 const LOST_LETTER =
-	/(?:^|[^\p{L}\p{N}])\?|\?[\p{L}?]|[\uFFFD\u0080-\u009F]|ï¿½/u;
+	/(?:^|[^\p{L}\p{N}])\?|\?[\p{L}?]|[\uFFFD\p{Co}\u0080-\u009F]/u;
+
+/** "RaĨkauskas" for "Račkauskas": a capital inside a word shows the wrong alphabet. */
+const CAPITAL_INSIDE = /\p{Ll}[^\P{Lu}A-Z]/u;
 
 /** A letter or an accent of Greek, Cyrillic, Hebrew, Arabic or their neighbours. */
 const OTHER_ALPHABET = String.raw`(?=[\u0370-\u07FF])[\p{L}\p{M}]`;
@@ -48,13 +78,11 @@ const ODD_WORD = new RegExp(
 	"u",
 );
 
+/** The sign that stands for a letter nobody can tell. */
+const UNREADABLE = "\uFFFD";
+
 /** As many names as a person takes in at a glance. */
 const NAMES_TO_SHOW = 3;
-
-function byteOf(character: string): number {
-	const code = character.charCodeAt(0);
-	return code < 256 ? code : WINDOWS_1252.indexOf(character);
-}
 
 /** True when a letter of the name is gone, so that nobody can turn it back. */
 export function hasLostLetter(name: string): boolean {
@@ -66,33 +94,53 @@ export function hasOddWord(text: string): boolean {
 	return ODD_WORD.test(text.normalize("NFC"));
 }
 
-/** The text as it was first written, or null unless all of it can be turned back exactly. */
-function reread(text: string): string | null {
-	const looksMisread = MISREAD_SIGN.test(text.replace(SIGN_OF_ITS_OWN, "$1"));
-	const bytes = Array.from(text, byteOf);
-	if (!looksMisread || bytes.includes(-1)) return null;
+/** The text whose UTF-8 a program showed as `seen`, or null if there is none. */
+function utf8Behind(seen: string, alphabet: string): string | null {
+	const bytes = Array.from(seen, (character) => alphabet.indexOf(character));
+	if (bytes.includes(-1)) return null;
 	try {
-		const original = new TextDecoder("utf-8", { fatal: true }).decode(
-			Uint8Array.from(bytes),
-		);
-		// Some names went through this twice.
-		const first = reread(original) ?? original;
-		return hasLostLetter(first) ? null : first;
+		const utf8 = new TextDecoder("utf-8", { fatal: true });
+		return utf8.decode(Uint8Array.from(bytes));
 	} catch {
 		return null;
 	}
 }
 
+function looksMisread(text: string): boolean {
+	return (
+		MISREAD_SIGN.test(text.replace(SIGN_OF_ITS_OWN, "$1")) ||
+		CAPITAL_INSIDE.test(text) ||
+		hasOddWord(text)
+	);
+}
+
+/** The text as it was first written, or null unless all of it can be turned back exactly. */
+function reread(text: string): string | null {
+	if (!looksMisread(text) || text.includes(UNREADABLE)) return null;
+	const originals = OLD_ALPHABETS.flatMap(
+		(alphabet) => utf8Behind(text, alphabet) ?? [],
+	);
+	const original =
+		originals.find((name) => !CAPITAL_INSIDE.test(name)) ?? originals[0];
+	if (original === undefined) return null;
+	// Some names went through this twice.
+	return reread(original) ?? original;
+}
+
 /**
- * The name as it was first written, or null when nothing in it was misread. In
- * "JosÃ© García", which two programs wrote, only the first word is turned back.
+ * The name as it was first written, which is the same name unless it was
+ * misread. In "JosÃ© García", which two programs wrote, only the first word is
+ * turned back. Where that fails for a word, the name has a "�" in its place.
  */
-export function rereadName(name: string): string | null {
+export function rereadName(name: string): string {
 	const whole = reread(name);
 	if (whole !== null) return whole;
-	const words = name.split(" ").map((word) => reread(word) ?? word);
-	const original = words.join(" ");
-	return original === name ? null : original;
+	const words = name.split(" ");
+	const originals = words.map(reread);
+	if (originals.every((original) => original === null)) return name;
+	return words
+		.map((word, n) => originals[n] ?? (looksMisread(word) ? UNREADABLE : word))
+		.join(" ");
 }
 
 /**

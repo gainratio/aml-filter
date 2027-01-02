@@ -289,6 +289,14 @@ describe("letters", () => {
 			"The letters in this name were mixed up before the file got here. It should read MILOŠ.",
 		],
 		[
+			"ZdenÄ›k KĹ™Ă\u00ADĹľ",
+			"The letters in this name were mixed up before the file got here. It should read Zdeněk Kříž.",
+		],
+		[
+			"JosÃ© GarcÃa",
+			"This name has a question mark or an unreadable sign where a letter should be.",
+		],
+		[
 			"???????? ????",
 			"This name has a question mark or an unreadable sign where a letter should be.",
 		],
