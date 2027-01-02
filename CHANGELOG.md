@@ -20,6 +20,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   says so. When another date does, the page shows how it read them. The first five
   customers are shown before anything is saved, and every row that stays out is named with
   the reason.
+
+  **Customers you imported before this version stay as they were stored**, with wrong
+  letters in a name, without the zeros of a reference, or with a birth date one day early.
+  Importing the file again corrects nobody today. A wrong name you can correct with Edit.
+  For a wrong reference or birth date: if you haven't decided anything about that customer
+  yet, delete the customer and import the file again. If you have, leave it. A coming
+  update corrects such customers without deleting anything.
 - **The customers table shows names.** It listed customers by reference only. The name now
   comes first, with the reference under it.
 

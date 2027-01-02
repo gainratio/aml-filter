@@ -140,10 +140,14 @@ against the in-tab database and the signed lists.
 
 ### Move customer tables between devices
 
-On `/customers`, use **Import CSV/XLS/XLSX** to preview a customer spreadsheet before
-committing it. Parsing stays local, accepts at most 10 MB / 5,000 rows, validates the
-identity fields, skips duplicate references, and commits accepted rows in one SQLite
-transaction before a serial re-screen. **Export XLSX** saves the customer table locally.
+On `/customers`, use **Import CSV/XLS/XLSX** for a spreadsheet with a Reference and a Name
+column, at most 10 MB and 5,000 rows. It is read in the browser, and you see the first
+five customers before anything is saved. A row that can't be read, or whose reference
+belongs to another customer, is listed with the reason and stays out. A customer you
+already have is skipped. The page asks you when it had to guess the letters in the file,
+or when nothing in the file says whether 04/03/1980 is in March or in April. The accepted
+rows are saved in one SQLite transaction and then checked against the lists. **Export
+XLSX** saves the customer table locally.
 This spreadsheet is not a full backup: matches, audit events, settings, and the signed
 watchlist cache remain in the browser and are not included.
 
