@@ -91,10 +91,11 @@ export interface WorkstationHandle extends WorkstationServices {
 	/** The currently enabled watchlist ids (stored selection ∩ live catalog;
 	 * constrained/mobile browsers default to OFAC only; desktop keeps all lists). */
 	readonly getEnabledLists: () => Promise<ReadonlyArray<string>>;
-	/** Persist a new enabled-watchlist set, re-bootstrap the engine over it (reuses
-	 * the warm embedder), and re-screen every customer when the set actually changed
-	 * (a disabled list's matches drop out → logged SUPPRESSED by the rescan). Returns
-	 * the rescan summary; an unchanged set is a clean no-op (all-zero summary). */
+	/** Re-bootstrap the engine over a new enabled-watchlist set (reuses the warm
+	 * embedder), save the set once that worked, and re-screen every customer. The
+	 * matches of a list that was switched off stay: nobody searched that list, so
+	 * nothing about them was disproved. Returns the rescan summary; an unchanged
+	 * set is a clean no-op (all-zero summary). */
 	readonly setEnabledLists: (
 		ids: ReadonlyArray<string>,
 	) => Promise<RescanSummary>;
@@ -208,8 +209,15 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 			: { enabledLists, thresholds, residency };
 	};
 
-	const bootEngine = async (onStage?: OnStage): Promise<EngineHandle> =>
-		deps.runtime.bootstrap(runtimeConfig, onStage, await currentSelection());
+	const bootEngine = async (
+		onStage?: OnStage,
+		enabledOverride?: ReadonlyArray<string>,
+	): Promise<EngineHandle> =>
+		deps.runtime.bootstrap(
+			runtimeConfig,
+			onStage,
+			await currentSelection(enabledOverride),
+		);
 	let operationTail: Promise<void> = Promise.resolve();
 	const serial = <T>(operation: () => Promise<T>): Promise<T> => {
 		const run = operationTail.then(operation);
@@ -219,14 +227,9 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 		);
 		return run;
 	};
-	const loadedVersion = (): string | null => deps.runtime.version();
 	const screener: NameScreener = {
 		screen: async (query: ScreenQuery): Promise<ScreenResponse> =>
 			(await bootEngine()).screen(query),
-		// The stamp of the lists that screen just ran against — the SAME accessor
-		// as the handle's watchlistVersion, so the proof a screen records and the
-		// version the Customers page compares it to can never diverge.
-		listVersion: loadedVersion,
 	};
 	const rescan = new RescanService(store, screener);
 	return {
@@ -234,7 +237,7 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 		tracker: new LocalMatchTracker(store),
 		onboarding: new LocalOnboardingService(store, screener),
 		rescan,
-		watchlistVersion: loadedVersion,
+		watchlistVersion: () => deps.runtime.version(),
 		engineBoot: (onStage?: OnStage): Promise<void> =>
 			serial(async () => {
 				await bootEngine(onStage);
@@ -263,15 +266,17 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 				if (sameIdSet(before, after)) {
 					return { customersScanned: 0, newHits: 0, clearedHits: 0 };
 				}
-				await saveEnabledLists(store, after);
 				// A settings-only visit has no model yet: first boot over the new set.
 				// Existing workstation routes already have a warm engine, so reload it
 				// over the new set and reuse its embedder.
 				if (deps.runtime.version() === null) {
-					await bootEngine();
+					await bootEngine(undefined, after);
 				} else {
 					await deps.runtime.reload(await currentSelection(after));
 				}
+				// Saved only now: a failed download must leave the choice that still
+				// works, or every later start would ask for lists it cannot get.
+				await saveEnabledLists(store, after);
 				return rescan.rescanAll();
 			}),
 		clearListCache: (): Promise<void> =>

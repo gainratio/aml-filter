@@ -55,6 +55,7 @@ function makeDeps(store: WorkstationStore): WorkstationDeps {
 	const response: ScreenResponse = {
 		request_id: "r",
 		matches: [],
+		lists_searched: { OFAC_SDN: "demo-1" },
 		list_versions_used: {},
 		execution_time_ms: 1,
 	};
@@ -123,14 +124,14 @@ describe("workstation boot", () => {
 		expect(deps.runtime.version).toHaveBeenCalled();
 	});
 
-	it("an onboarded customer is marked screened against the runtime's loaded lists", async () => {
+	it("an onboarded customer is marked with the lists its search really went through", async () => {
 		const store = makeStore();
 		vi.mocked(store.createCustomer).mockResolvedValue({
 			customer_id: "c-9",
 		} as Awaited<ReturnType<WorkstationStore["createCustomer"]>>);
 		const handle = await workstation(makeDeps(store));
 		await handle.onboarding.onboard({ customer_reference: "R-9", name: "Ann" });
-		expect(store.markScreened).toHaveBeenCalledWith("c-9", "watchlist-v-test");
+		expect(store.markScreened).toHaveBeenCalledWith("c-9", "OFAC_SDN@demo-1");
 	});
 
 	it("fetchPublishedVersion + reloadWatchlist delegate to the runtime", async () => {
@@ -347,12 +348,12 @@ describe("workstation boot", () => {
 		expect(events).toEqual(["catalog", "clear"]);
 	});
 
-	it("setEnabledLists persists the selection, re-bootstraps, and rescans on a real change", async () => {
+	it("setEnabledLists loads the new lists, then saves the choice, and rescans", async () => {
 		const store = makeStore();
 		const deps = {
 			...makeDeps(store),
 			memoryPolicy: () => "eager" as const,
-		} as WorkstationDeps & { memoryPolicy: () => "eager" | "streaming" };
+		};
 		const handle = await workstation(deps);
 		await handle.engineBoot();
 		// Eager desktop default (unset) = all catalog ids; disabling EU_CONSOLIDATED is a change.
@@ -371,6 +372,39 @@ describe("workstation boot", () => {
 			newHits: 0,
 			clearedHits: 0,
 		});
+	});
+
+	// The choice used to be saved first. A phone that lost its connection while
+	// adding three lists was then stuck: every later start asked for lists it did
+	// not have and failed.
+	it("keeps the lists it had when the new ones cannot be loaded", async () => {
+		const store = makeStore();
+		const deps = {
+			...makeDeps(store),
+			memoryPolicy: () => "streaming" as const,
+		};
+		vi.mocked(deps.runtime.reload).mockRejectedValueOnce(new Error("offline"));
+		const handle = await workstation(deps);
+		await handle.engineBoot();
+		await expect(
+			handle.setEnabledLists(["OFAC_SDN", "EU_CONSOLIDATED"]),
+		).rejects.toThrow("offline");
+		expect(store.setSetting).not.toHaveBeenCalled();
+		await expect(handle.getEnabledLists()).resolves.toEqual(["OFAC_SDN"]);
+	});
+
+	it("starts the engine on the new lists when a settings visit has not started it", async () => {
+		const deps = {
+			...makeDeps(makeStore()),
+			memoryPolicy: () => "streaming" as const,
+		};
+		vi.mocked(deps.runtime.version).mockReturnValue(null);
+		const handle = await workstation(deps);
+		await handle.setEnabledLists(["OFAC_SDN", "EU_CONSOLIDATED"]);
+		const [, , selection] = firstCall(
+			vi.mocked(deps.runtime.bootstrap).mock.calls,
+		);
+		expect(selection?.enabledLists).toEqual(["OFAC_SDN", "EU_CONSOLIDATED"]);
 	});
 
 	it("setEnabledLists is a clean no-op when the set is unchanged", async () => {
