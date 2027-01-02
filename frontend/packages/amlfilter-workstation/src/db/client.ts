@@ -5,13 +5,14 @@
 
 import { decodeWorkerError } from "../errors";
 import type {
+	CheckOutcome,
 	CreateCustomerPayload,
 	CustomerPatch,
 	CustomerRow,
+	FinishedCheck,
 	MatchEvent,
 	ReviewFilters,
 	ReviewRow,
-	TieredMatch,
 	WorkstationStore,
 } from "../types";
 import type { DbRequest, DbResponse } from "./protocol";
@@ -103,44 +104,8 @@ export class DbClient implements WorkstationStore {
 		});
 	}
 
-	public recordMatches(
-		customerId: string,
-		matches: ReadonlyArray<TieredMatch>,
-	): Promise<ReadonlyArray<ReviewRow>> {
-		return this.#call({
-			kind: "recordMatches",
-			id: this.#allocId(),
-			customerId,
-			matches,
-		});
-	}
-
-	public replaceMatches(
-		customerId: string,
-		matches: ReadonlyArray<TieredMatch>,
-		searchedLists: ReadonlyArray<string>,
-	): Promise<ReadonlyArray<ReviewRow>> {
-		return this.#call({
-			kind: "replaceMatches",
-			id: this.#allocId(),
-			customerId,
-			matches,
-			searchedLists,
-		});
-	}
-
-	public markScreened(
-		customerId: string,
-		listVersion: string,
-		leftOut: number,
-	): Promise<CustomerRow> {
-		return this.#call({
-			kind: "markScreened",
-			id: this.#allocId(),
-			customerId,
-			listVersion,
-			leftOut,
-		});
+	public storeCheck(check: FinishedCheck): Promise<CheckOutcome | null> {
+		return this.#call({ kind: "storeCheck", id: this.#allocId(), check });
 	}
 
 	public listReviewMatches(
@@ -187,6 +152,16 @@ export class DbClient implements WorkstationStore {
 
 	public async setSetting(key: string, value: string): Promise<void> {
 		await this.#call({ kind: "setSetting", id: this.#allocId(), key, value });
+	}
+
+	public async saveScreeningSettings(
+		settings: Readonly<Record<string, string>>,
+	): Promise<void> {
+		await this.#call({
+			kind: "saveScreeningSettings",
+			id: this.#allocId(),
+			settings,
+		});
 	}
 
 	public terminate(): void {

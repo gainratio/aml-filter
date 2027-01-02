@@ -24,7 +24,8 @@ import {
 	type SqlValue,
 } from "./db/sqlite";
 import { RescanService } from "./rescan";
-import type { ReviewRow, WorkstationStore } from "./types";
+import { storeOver } from "./test/memoryStore";
+import type { ReviewRow } from "./types";
 
 const VERSION = "2027-01-01";
 const LISTS = ["EU_CONSOLIDATED", "OFAC_SDN", "UK_OFSI", "UN_CONSOLIDATED"];
@@ -70,20 +71,6 @@ function loadedList(listId: string): LoadedWatchlist {
 		},
 		nobodyAlike,
 	);
-}
-
-/** The store as the DB worker offers it, without the worker in between. */
-function storeOver(db: SqlDatabase): WorkstationStore {
-	return {
-		listCustomers: async () => operations.listCustomers(db),
-		getCustomer: async (id) => operations.getCustomer(db, id),
-		listReviewMatches: async (filters) =>
-			operations.listReviewMatches(db, filters),
-		replaceMatches: async (...args) => operations.replaceMatches(db, ...args),
-		markScreened: async (...args) => operations.markScreened(db, ...args),
-		getSetting: async (key) => operations.getSetting(db, key),
-		setSetting: async (...args) => operations.setSetting(db, ...args),
-	} satisfies Partial<WorkstationStore> as unknown as WorkstationStore;
 }
 
 function insert(

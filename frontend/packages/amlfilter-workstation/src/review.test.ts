@@ -33,7 +33,6 @@ function makeStore(): WorkstationStore {
 		getCustomer: vi.fn(),
 		updateCustomer: vi.fn(),
 		deleteCustomer: vi.fn(),
-		recordMatches: vi.fn().mockResolvedValue([makeReviewRow()]),
 		listReviewMatches: vi.fn().mockResolvedValue([makeReviewRow()]),
 		resolveMatch: vi.fn().mockResolvedValue(makeReviewRow()),
 		getSetting: vi.fn().mockResolvedValue(null),
@@ -83,11 +82,9 @@ describe("LocalMatchTracker.resolve", () => {
 });
 
 describe("LocalMatchTracker delegation", () => {
-	it("record and listForReview delegate to the store", async () => {
+	it("listForReview delegates to the store", async () => {
 		const store = makeStore();
 		const tracker = new LocalMatchTracker(store);
-		await tracker.record("c-1", []);
-		expect(store.recordMatches).toHaveBeenCalledWith("c-1", []);
 		await tracker.listForReview({ tier: "STRONG" });
 		expect(store.listReviewMatches).toHaveBeenCalledWith({ tier: "STRONG" });
 	});

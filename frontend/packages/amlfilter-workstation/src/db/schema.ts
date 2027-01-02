@@ -50,7 +50,7 @@ const MIGRATION_V1: ReadonlyArray<string> = [
 // match_events audit ledger (explicit customer deletion erases its rows).
 // review_state defaults CURRENT so every pre-existing row backfills to "clean";
 // material_fingerprint is nullable so migrated rows are flagged "never seen a
-// fingerprint" and adopt one silently on the first replaceMatches (no false
+// fingerprint" and adopt one silently on the next check (no false
 // CHANGED event). match_id is nullable on an event so a SUPPRESSED entity (which
 // has no surviving row) can still be recorded.
 const MIGRATION_V2: ReadonlyArray<string> = [

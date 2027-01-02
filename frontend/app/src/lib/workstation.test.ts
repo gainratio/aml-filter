@@ -1,5 +1,9 @@
 import type { ScreenResponse } from "@amlfilter/browser";
-import { RescanService, type WorkstationStore } from "@amlfilter/workstation";
+import {
+	type CustomerRow,
+	RescanService,
+	type WorkstationStore,
+} from "@amlfilter/workstation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	readChosenLists,
@@ -43,8 +47,7 @@ function makeStore(): WorkstationStore {
 		getCustomer: vi.fn(),
 		updateCustomer: vi.fn(),
 		deleteCustomer: vi.fn(),
-		recordMatches: vi.fn(),
-		markScreened: vi.fn().mockResolvedValue(undefined),
+		storeCheck: vi.fn(),
 		listReviewMatches: vi.fn().mockResolvedValue([]),
 		resolveMatch: vi.fn(),
 		listCustomers: vi.fn().mockResolvedValue([]),
@@ -132,15 +135,24 @@ describe("workstation boot", () => {
 
 	it("an onboarded customer is marked with the lists its search really went through", async () => {
 		const store = makeStore();
-		vi.mocked(store.createCustomer).mockResolvedValue({
-			customer_id: "c-9",
-		} as Awaited<ReturnType<WorkstationStore["createCustomer"]>>);
+		const customer = { customer_id: "c-9", name: "Ann" } as CustomerRow;
+		vi.mocked(store.createCustomer).mockResolvedValue(customer);
+		vi.mocked(store.storeCheck).mockResolvedValue({
+			stored: true,
+			customer,
+			matches: [],
+			newHits: 0,
+			clearedHits: 0,
+		});
 		const handle = await workstation(makeDeps(store));
 		await handle.onboarding.onboard({ customer_reference: "R-9", name: "Ann" });
-		expect(store.markScreened).toHaveBeenCalledWith(
-			"c-9",
-			"OFAC_SDN@demo-1",
-			0,
+		expect(store.storeCheck).toHaveBeenCalledWith(
+			expect.objectContaining({
+				customer,
+				leftOut: 0,
+				searchedLists: ["OFAC_SDN"],
+				listVersion: "OFAC_SDN@demo-1",
+			}),
 		);
 	});
 
@@ -153,6 +165,46 @@ describe("workstation boot", () => {
 		expect(deps.runtime.fetchPublishedVersion).toHaveBeenCalledTimes(1);
 		await handle.reloadWatchlist();
 		expect(deps.runtime.reload).toHaveBeenCalledTimes(1);
+	});
+
+	it("a strictness saved while the engine is still loading reaches it after that", async () => {
+		const store = makeStore();
+		const deps = makeDeps(store);
+		let loaded: string | null = null;
+		vi.mocked(deps.runtime.version).mockImplementation(() => loaded);
+		const engine = { screen: vi.fn() };
+		let finishBoot = () => {};
+		vi.mocked(deps.runtime.bootstrap).mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					finishBoot = () => {
+						loaded = "OFAC_SDN@demo-1";
+						resolve(engine);
+					};
+				}),
+		);
+		const handle = await workstation(deps);
+		const boot = handle.engineBoot();
+		await vi.waitFor(() => expect(deps.runtime.bootstrap).toHaveBeenCalled());
+
+		vi.mocked(store.getSetting).mockImplementation(async (key) =>
+			key === "screening_sensitivity" ? "lenient" : null,
+		);
+		const reload = handle.reloadWatchlist();
+		finishBoot();
+		await Promise.all([boot, reload]);
+
+		expect(deps.runtime.reload).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ thresholds: { default: 0.55, perList: {} } }),
+		);
+	});
+
+	it("reloads nothing while nothing is loaded: the first load reads the settings", async () => {
+		const deps = makeDeps(makeStore());
+		vi.mocked(deps.runtime.version).mockReturnValue(null);
+		const handle = await workstation(deps);
+		await handle.reloadWatchlist();
+		expect(deps.runtime.reload).not.toHaveBeenCalled();
 	});
 
 	it("bootstrap reads the stored enabled set + screening config and passes them through", async () => {

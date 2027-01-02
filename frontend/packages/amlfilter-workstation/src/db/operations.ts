@@ -9,9 +9,11 @@ import {
 } from "../errors";
 import { readProof, sealProof } from "../proof";
 import type {
+	CheckOutcome,
 	CreateCustomerPayload,
 	CustomerPatch,
 	CustomerRow,
+	FinishedCheck,
 	IdDocument,
 	MatchEvent,
 	MatchEventType,
@@ -124,19 +126,6 @@ function isUniqueReferenceViolation(error: unknown): boolean {
 	);
 }
 
-/** The current match_id for a (customer, entity) pair — null if no row exists. */
-function matchIdFor(
-	db: SqlDatabase,
-	customerId: string,
-	ofacEntityId: string,
-): string | null {
-	const rows = db.selectObjects(
-		"SELECT match_id FROM kyc_matches WHERE customer_id = ? AND ofac_entity_id = ?",
-		[customerId, ofacEntityId],
-	);
-	return asNullableString(rows[0]?.match_id);
-}
-
 function requireCustomer(db: SqlDatabase, customerId: string): CustomerRow {
 	const row = getCustomer(db, customerId);
 	if (row === null) {
@@ -215,6 +204,10 @@ export function getCustomer(
 	return first === undefined ? null : toCustomerRow(first);
 }
 
+/** Forget the last check: it was about somebody else, or went by other settings. */
+const VOID_CHECK = `UPDATE customers
+   SET screened_at = NULL, screened_list_version = NULL, matches_left_out = 0`;
+
 export function updateCustomer(
 	db: SqlDatabase,
 	customerId: string,
@@ -229,58 +222,36 @@ export function updateCustomer(
 	}
 	// The COALESCE patch is intentionally additive — it cannot null-out a set
 	// column. Empty name/country strings are normalized to null ("no change").
-	// A changed name or country is a new identity that was never screened, so
-	// the screening proof is voided in the same statement.
 	const name = blankToNull(patch.name);
 	const country = blankToNull(patch.country);
 	const identityChanged =
 		(name !== null && name !== existing.name) ||
 		(country !== null && country !== existing.country);
-	db.exec(
-		`UPDATE customers SET
-		   onboarding_status  = COALESCE(?, onboarding_status),
-		   kyc_risk_rating    = COALESCE(?, kyc_risk_rating),
-		   customer_reference = COALESCE(?, customer_reference),
-		   name               = COALESCE(?, name),
-		   country            = COALESCE(?, country),
-		   screened_at           = CASE WHEN ? THEN NULL ELSE screened_at END,
-		   screened_list_version = CASE WHEN ? THEN NULL ELSE screened_list_version END,
-		   updated_at         = ?
-		 WHERE customer_id = ?`,
-		[
-			patch.onboarding_status ?? null,
-			patch.kyc_risk_rating ?? null,
-			patch.customer_reference ?? null,
-			name,
-			country,
-			identityChanged ? 1 : 0,
-			identityChanged ? 1 : 0,
-			nowIso(),
-			customerId,
-		],
-	);
-	return requireCustomer(db, customerId);
-}
-
-/**
- * Record that a customer was just screened against the lists stamped
- * `listVersion`, and how many matches that screen found beyond the ones it handed
- * over. Called only AFTER the screen's matches were persisted, so a failed screen
- * or a crash in between leaves the customer unproven, never falsely clear.
- */
-export function markScreened(
-	db: SqlDatabase,
-	customerId: string,
-	listVersion: string,
-	leftOut: number,
-): CustomerRow {
-	requireCustomer(db, customerId);
-	db.exec(
-		`UPDATE customers
-		 SET screened_at = ?, screened_list_version = ?, matches_left_out = ?
-		 WHERE customer_id = ?`,
-		[nowIso(), sealProof(listVersion), leftOut, customerId],
-	);
+	db.transaction(() => {
+		db.exec(
+			`UPDATE customers SET
+			   onboarding_status  = COALESCE(?, onboarding_status),
+			   kyc_risk_rating    = COALESCE(?, kyc_risk_rating),
+			   customer_reference = COALESCE(?, customer_reference),
+			   name               = COALESCE(?, name),
+			   country            = COALESCE(?, country),
+			   updated_at         = ?
+			 WHERE customer_id = ?`,
+			[
+				patch.onboarding_status ?? null,
+				patch.kyc_risk_rating ?? null,
+				patch.customer_reference ?? null,
+				name,
+				country,
+				nowIso(),
+				customerId,
+			],
+		);
+		// A changed name or country is a new identity that was never screened.
+		if (identityChanged) {
+			db.exec(`${VOID_CHECK} WHERE customer_id = ?`, [customerId]);
+		}
+	});
 	return requireCustomer(db, customerId);
 }
 
@@ -354,86 +325,6 @@ function toReviewRow(record: Record<string, SqlValue>): ReviewRow {
 	};
 }
 
-/**
- * Upsert screened matches for a customer. New pairs start PENDING
- * (match_tracker.py:127); an existing pair is refreshed with the new
- * score/tier and RESET to PENDING even if previously resolved
- * (match_tracker.py:88–104). Returns the affected rows as review rows.
- */
-export function recordMatches(
-	db: SqlDatabase,
-	customerId: string,
-	matches: ReadonlyArray<TieredMatch>,
-): ReviewRow[] {
-	requireCustomer(db, customerId);
-	const detectedAt = nowIso();
-	// One screening = one atomic write: a partially persisted match set is a
-	// compliance hazard, so a mid-batch failure rolls back the whole set.
-	db.transaction(() => {
-		for (const match of matches) {
-			const matchId = crypto.randomUUID();
-			db.exec(
-				`INSERT INTO kyc_matches (match_id, customer_id, ofac_entity_id, match_score,
-			   match_tier, list_version, sanctioned_name, source_list, reasons,
-			   explanation, detected_at, resolution_status, material_fingerprint,
-			   review_state, named_as)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, 'CURRENT', ?)
-			 ON CONFLICT (customer_id, ofac_entity_id) DO UPDATE SET
-			   match_score = excluded.match_score,
-			   match_tier = excluded.match_tier,
-			   list_version = excluded.list_version,
-			   sanctioned_name = excluded.sanctioned_name,
-			   source_list = excluded.source_list,
-			   reasons = excluded.reasons,
-			   explanation = excluded.explanation,
-			   detected_at = excluded.detected_at,
-			   resolution_status = 'PENDING',
-			   material_fingerprint = excluded.material_fingerprint,
-			   review_state = 'CURRENT',
-			   named_as = excluded.named_as`,
-				[
-					matchId,
-					customerId,
-					match.ofac_entity_id,
-					match.score,
-					match.tier,
-					match.list_version,
-					match.sanctioned_name,
-					match.source_list,
-					JSON.stringify(match.reasons),
-					match.explanation,
-					detectedAt,
-					match.material_fingerprint,
-					match.named_as,
-				],
-			);
-			// DETECTED carries the row's CURRENT match_id; on an upsert collision
-			// the inserted matchId is unused, so re-read the surviving id.
-			appendEvent(db, {
-				matchId: matchIdFor(db, customerId, match.ofac_entity_id),
-				customerId,
-				ofacEntityId: match.ofac_entity_id,
-				eventType: "DETECTED",
-				fromStatus: null,
-				toStatus: "PENDING",
-				reviewerId: null,
-				notes: null,
-				at: detectedAt,
-			});
-		}
-	});
-	// Re-read scoped to the customer (no board pagination): the LIMIT 100
-	// board query would truncate fresh lower-scored rows out of the return.
-	const ids = new Set(matches.map((m) => m.ofac_entity_id));
-	return db
-		.selectObjects(
-			`${REVIEW_SELECT} WHERE m.customer_id = ? ${CLOSEST_FIRST}`,
-			[customerId],
-		)
-		.map(toReviewRow)
-		.filter((row) => ids.has(row.ofac_entity_id));
-}
-
 /** What the next check needs to know about a match already on record. */
 interface StoredMatch {
 	readonly match_id: string;
@@ -441,6 +332,10 @@ interface StoredMatch {
 	readonly resolution_status: ResolutionStatus;
 	readonly material_fingerprint: string | null;
 	readonly review_state: ReviewState;
+}
+
+function isDecided({ resolution_status }: StoredMatch): boolean {
+	return resolution_status !== "PENDING";
 }
 
 /** A customer's matches on record, by entity id. */
@@ -552,8 +447,8 @@ const MARK_NOT_FOUND = `UPDATE kyc_matches SET
    review_state = 'NOT_FOUND'
  WHERE match_id = ?`;
 
-/** A searched list no longer gives this match. If nobody decided about it, it
- * goes. A decision stays, on the match it was made about. */
+/** A searched list no longer has this match. If nobody decided about it, it goes.
+ * A decision stays, on the match it was made about. */
 function saveLost(
 	db: SqlDatabase,
 	customerId: string,
@@ -561,8 +456,7 @@ function saveLost(
 	lost: StoredMatch,
 	at: string,
 ): void {
-	if (lost.review_state === "NOT_FOUND") return;
-	const decided = lost.resolution_status !== "PENDING";
+	const decided = isDecided(lost);
 	db.exec(
 		decided ? MARK_NOT_FOUND : "DELETE FROM kyc_matches WHERE match_id = ?",
 		[lost.match_id],
@@ -580,36 +474,103 @@ function saveLost(
 	});
 }
 
-/**
- * Store what a check of one customer found on `searchedLists`. A check speaks
- * only for the lists it searched: a match found earlier on any other list stays
- * exactly as it was, because nobody looked there this time. On a searched list,
- * a match that is found again is brought up to date in place, one nobody decided
- * about goes when it is no longer found, and one somebody decided about is never
- * deleted. Atomic: a failure half-way leaves everything as it was. Returns every
- * match the customer now has.
- */
-export function replaceMatches(
+/** What a check reads about a customer, and what every stored check changes. */
+const CHECKED_FIELDS = [
+	"name",
+	"country",
+	"dob",
+	"screened_at",
+	"screened_list_version",
+] as const satisfies ReadonlyArray<keyof CustomerRow>;
+
+/** True while a finished check still speaks for the customer as they are `now`. */
+function stillHolds(
 	db: SqlDatabase,
-	customerId: string,
-	matches: ReadonlyArray<TieredMatch>,
-	searchedLists: ReadonlyArray<string>,
-): ReviewRow[] {
-	requireCustomer(db, customerId);
+	check: FinishedCheck,
+	now: CustomerRow,
+): boolean {
+	return (
+		CHECKED_FIELDS.every((field) => now[field] === check.customer[field]) &&
+		Object.entries(check.settings).every(
+			([key, value]) => getSetting(db, key) === value,
+		)
+	);
+}
+
+/** Write what a check found, which lists it went through and how much it left out. */
+function saveCheck(
+	db: SqlDatabase,
+	{ customer, matches, leftOut, searchedLists, listVersion }: FinishedCheck,
+): Pick<CheckOutcome, "newHits" | "clearedHits"> {
 	const at = nowIso();
-	db.transaction(() => {
-		const stored = storedMatches(db, customerId);
-		for (const match of matches) {
-			const before = stored.get(match.ofac_entity_id);
-			saveFound(db, customerId, match, before, at);
-			stored.delete(match.ofac_entity_id);
-		}
-		for (const [entityId, lost] of stored) {
-			if (searchedLists.includes(lost.source_list)) {
-				saveLost(db, customerId, entityId, lost, at);
-			}
-		}
+	const customerId = customer.customer_id;
+	const before = storedMatches(db, customerId);
+	const found = new Set(matches.map((match) => match.ofac_entity_id));
+	const lost = [...before].filter(
+		([entityId, match]) =>
+			!found.has(entityId) &&
+			match.review_state !== "NOT_FOUND" &&
+			searchedLists.includes(match.source_list),
+	);
+	for (const match of matches) {
+		saveFound(db, customerId, match, before.get(match.ofac_entity_id), at);
+	}
+	for (const [entityId, match] of lost) {
+		saveLost(db, customerId, entityId, match, at);
+	}
+	// A check that searched no list proves nothing, so it never replaces another.
+	if (listVersion !== "" || customer.screened_list_version === null) {
+		db.exec(
+			`UPDATE customers
+			 SET screened_at = ?, screened_list_version = ?, matches_left_out = ?
+			 WHERE customer_id = ?`,
+			[at, sealProof(listVersion), leftOut, customerId],
+		);
+	}
+	const gone = lost.filter(([, match]) => !isDecided(match)).length;
+	return {
+		newHits: matches.filter((match) => !before.has(match.ofac_entity_id))
+			.length,
+		// A match that only made room for a closer one still fits: it comes back once
+		// that one is decided.
+		clearedHits: Math.max(0, gone - leftOut),
+	};
+}
+
+/**
+ * Store a finished check: the matches it found and the lists it went through, in
+ * one step. One that no longer holds changes nothing, so the customer stays due.
+ * Null when the customer was deleted meanwhile.
+ *
+ * A check speaks only for the lists it searched: a match found earlier on any
+ * other list stays exactly as it was, because nobody looked there this time. On a
+ * searched list, a match that is found again is brought up to date in place, one
+ * nobody decided about goes when it is no longer found, and one somebody decided
+ * about is never deleted.
+ */
+export function storeCheck(
+	db: SqlDatabase,
+	check: FinishedCheck,
+): CheckOutcome | null {
+	const customerId = check.customer.customer_id;
+	return db.transaction(() => {
+		const now = getCustomer(db, customerId);
+		if (now === null) return null;
+		const stored = stillHolds(db, check, now);
+		const changes = stored
+			? saveCheck(db, check)
+			: { newHits: 0, clearedHits: 0 };
+		return {
+			stored,
+			customer: requireCustomer(db, customerId),
+			matches: matchesOf(db, customerId),
+			...changes,
+		};
 	});
+}
+
+/** Every match of one customer, strongest first. */
+function matchesOf(db: SqlDatabase, customerId: string): ReviewRow[] {
 	return db
 		.selectObjects(
 			`${REVIEW_SELECT} WHERE m.customer_id = ? ${CLOSEST_FIRST}`,
@@ -739,14 +700,14 @@ export function resolveMatch(
 	return reviewRowById(db, matchId);
 }
 
-/** The append-only audit trail for a match, surviving match_id rotation. */
+/** The append-only audit trail for a match. */
 export function getMatchEvents(
 	db: SqlDatabase,
 	matchId: string,
 ): ReadonlyArray<MatchEvent> {
-	// Resolve the (customer, entity) pair from the current row so history before
-	// a replaceMatches rotation (recorded against the now-deleted match_id) is
-	// still returned. If the row is gone, fall back to match_id-only lookup.
+	// Earlier versions gave a match a new id at every check, so its history is also
+	// looked up by the (customer, entity) pair. If the row is gone, the id is all
+	// there is.
 	const pair = db.selectObjects(
 		"SELECT customer_id, ofac_entity_id FROM kyc_matches WHERE match_id = ?",
 		[matchId],
@@ -793,4 +754,18 @@ export function setSetting(db: SqlDatabase, key: string, value: string): void {
 		"INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
 		[key, value],
 	);
+}
+
+/** Save how strict a check is. Nobody has been checked that way yet, so in the
+ * same step every customer becomes due. */
+export function saveScreeningSettings(
+	db: SqlDatabase,
+	settings: Readonly<Record<string, string>>,
+): void {
+	db.transaction(() => {
+		for (const [key, value] of Object.entries(settings)) {
+			setSetting(db, key, value);
+		}
+		db.exec(VOID_CHECK);
+	});
 }

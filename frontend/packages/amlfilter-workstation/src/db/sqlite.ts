@@ -16,7 +16,7 @@ export interface SqlDatabase {
 		bind?: ReadonlyArray<SqlValue>,
 	): Array<Record<string, SqlValue>>;
 	/** Runs fn atomically (BEGIN/COMMIT); a throw rolls back every write. */
-	transaction(fn: () => void): void;
+	transaction<T>(fn: () => T): T;
 	close(): void;
 }
 
@@ -84,9 +84,7 @@ function wrapDb(db: Oo1Db): SqlDatabase {
 		},
 		selectObjects: (sql, bind) =>
 			db.selectObjects(sql, bind === undefined ? undefined : [...bind]),
-		transaction: (fn) => {
-			db.transaction(fn);
-		},
+		transaction: (fn) => db.transaction(fn),
 		close: () => db.close(),
 	};
 }

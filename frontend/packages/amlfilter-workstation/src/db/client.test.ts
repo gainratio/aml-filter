@@ -119,44 +119,38 @@ describe("DbClient", () => {
 		await expect(client.listCustomers()).rejects.toThrow(/terminated/);
 	});
 
-	it("round-trips replaceMatches as its own request kind", async () => {
+	it("sends a finished check as one request, so nothing can come in between", async () => {
 		const worker = new FakeWorker();
 		const client = new DbClient(worker);
-		const promise = client.replaceMatches("c-1", [], ["OFAC_SDN"]);
-		const request = worker.requests[0];
-		if (request === undefined) throw new Error("request missing");
-		expect(request).toMatchObject({
-			kind: "replaceMatches",
+		const check = {
+			customer: makeCustomerRow(),
+			settings: { screening_sensitivity: null },
+			matches: [],
+			leftOut: 25,
 			searchedLists: ["OFAC_SDN"],
-		});
-		worker.reply({
-			ok: true,
-			id: request.id,
-			kind: "replaceMatches",
-			result: [],
-		});
-		await expect(promise).resolves.toEqual([]);
+			listVersion: "OFAC_SDN@v1",
+		};
+		const promise = client.storeCheck(check);
+		expect(worker.requests).toMatchObject([{ kind: "storeCheck", check }]);
+		worker.reply({ ok: true, id: 1, kind: "storeCheck", result: null });
+		await expect(promise).resolves.toBeNull();
 	});
 
-	it("sends how many matches a check left out along with its proof", async () => {
+	it("sends a change of strictness as one request", async () => {
 		const worker = new FakeWorker();
 		const client = new DbClient(worker);
-		const promise = client.markScreened("c-1", "OFAC_SDN@v1", 25);
-		const request = worker.requests[0];
-		if (request === undefined) throw new Error("request missing");
-		expect(request).toMatchObject({
-			kind: "markScreened",
-			customerId: "c-1",
-			listVersion: "OFAC_SDN@v1",
-			leftOut: 25,
-		});
+		const settings = { screening_sensitivity: "strict" };
+		const promise = client.saveScreeningSettings(settings);
+		expect(worker.requests).toMatchObject([
+			{ kind: "saveScreeningSettings", settings },
+		]);
 		worker.reply({
 			ok: true,
-			id: request.id,
-			kind: "markScreened",
-			result: makeCustomerRow(),
+			id: 1,
+			kind: "saveScreeningSettings",
+			result: null,
 		});
-		await expect(promise).resolves.toEqual(makeCustomerRow());
+		await expect(promise).resolves.toBeUndefined();
 	});
 
 	it("asks for the number of matches apart from the matches themselves", async () => {
