@@ -67,9 +67,9 @@ async function openCustomers(
 	});
 	await page.goto("/customers");
 	await page.locator("#analyst-name").fill("Import Analyst");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.locator("#analyst-name").press("Enter");
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("button", { name: "Import CSV/XLS/XLSX" }),
 	).toBeVisible();
 	return { page, errors };
 }
