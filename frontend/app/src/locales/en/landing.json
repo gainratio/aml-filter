@@ -74,7 +74,7 @@
 		"ariaLabel": "Customer records",
 		"kicker": "have more than one name?",
 		"title": "Keep your customers and your decisions in one place",
-		"lede": "Add your customers one by one, or import a spreadsheet. Each one is checked for you. When there's a possible match, you say whether it's the same person and add a note, and the app remembers. This page flags only close matches, so if a name can be spelled in different ways, search for it too. If a list changes, your customers are checked again the next time you open the app. It's all saved in this browser only, so clearing your browser data deletes it.",
+		"lede": "Add your customers one by one or import a spreadsheet, and the app remembers what you decided about each match. If a list changes, they are checked again the next time you open the app. The customer page flags only close matches, so if a name can be spelled in different ways, search for it too. It's all saved in this browser only, so clearing your browser data deletes it.",
 		"flow": {
 			"add": "Add a customer",
 			"check": "They're checked for you",
