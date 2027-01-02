@@ -49,6 +49,9 @@ export interface ApiClient {
 		payload: CustomerUpdateRequest,
 	): Promise<CustomerResponse>;
 	deleteCustomer(customerId: string): Promise<void>;
+	/** Take the customers of an import out again, except those somebody has worked
+	 * on since: changed, decided about, or wrote a report about. */
+	undoImport(customerIds: ReadonlyArray<string>): Promise<UndoneImport>;
 
 	// Review / case board (the review tier)
 	/** Every match of every customer: the listed names with every typed word first,
@@ -137,6 +140,13 @@ export interface CustomerResponse {
 export interface CustomerImportResponse {
 	customers: CustomerResponse[];
 	screening: RescanSummary | null;
+}
+
+export interface UndoneImport {
+	/** How many customers it took out. */
+	takenOut: number;
+	/** Those who stay, because somebody has worked on them since. */
+	staying: CustomerResponse[];
 }
 
 /** Onboarding response: the customer plus any sanctions matches found. */

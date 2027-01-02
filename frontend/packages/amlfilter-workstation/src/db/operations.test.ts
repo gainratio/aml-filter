@@ -4,11 +4,17 @@ import {
 	InvalidResolutionError,
 	NotFoundError,
 } from "../errors";
-import type { FinishedCheck, ReviewRow, TieredMatch } from "../types";
+import type {
+	CustomerPatch,
+	FinishedCheck,
+	ReviewRow,
+	TieredMatch,
+} from "../types";
 import {
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
+	deleteUntouched,
 	getCustomer,
 	getMatchEvents,
 	getSetting,
@@ -1344,5 +1350,112 @@ describe("saveScreeningSettings", () => {
 
 		expect(getSetting(db, "a")).toBeNull();
 		expect(proofs()).toEqual(before);
+	});
+});
+
+describe("deleteUntouched", () => {
+	/** Three customers of one import, each with a match and its history. */
+	function importThree(): string[] {
+		const ids = createCustomers(db, [
+			{ customer_reference: "C-1", name: "Ann" },
+			{ customer_reference: "C-2", name: "Ben" },
+			{ customer_reference: "C-3", name: "Cleo" },
+		]).map((row) => row.customer_id);
+		for (const id of ids) recheck(id, [makeTiered()]);
+		return ids;
+	}
+
+	function decideAbout(customerId: string): void {
+		const [match] = listReviewMatches(db, customerId);
+		if (match === undefined) throw new Error("match missing");
+		resolveMatch(db, match.match_id, "FALSE_POSITIVE", "Avery Analyst");
+	}
+
+	const references = () =>
+		listCustomers(db)
+			.map((row) => row.customer_reference)
+			.sort();
+
+	beforeEach(() => {
+		vi.useFakeTimers({ now: new Date("2027-01-02T10:00:00Z") });
+	});
+
+	it("takes out the customers it is given, with their matches and their history, and nobody else", () => {
+		const before = createCustomer(db, {
+			customer_reference: "OLD",
+			name: "Di",
+		});
+		recheck(before.customer_id, [makeTiered()]);
+
+		expect(deleteUntouched(db, importThree())).toBe(3);
+
+		expect(references()).toEqual(["OLD"]);
+		expect(listReviewMatches(db)).toHaveLength(1);
+		expect(
+			db.selectObjects("SELECT DISTINCT customer_id FROM match_events"),
+		).toEqual([{ customer_id: before.customer_id }]);
+	});
+
+	it("keeps whoever somebody decided about, with the decision", () => {
+		const ids = importThree();
+		decideAbout(ids[1] as string);
+
+		expect(deleteUntouched(db, ids)).toBe(2);
+
+		expect(references()).toEqual(["C-2"]);
+		expect(listReviewMatches(db)).toMatchObject([
+			{ resolution_status: "FALSE_POSITIVE", reviewer_id: "Avery Analyst" },
+		]);
+	});
+
+	it("keeps whoever somebody decided about, also when a later check found the match again", () => {
+		const ids = importThree();
+		decideAbout(ids[1] as string);
+		recheck(ids[1] as string, [makeTiered({ score: 0.95 })]);
+
+		expect(deleteUntouched(db, ids)).toBe(2);
+
+		expect(references()).toEqual(["C-2"]);
+	});
+
+	it.each<[string, CustomerPatch]>([
+		["a status", { onboarding_status: "ACTIVE" }],
+		["a risk rating", { kyc_risk_rating: "HIGH" }],
+		["another name", { name: "Benjamin" }],
+	])("keeps whoever somebody gave %s", (_what, patch) => {
+		const ids = importThree();
+		vi.advanceTimersByTime(1000);
+		updateCustomer(db, ids[1] as string, patch);
+
+		expect(deleteUntouched(db, ids)).toBe(2);
+
+		expect(references()).toEqual(["C-2"]);
+	});
+
+	it("does not take a check for the work of a person", () => {
+		const ids = importThree();
+		vi.advanceTimersByTime(1000);
+		for (const id of ids) recheck(id, [makeTiered()]);
+
+		expect(deleteUntouched(db, ids)).toBe(3);
+	});
+
+	it("counts only those it took out itself", () => {
+		const ids = importThree();
+		deleteCustomer(db, ids[0] as string);
+
+		expect(deleteUntouched(db, ids)).toBe(2);
+	});
+
+	it("takes out nobody when one of them can't be deleted", () => {
+		const ids = importThree();
+		db.exec(`CREATE TRIGGER full_disk BEFORE DELETE ON customers
+			WHEN OLD.customer_reference = 'C-2'
+			BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`);
+
+		expect(() => deleteUntouched(db, ids)).toThrow(/the disk is full/);
+
+		expect(references()).toEqual(["C-1", "C-2", "C-3"]);
+		expect(listReviewMatches(db)).toHaveLength(3);
 	});
 });

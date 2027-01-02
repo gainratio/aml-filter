@@ -210,6 +210,9 @@ export interface WorkstationStore {
 		patch: CustomerPatch,
 	): Promise<CustomerRow>;
 	deleteCustomer(customerId: string): Promise<void>;
+	/** Delete those of the customers whom nobody has changed or decided about since
+	 * they were created, all of them or none. Resolves to how many that were. */
+	deleteUntouched(customerIds: ReadonlyArray<string>): Promise<number>;
 	/** Store a finished check if it still holds; null when the customer is gone. */
 	storeCheck(check: FinishedCheck): Promise<CheckOutcome | null>;
 	/** Save how strict a check is, and make every customer due in the same step. */

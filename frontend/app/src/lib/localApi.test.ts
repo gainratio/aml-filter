@@ -9,6 +9,7 @@ import {
 	SCREENING_THRESHOLD_OVERRIDES_KEY,
 } from "@amlfilter/workstation";
 import { describe, expect, it, vi } from "vitest";
+import type { CreateSarPayload } from "./api";
 import { LocalApiClient, type WorkstationServices } from "./localApi";
 
 function makeCustomerRow(): CustomerRow {
@@ -68,6 +69,30 @@ function makeMatchEvent(): MatchEvent {
 	};
 }
 
+/** A draft about customer c-1. */
+const DRAFT_REPORT: CreateSarPayload = {
+	match_id: "m-1",
+	customer_id: "c-1",
+	customer_reference: "R-1",
+	subject_name: "Ann",
+	sanctioned_name: "Ivan Fakovich",
+	ofac_entity_id: "DEMO_SDN:0001",
+	source_list: "DEMO_SDN",
+	match_score: 0.91,
+	activity_category: "SANCTIONS_HIT",
+	institution_name: "GainRatio Compliance Ops",
+	filing_officer: "Avery Analyst",
+	contact_email: "compliance@institution.example",
+	narrative:
+		"1. WHO: Customer Ann matched against Ivan Fakovich on DEMO_SDN at 91.0%.",
+	last_check: {
+		screened_at: "2026-06-09T00:00:01.000Z",
+		lists_searched: "US (9 June 2026)",
+		lists_not_searched: "UN, EU and UK",
+	},
+	status: "DRAFT",
+};
+
 function makeServices(): WorkstationServices {
 	// Back the settings with a real in-memory Map so loadScreeningConfig /
 	// saveScreeningConfig round-trip for real (the changed-vs-unchanged logic in
@@ -81,6 +106,7 @@ function makeServices(): WorkstationServices {
 		getCustomer: vi.fn().mockResolvedValue(makeCustomerRow()),
 		updateCustomer: vi.fn().mockResolvedValue(makeCustomerRow()),
 		deleteCustomer: vi.fn().mockResolvedValue(undefined),
+		deleteUntouched: vi.fn().mockResolvedValue(1),
 		listReviewMatches: vi.fn().mockResolvedValue([makeReviewRow()]),
 		resolveMatch: vi.fn(),
 		getMatchEvents: vi.fn().mockResolvedValue([makeMatchEvent()]),
@@ -300,28 +326,7 @@ describe("LocalApiClient slice methods", () => {
 		const client = new LocalApiClient(() => Promise.resolve(services));
 		expect(await client.listSars()).toEqual([]);
 
-		const created = await client.createSar({
-			match_id: "m-1",
-			customer_id: "c-1",
-			customer_reference: "R-1",
-			subject_name: "Ann",
-			sanctioned_name: "Ivan Fakovich",
-			ofac_entity_id: "DEMO_SDN:0001",
-			source_list: "DEMO_SDN",
-			match_score: 0.91,
-			activity_category: "SANCTIONS_HIT",
-			institution_name: "GainRatio Compliance Ops",
-			filing_officer: "Avery Analyst",
-			contact_email: "compliance@institution.example",
-			narrative:
-				"1. WHO: Customer Ann matched against Ivan Fakovich on DEMO_SDN at 91.0%.",
-			last_check: {
-				screened_at: "2026-06-09T00:00:01.000Z",
-				lists_searched: "US (9 June 2026)",
-				lists_not_searched: "UN, EU and UK",
-			},
-			status: "DRAFT",
-		});
+		const created = await client.createSar(DRAFT_REPORT);
 		expect(created.filing_reference).toMatch(/^SAR-\d{8}-0001$/);
 		expect(created.status).toBe("DRAFT");
 		expect(created.filed_at).toBeNull();
@@ -363,6 +368,30 @@ describe("LocalApiClient CRUD pass-throughs", () => {
 			name: "Ann",
 		});
 		expect(result.screening?.customersScanned).toBe(3);
+	});
+
+	it("undoes an import, and names the customers who stay", async () => {
+		const services = makeServices();
+		const client = new LocalApiClient(() => Promise.resolve(services));
+
+		const undone = await client.undoImport(["c-1", "c-2"]);
+
+		expect(services.store.deleteUntouched).toHaveBeenCalledWith(["c-1", "c-2"]);
+		// Only "Ann" is still in the store after that.
+		expect(undone).toEqual({
+			takenOut: 1,
+			staying: [expect.objectContaining({ customer_id: "c-1", name: "Ann" })],
+		});
+	});
+
+	it("never takes out a customer somebody wrote a report about", async () => {
+		const services = makeServices();
+		const client = new LocalApiClient(() => Promise.resolve(services));
+		await client.createSar(DRAFT_REPORT);
+
+		await client.undoImport(["c-1", "c-2"]);
+
+		expect(services.store.deleteUntouched).toHaveBeenCalledWith(["c-2"]);
 	});
 
 	it("listCustomers maps store rows to the CustomerResponse wire shape", async () => {

@@ -43,6 +43,11 @@ export type DbRequest =
 			readonly customerId: string;
 	  }
 	| {
+			readonly kind: "deleteUntouched";
+			readonly id: number;
+			readonly customerIds: ReadonlyArray<string>;
+	  }
+	| {
 			readonly kind: "storeCheck";
 			readonly id: number;
 			readonly check: FinishedCheck;
@@ -101,6 +106,7 @@ export type DbResponse =
 	| DbOk<"getCustomer", CustomerRow | null>
 	| DbOk<"updateCustomer", CustomerRow>
 	| DbOk<"deleteCustomer", null>
+	| DbOk<"deleteUntouched", number>
 	| DbOk<"storeCheck", CheckOutcome | null>
 	| DbOk<"listReviewMatches", ReadonlyArray<ReviewRow>>
 	| DbOk<"resolveMatch", ReviewRow>

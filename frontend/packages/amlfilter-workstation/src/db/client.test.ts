@@ -217,6 +217,26 @@ describe("DbClient", () => {
 		await expect(promise).resolves.toHaveLength(1);
 	});
 
+	it("asks once for all the customers of an import to be taken out", async () => {
+		const worker = new FakeWorker();
+		const client = new DbClient(worker);
+		const promise = client.deleteUntouched(["c-1", "c-2"]);
+		const request = worker.requests[0];
+		if (request === undefined) throw new Error("request missing");
+		expect(request).toMatchObject({
+			kind: "deleteUntouched",
+			customerIds: ["c-1", "c-2"],
+		});
+		worker.reply({
+			ok: true,
+			id: request.id,
+			kind: "deleteUntouched",
+			result: 2,
+		});
+		await expect(promise).resolves.toBe(2);
+		expect(worker.requests).toHaveLength(1);
+	});
+
 	it("rejects on an unexpected response kind", async () => {
 		const worker = new FakeWorker();
 		const client = new DbClient(worker);

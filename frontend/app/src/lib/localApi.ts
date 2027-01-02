@@ -36,6 +36,7 @@ import type {
 	ReviewResolutionStatus,
 	ReviewResolveBody,
 	SarRecord,
+	UndoneImport,
 	UpdateSarPayload,
 } from "./api";
 import {
@@ -200,6 +201,22 @@ export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
 	public async deleteCustomer(customerId: string): Promise<void> {
 		const { store } = await this.#services();
 		await store.deleteCustomer(customerId);
+	}
+
+	public async undoImport(
+		customerIds: ReadonlyArray<string>,
+	): Promise<UndoneImport> {
+		const { store } = await this.#services();
+		const reports = await loadSarRegistry(store);
+		const reportedOn = new Set(reports.map((report) => report.customer_id));
+		const takenOut = await store.deleteUntouched(
+			customerIds.filter((id) => !reportedOn.has(id)),
+		);
+		const imported = new Set(customerIds);
+		const staying = (await store.listCustomers()).filter((row) =>
+			imported.has(row.customer_id),
+		);
+		return { takenOut, staying: staying.map(toCustomerResponse) };
 	}
 
 	// --- slice: review board ---------------------------------------------------

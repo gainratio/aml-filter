@@ -6,6 +6,7 @@ import {
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
+	deleteUntouched,
 	getCustomer,
 	getMatchEvents,
 	getSetting,
@@ -39,6 +40,7 @@ export function storeOver(db: SqlDatabase): WorkstationStore {
 		updateCustomer: async (customerId, patch) =>
 			updateCustomer(db, customerId, patch),
 		deleteCustomer: async (customerId) => deleteCustomer(db, customerId),
+		deleteUntouched: async (customerIds) => deleteUntouched(db, customerIds),
 		storeCheck: async (check) => storeCheck(db, check),
 		listReviewMatches: async (customerId) => listReviewMatches(db, customerId),
 		resolveMatch: async (...decision) => resolveMatch(db, ...decision),

@@ -8,6 +8,7 @@ import {
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
+	deleteUntouched,
 	getCustomer,
 	getMatchEvents,
 	getSetting,
@@ -113,6 +114,13 @@ async function execute(request: DbRequest): Promise<DbResponse> {
 		case "deleteCustomer":
 			deleteCustomer(requireDb(), request.customerId);
 			return { ok: true, id: request.id, kind: "deleteCustomer", result: null };
+		case "deleteUntouched":
+			return {
+				ok: true,
+				id: request.id,
+				kind: "deleteUntouched",
+				result: deleteUntouched(requireDb(), request.customerIds),
+			};
 		case "storeCheck":
 			return {
 				ok: true,

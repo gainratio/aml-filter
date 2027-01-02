@@ -112,6 +112,14 @@ export class DbClient implements WorkstationStore {
 		});
 	}
 
+	public deleteUntouched(customerIds: ReadonlyArray<string>): Promise<number> {
+		return this.#call({
+			kind: "deleteUntouched",
+			id: this.#allocId(),
+			customerIds,
+		});
+	}
+
 	public storeCheck(check: FinishedCheck): Promise<CheckOutcome | null> {
 		return this.#call({ kind: "storeCheck", id: this.#allocId(), check });
 	}

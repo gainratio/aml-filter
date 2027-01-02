@@ -260,23 +260,56 @@ function blankToNull(value: string | undefined): string | null {
 	return trimmed ? trimmed : null;
 }
 
+/** Erase a customer and everything on record about them, inside a transaction. */
+function eraseCustomer(db: SqlDatabase, customerId: string): void {
+	// match_events intentionally has no FK because SUPPRESSED events can outlive
+	// a match row. Customer deletion is the privacy boundary: erase that audit
+	// history (reviewer id/notes included) along with the customer + cascaded
+	// matches.
+	//
+	// The customer goes FIRST, and that order is load-bearing, not cosmetic.
+	// match_events is append-only in the database itself (schema v4), and its
+	// BEFORE DELETE trigger refuses any delete whose customer still exists. So
+	// the trail can only be erased in the wake of the customer it belongs to —
+	// which is the guarantee we want, and it means this pair of statements is
+	// the only sequence that gets through. Swap the two lines and this throws.
+	db.exec("DELETE FROM customers WHERE customer_id = ?", [customerId]);
+	db.exec("DELETE FROM match_events WHERE customer_id = ?", [customerId]);
+}
+
 export function deleteCustomer(db: SqlDatabase, customerId: string): void {
 	requireCustomer(db, customerId);
+	db.transaction(() => eraseCustomer(db, customerId));
+}
+
+/** True until a person changes the customer or decides about a match of theirs.
+ * A check does neither. */
+function isUntouched(db: SqlDatabase, customerId: string): boolean {
+	return (
+		db.selectObjects(
+			`SELECT 1 FROM customers
+			 WHERE customer_id = ? AND updated_at = created_at
+			   AND NOT EXISTS (
+			     SELECT 1 FROM match_events
+			     WHERE match_events.customer_id = customers.customer_id
+			       AND event_type = 'DISPOSITIONED'
+			   )`,
+			[customerId],
+		).length > 0
+	);
+}
+
+/** Erase those of the customers whom nobody has worked on since they were created,
+ * all of them or none. Returns how many that were. */
+export function deleteUntouched(
+	db: SqlDatabase,
+	customerIds: ReadonlyArray<string>,
+): number {
+	const untouched = customerIds.filter((id) => isUntouched(db, id));
 	db.transaction(() => {
-		// match_events intentionally has no FK because SUPPRESSED events can outlive
-		// a match row. Customer deletion is the privacy boundary: erase that audit
-		// history (reviewer id/notes included) along with the customer + cascaded
-		// matches.
-		//
-		// The customer goes FIRST, and that order is load-bearing, not cosmetic.
-		// match_events is append-only in the database itself (schema v4), and its
-		// BEFORE DELETE trigger refuses any delete whose customer still exists. So
-		// the trail can only be erased in the wake of the customer it belongs to —
-		// which is the guarantee we want, and it means this pair of statements is
-		// the only sequence that gets through. Swap the two lines and this throws.
-		db.exec("DELETE FROM customers WHERE customer_id = ?", [customerId]);
-		db.exec("DELETE FROM match_events WHERE customer_id = ?", [customerId]);
+		for (const id of untouched) eraseCustomer(db, id);
 	});
+	return untouched.length;
 }
 
 // Mirrors the validation the server applies at api/v1/review.py:148.
