@@ -212,8 +212,8 @@ PROVIDER_MARKERS: Final = (
     "--cloudflare",
 )
 YAML_DEPENDENCY: Final = "ruamel-yaml>=0.18.16,<0.19.0"
-# gainratio/ci main: merge of ci#70 (Pages git_source_owner; includes ci#61 clock skew).
-CENTRAL_SHA: Final = "8420264d5560b0817579d9c5323ae3a69ce4558d"
+# The commit that dagger.json pins: the merge of gainratio/ci#109.
+CENTRAL_SHA: Final = "03e7c5cb184e3b91fafa1ee65b87e4e0da3df185"
 FOUNDATION_MODULE: Final = f"github.com/gainratio/ci/modules/portfolio-foundation@{CENTRAL_SHA}"
 CLOUDFLARE_MODULE: Final = f"github.com/gainratio/ci/modules/cloudflare-pages@{CENTRAL_SHA}"
 REAL_PROVIDER_DEPENDENCIES: Final = (

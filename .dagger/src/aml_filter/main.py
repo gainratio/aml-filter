@@ -64,8 +64,8 @@ UV_IMAGE: Final = (
 )
 EDGEPROC_REPO: Final = "https://github.com/hseshadr/edge-proc"
 EDGEPROC_COMMIT: Final = "e3bfb570feb8619c823df63b6c012fd8c8c6a9b6"
-# gainratio/ci main: merge of ci#70 (Pages git_source_owner; includes ci#61 clock skew).
-CENTRAL_MODULE_SHA: Final = "8420264d5560b0817579d9c5323ae3a69ce4558d"
+# The commit that dagger.json pins (gainratio/ci#109). The evidence of a release names it.
+CENTRAL_MODULE_SHA: Final = "03e7c5cb184e3b91fafa1ee65b87e4e0da3df185"
 # Project, branch, and domain are fixed; the repository comes from each run (see targets.py).
 LIVE_ORIGIN: Final = f"https://{PRODUCTION_DOMAIN}"
 DEPLOY_ROOT: Final = "dist"
