@@ -228,11 +228,8 @@ RECORDED_RUN_ID: Final = "123456"
 RECORDED_ATTEMPT: Final = 2
 MALFORMED_SHA: Final = "not-a-sha"
 MALFORMED_GUARD_CALL: Final = (
-    "-m",
-    FOUNDATION_MODULE,
     "call",
-    "guard",
-    "--source=.",
+    "secret-scan",
     f"--repository={REPOSITORY}",
     f"--commit-sha={MALFORMED_SHA}",
     "sync",
