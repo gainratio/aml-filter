@@ -1,4 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { onADayWithFreshLists } from "../freshLists";
 import { serveListedNames } from "./listedNames";
 
 /**
@@ -12,6 +13,8 @@ import { serveListedNames } from "./listedNames";
  */
 
 const TYPED = ["Nicolas Maduro", "Petr Aven", "Viktor Vekselberg"];
+/** Nobody's name on the lists; only the first word is also Viktor Vekselberg's. */
+const INVENTED = "Viktor Ostrowander";
 const ENGINE_BOOT_TIMEOUT_MS = 160_000;
 const SHOT_DIR = process.env.UX_SHOT_DIR;
 
@@ -21,30 +24,46 @@ async function shot(page: Page, name: string): Promise<void> {
 	}
 }
 
-test("a listed person typed without the middle name is never shown as clear", async ({
-	page,
-}) => {
-	test.setTimeout(240_000);
+/** Collects what the page reports as an error, for a check at the end. */
+function errorsOf(page: Page): string[] {
 	const errors: string[] = [];
 	page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
 	page.on("console", (msg) => {
 		if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
 	});
-	await serveListedNames(page);
+	return errors;
+}
 
+async function startReviewing(page: Page): Promise<void> {
 	await page.goto("/customers");
 	await page.locator("#analyst-name").fill("E2E Analyst");
 	await page.getByRole("button", { name: /start reviewing/i }).click();
+}
 
-	// A row shows the customer's reference, not the name.
-	const referenceOf = (name: string) => name.replace(" ", "-");
-	const rowOf = (name: string) =>
-		page.locator("tbody tr", { hasText: referenceOf(name) });
+/** A row shows the customer's reference, not the name. */
+const referenceOf = (name: string) => name.replace(" ", "-");
+
+function rowOf(page: Page, name: string): Locator {
+	return page.locator("tbody tr", { hasText: referenceOf(name) });
+}
+
+async function addCustomer(page: Page, name: string): Promise<void> {
+	await page.locator("#customer-reference").fill(referenceOf(name));
+	await page.locator("#customer-name").fill(name);
+	await page.getByRole("button", { name: "Onboard" }).click();
+}
+
+test("a listed person typed without the middle name is never shown as clear", async ({
+	page,
+}) => {
+	test.setTimeout(240_000);
+	const errors = errorsOf(page);
+	await serveListedNames(page);
+
+	await startReviewing(page);
 	for (const name of TYPED) {
-		await page.locator("#customer-reference").fill(referenceOf(name));
-		await page.locator("#customer-name").fill(name);
-		await page.getByRole("button", { name: "Onboard" }).click();
-		await expect(rowOf(name)).toContainText("1 to review", {
+		await addCustomer(page, name);
+		await expect(rowOf(page, name)).toContainText("1 to review", {
 			timeout: ENGINE_BOOT_TIMEOUT_MS,
 		});
 	}
@@ -59,11 +78,45 @@ test("a listed person typed without the middle name is never shown as clear", as
 	});
 	await page.goto("/customers");
 	for (const name of TYPED) {
-		await expect(rowOf(name)).toContainText("1 to review", {
+		await expect(rowOf(page, name)).toContainText("1 to review", {
 			timeout: ENGINE_BOOT_TIMEOUT_MS,
 		});
 	}
 	await shot(page, "listed-names-strict");
+
+	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);
+});
+
+test("for an invented name, Customers says that Search also shows similar names", async ({
+	page,
+}) => {
+	test.setTimeout(240_000);
+	const errors = errorsOf(page);
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "deviceMemory", { value: 16 });
+	});
+	await onADayWithFreshLists(page);
+	await serveListedNames(page);
+
+	await startReviewing(page);
+	await addCustomer(page, INVENTED);
+	await expect(rowOf(page, INVENTED)).toContainText("No matches", {
+		timeout: ENGINE_BOOT_TIMEOUT_MS,
+	});
+	await expect(
+		page.getByText(
+			"Customers alerts on close names only. Search also shows names that are just similar, so search for a name too if you want to be sure.",
+		),
+	).toBeVisible();
+	await shot(page, "invented-name-customers");
+
+	await page.goto("/screen");
+	const search = page.getByPlaceholder("Search a name, e.g. Ivan Fakovich");
+	await expect(search).toBeEnabled({ timeout: ENGINE_BOOT_TIMEOUT_MS });
+	await search.fill(INVENTED);
+	await expect(page.getByText(/^1 potential match /)).toBeVisible();
+	await expect(page.locator(".match-card").first()).toContainText("VEKSELBERG");
+	await shot(page, "invented-name-search");
 
 	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);
 });

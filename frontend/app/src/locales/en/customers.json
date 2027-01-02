@@ -59,6 +59,7 @@
 	},
 	"list": {
 		"title": "Customers ({{total}})",
+		"closeNamesOnly": "Customers alerts on close names only. Search also shows names that are just similar, so search for a name too if you want to be sure.",
 		"loading": "Loading...",
 		"empty": "No customers onboarded yet. Onboard one to get started.",
 		"columns": {

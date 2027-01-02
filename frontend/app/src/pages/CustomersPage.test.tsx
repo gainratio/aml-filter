@@ -496,6 +496,17 @@ describe("CustomersPage — the customer row reads as plain, truthful words", ()
 		expect(row.textContent).not.toMatch(/pending.?review/i);
 	});
 
+	it("says that Search shows names this page does not alert on", async () => {
+		mockClient.listCustomers.mockResolvedValue([makeCustomer()]);
+		const row = await renderedRow("REF-001");
+		expect(await within(row).findByText("No matches")).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				"Customers alerts on close names only. Search also shows names that are just similar, so search for a name too if you want to be sure.",
+			),
+		).toBeInTheDocument();
+	});
+
 	it("a customer with undecided matches says how many need review", async () => {
 		mockClient.listCustomers.mockResolvedValue([makeCustomer()]);
 		mockClient.listReviewMatches.mockResolvedValue([
