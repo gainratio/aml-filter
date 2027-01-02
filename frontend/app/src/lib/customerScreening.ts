@@ -9,30 +9,33 @@
  * clean customer and a count for one that still has matches to decide.
  */
 import type { CatalogListInfo } from "@amlfilter/browser";
-import type { ReviewMatch, ReviewMatchListParams } from "./api";
+import type { ReviewMatch } from "./api";
 import { checkCoverage, type ListCoverage } from "./listCoverage";
-
-/** Rows per review-match page; the store paginates (default 100). */
-export const REVIEW_PAGE_SIZE = 500;
 
 /** What the matches alone say about a customer. */
 export type MatchState = "clear" | "toReview" | "confirmed" | "cleared";
 
 /**
  * What the row may claim. "clear" and "cleared" need positive proof: the last
- * check went through the lists in use now, they are all the lists there are, and
- * none of them is out of date. Short of that the row says what is missing:
+ * check showed every match it found, it went through the lists in use now, they
+ * are all the lists there are, and none of them is out of date. Short of that the
+ * row says what is missing:
  *
+ * - "moreToCheck": the matches shown are decided, but the check found more;
  * - "partial" / "partialCleared": a list was left out, or is out of date;
- * - "checkAgain": other lists are in use now, or nobody recorded which were;
+ * - "checkAgain": nobody checked the customer against the lists in use now, the
+ *   way names are compared now;
+ * - "checking": the same, and the check that puts it right is running;
  * - "listsLoading": the lists are not known yet;
  * - "unknown": the matches could not be read.
  */
 export type ScreeningState =
 	| MatchState
+	| "moreToCheck"
 	| "partial"
 	| "partialCleared"
 	| "checkAgain"
+	| "checking"
 	| "listsLoading"
 	| "unknown";
 
@@ -42,26 +45,7 @@ export interface ScreeningSummary {
 	readonly open: number;
 }
 
-type ListPage = (
-	params: Required<Pick<ReviewMatchListParams, "limit" | "offset">>,
-) => Promise<ReviewMatch[]>;
-
 const CLEAR: ScreeningSummary = { state: "clear", open: 0 };
-
-/**
- * Read EVERY review match, page by page. One page would cap at the store's
- * limit, and a customer whose matches sat past it would wrongly read as clear.
- */
-export async function listAllReviewMatches(
-	listPage: ListPage,
-): Promise<ReviewMatch[]> {
-	const all: ReviewMatch[] = [];
-	for (let offset = 0; ; offset += REVIEW_PAGE_SIZE) {
-		const page = await listPage({ limit: REVIEW_PAGE_SIZE, offset });
-		all.push(...page);
-		if (page.length < REVIEW_PAGE_SIZE) return all;
-	}
-}
 
 function isOpen(match: ReviewMatch): boolean {
 	return (
@@ -100,6 +84,13 @@ export function screeningSummaries(
 export interface ScreeningView {
 	readonly state: ScreeningState;
 	readonly open: number;
+	/** Matches the last check found beyond the ones it could show. */
+	readonly more: number;
+	/** Nobody checked the customer against the lists in use now, the way names are
+	 * compared now. */
+	readonly due: boolean;
+	/** The customer is due, and the check that puts it right is running. */
+	readonly checking: boolean;
 	/** What the last check went through; null while that cannot be said. */
 	readonly coverage: ListCoverage | null;
 }
@@ -108,6 +99,7 @@ export interface ScreeningView {
 export interface ScreeningProof {
 	readonly customer_id: string;
 	readonly screened_list_version: string | null;
+	readonly matches_left_out: number;
 }
 
 /** The lists this device checks against, and every list the website offers. */
@@ -118,6 +110,8 @@ export interface ListsInUse {
 	readonly catalog: ReadonlyArray<CatalogListInfo> | null;
 	/** The engine could not start, so no check can be vouched for. */
 	readonly failed: boolean;
+	/** Customers are being compared with these lists at this moment. */
+	readonly checking: boolean;
 }
 
 /** What a clean result is worth when the check left something out. */
@@ -134,27 +128,41 @@ const SHORT_OF_CLEAR = {
 export function screeningStateFor(
 	summaries: ReadonlyMap<string, ScreeningSummary> | null,
 	customer: ScreeningProof,
-	{ version, catalog, failed }: ListsInUse,
+	{ version, catalog, failed, checking }: ListsInUse,
 	now?: Date,
 ): ScreeningView {
-	if (summaries === null) return { state: "unknown", open: 0, coverage: null };
-	const { state, open } = screeningSummaryFor(summaries, customer.customer_id);
 	const stamp = customer.screened_list_version;
-	const coverage = version === null ? null : checkCoverage(stamp, catalog, now);
-	if (state === "toReview" || state === "confirmed") {
-		return { state, open, coverage };
-	}
-	if (coverage === null) {
-		return { state: failed ? "unknown" : "listsLoading", open, coverage };
-	}
-	if (stamp === null || stamp !== version) {
-		return { state: "checkAgain", open, coverage };
-	}
-	return {
-		state: coverage.kind === "full" ? state : SHORT_OF_CLEAR[state],
-		open,
-		coverage,
-	};
+	const more = customer.matches_left_out;
+	const due = isDue(stamp, version);
+	const coverage =
+		version === null || summaries === null
+			? null
+			: checkCoverage(stamp, catalog, now);
+	const proof = { more, due, checking: due && checking, coverage };
+	if (summaries === null) return { ...proof, state: "unknown", open: 0 };
+	const { state, open } = screeningSummaryFor(summaries, customer.customer_id);
+	const view = (shown: ScreeningState) => ({ ...proof, state: shown, open });
+	if (state === "toReview" || state === "confirmed") return view(state);
+	if (coverage === null) return view(failed ? "unknown" : "listsLoading");
+	if (due) return view(checking ? "checking" : "checkAgain");
+	if (more > 0) return view("moreToCheck");
+	return view(coverage.kind === "full" ? state : SHORT_OF_CLEAR[state]);
+}
+
+/** Is `stamp` no proof against the lists in use? While those are not known, only
+ * a customer without any proof is sure to need a check. */
+export function isDue(stamp: string | null, version: string | null): boolean {
+	return version === null ? stamp === null : stamp !== version;
+}
+
+/** Are the matches shown all decided, while the check found more? */
+export function hasNextMatches({ more, open }: ScreeningView): boolean {
+	return more > 0 && open === 0;
+}
+
+/** Would a check now tell more about this customer than the row does? */
+export function needsCheck(view: ScreeningView): boolean {
+	return view.due || hasNextMatches(view);
 }
 
 /** A customer with no review matches at all is clear. */

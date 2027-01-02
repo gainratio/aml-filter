@@ -71,9 +71,11 @@ const SCREENING_BADGE: Readonly<Record<ScreeningState, string>> = {
 	cleared: "badge badge-success",
 	toReview: "badge badge-warning",
 	confirmed: "badge badge-danger",
+	moreToCheck: "badge badge-warning",
 	partial: "badge badge-warning",
 	partialCleared: "badge badge-warning",
 	checkAgain: "badge badge-warning",
+	checking: "badge badge-muted",
 	listsLoading: "badge badge-muted",
 	unknown: "badge badge-muted",
 };
@@ -82,6 +84,7 @@ const SCREENING_BADGE: Readonly<Record<ScreeningState, string>> = {
 const SCREENING_ICON: Readonly<Partial<Record<ScreeningState, string>>> = {
 	clear: "✓",
 	cleared: "✓",
+	moreToCheck: "⚠",
 	partial: "⚠",
 	partialCleared: "⚠",
 	checkAgain: "⚠",
@@ -107,29 +110,33 @@ function ScreeningResult({ view }: { readonly view: ScreeningView }) {
 	);
 }
 
-/** Customers with no proof of a screen against the current lists, and the fix. */
-export function UnscreenedNotice({
+/** How many customers a check is going through, or how many wait for one. */
+export function WaitingNotice({
 	count,
-	busy,
-	onScreen,
+	checking,
+	onCheck,
 }: {
 	readonly count: number;
-	readonly busy: boolean;
-	readonly onScreen: () => void;
+	readonly checking: boolean;
+	readonly onCheck: () => void;
 }) {
 	const { t } = useTranslation("customers");
+	if (checking) {
+		return (
+			<div className="alert card-muted" role="status">
+				{t("list.waiting.checking", { count })}
+			</div>
+		);
+	}
 	return (
 		<div className="alert alert-warning flex-between" role="status">
-			<span>{t("list.unscreened.notice", { count })}</span>
+			<span>{t("list.waiting.notice", { count })}</span>
 			<button
 				type="button"
-				onClick={onScreen}
-				disabled={busy}
+				onClick={onCheck}
 				className="btn btn-secondary btn-sm"
 			>
-				{busy
-					? t("list.unscreened.running")
-					: t("list.unscreened.action", { count })}
+				{t("list.waiting.action", { count })}
 			</button>
 		</div>
 	);

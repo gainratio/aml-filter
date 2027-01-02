@@ -84,6 +84,7 @@ function makeCustomer(
 		// Screened against the lists the mocked engine reports as loaded.
 		screened_at: "2026-06-06T10:00:01Z",
 		screened_list_version: V1,
+		matches_left_out: 0,
 		created_at: "2026-06-06T10:00:00Z",
 		updated_at: "2026-06-06T10:00:00Z",
 		...overrides,
@@ -106,6 +107,7 @@ function makeMatch(overrides: Partial<ReviewMatch> = {}): ReviewMatch {
 		sanctioned_name: "Listed Person",
 		source_list: "OFAC_SDN",
 		review_state: "CURRENT",
+		named_as: null,
 		...overrides,
 	};
 }
@@ -373,6 +375,7 @@ describe("CustomersPage", () => {
 		});
 		mockSyncWatchlist.mockResolvedValue({
 			changed: true,
+			newRule: false,
 			version: V2,
 			customersScanned: 2,
 			newHits: 1,
@@ -390,7 +393,7 @@ describe("CustomersPage", () => {
 		await waitFor(() =>
 			expect(
 				screen.getByText(
-					"Re-screened 2 customer(s) — 1 new hit(s), 0 cleared.",
+					"The sanctions lists were updated. We checked 2 customers again and found 1 new possible match. Your decisions are still there.",
 				),
 			).toBeInTheDocument(),
 		);
@@ -663,7 +666,7 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 		expect(await within(row).findByText("1 to review")).toBeInTheDocument();
 	});
 
-	it("offers to screen the unproven customers, and screens exactly them", async () => {
+	it("offers to check the unproven customers, and checks exactly them", async () => {
 		mockClient.listCustomers.mockResolvedValue([
 			makeCustomer({ customer_id: "proven", customer_reference: "P-1" }),
 			makeCustomer({
@@ -675,11 +678,11 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 		mockScreenCustomer.mockResolvedValue([]);
 		render(<CustomersPage />);
 		const action = await screen.findByRole("button", {
-			name: "Screen 1 customer now",
+			name: "Check 1 customer now",
 		});
 		expect(
 			screen.getByText(
-				/1 customer has not been screened against the current lists/i,
+				"1 customer is not fully checked yet, so it cannot be shown as clear.",
 			),
 		).toBeInTheDocument();
 		fireEvent.click(action);

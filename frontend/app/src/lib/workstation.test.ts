@@ -55,6 +55,7 @@ function makeDeps(store: WorkstationStore): WorkstationDeps {
 	const response: ScreenResponse = {
 		request_id: "r",
 		matches: [],
+		left_out: 0,
 		lists_searched: { OFAC_SDN: "demo-1" },
 		list_versions_used: {},
 		execution_time_ms: 1,
@@ -134,7 +135,11 @@ describe("workstation boot", () => {
 		} as Awaited<ReturnType<WorkstationStore["createCustomer"]>>);
 		const handle = await workstation(makeDeps(store));
 		await handle.onboarding.onboard({ customer_reference: "R-9", name: "Ann" });
-		expect(store.markScreened).toHaveBeenCalledWith("c-9", "OFAC_SDN@demo-1");
+		expect(store.markScreened).toHaveBeenCalledWith(
+			"c-9",
+			"OFAC_SDN@demo-1",
+			0,
+		);
 	});
 
 	it("fetchPublishedVersion + reloadWatchlist delegate to the runtime", async () => {

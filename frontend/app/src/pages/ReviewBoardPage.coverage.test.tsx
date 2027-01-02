@@ -136,6 +136,7 @@ describe("ReviewBoardPage — a report about a match", () => {
 				sanctioned_name: "Ivan Fakovich",
 				source_list: "OFAC_SDN",
 				review_state: "CURRENT",
+				named_as: null,
 			} satisfies ReviewMatch,
 		]);
 	});

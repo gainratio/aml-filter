@@ -22,16 +22,19 @@ import {
 	type SyncResult,
 } from "@amlfilter/workstation";
 import { i18n } from "../i18n";
+import { whileChecking } from "./checking";
 import type { WorkstationHandle } from "./workstation";
 
-const rescreenListeners = new Set<() => void>();
+type RescreenListener = () => void | Promise<void>;
+const rescreenListeners = new Set<RescreenListener>();
 
 /**
  * Hear when the customers were compared with the loaded lists, whoever started
- * it, so an open page never goes on showing the result of an older check.
- * Returns the unsubscribe function.
+ * it, so an open page never goes on showing the result of an older check. The
+ * check counts as running until the page has read the results, so it returns the
+ * promise of that, and reports its own errors. Returns the unsubscribe function.
  */
-export function onRescreen(listener: () => void): () => void {
+export function onRescreen(listener: RescreenListener): () => void {
 	rescreenListeners.add(listener);
 	return () => {
 		rescreenListeners.delete(listener);
@@ -50,21 +53,26 @@ export async function runWatchlistSync(
 	if (version === null) {
 		return null;
 	}
-	const result = await handle.rescan.syncWatchlist(version);
-	for (const listener of rescreenListeners) {
-		listener();
-	}
-	return result;
+	return whileChecking(async () => {
+		const result = await handle.rescan.syncWatchlist(version);
+		await Promise.all([...rescreenListeners].map((listener) => listener()));
+		return result;
+	});
+}
+
+/** Did this sync re-screen somebody because the lists, or the way names are
+ * compared, changed? Nothing else deserves a notice nobody asked for. */
+export function isNews(result: SyncResult | null): boolean {
+	return result?.changed === true && result.customersScanned > 0;
 }
 
 /**
  * The once-per-boot sync, reduced to what deserves a "checked again" notice.
- * The sync always runs; the result is returned only when the lists (or the way
- * names are compared, which blanks the recorded version: schema v6) genuinely
- * changed since a PREVIOUSLY RECORDED sync and re-screened someone. The first
- * list load on a device has no prior version: its re-screen is a baseline (it
- * re-checks the customer being onboarded right now), not an update, so it stays
- * silent and the onboarding alert is the one event on screen.
+ * The sync always runs; the result is returned only when it is news since a
+ * PREVIOUSLY RECORDED sync, also one that an older version of the app recorded.
+ * The first list load on a device has no prior version: its re-screen is a
+ * baseline (it re-checks the customer being onboarded right now), not an update,
+ * so it stays silent and the onboarding alert is the one event on screen.
  */
 export async function syncToAnnounce(
 	handle: WorkstationHandle,
@@ -74,8 +82,7 @@ export async function syncToAnnounce(
 	}
 	const prior = await handle.store.getSetting(LAST_SYNCED_VERSION_KEY);
 	const result = await runWatchlistSync(handle);
-	const isUpdate = prior !== null && result?.changed === true;
-	return isUpdate && result.customersScanned > 0 ? result : null;
+	return prior !== null && isNews(result) ? result : null;
 }
 
 /**
@@ -138,14 +145,18 @@ export function onUserSyncReport(
 	};
 }
 
-/** Plain-language one-liner for a completed sync — shared by every surface. */
+/** What a completed sync did, in plain sentences — shared by every surface. */
 export function syncSummaryText(result: SyncResult): string {
-	if (!result.changed) {
-		return i18n.t("common:sync.alreadyCurrent");
-	}
-	return i18n.t("common:sync.summary", {
-		scanned: result.customersScanned,
-		newHits: result.newHits,
-		clearedHits: result.clearedHits,
-	});
+	const { changed, newRule, customersScanned, newHits, clearedHits } = result;
+	const t = i18n.getFixedT(null, "common", "sync");
+	if (!changed) return t("alreadyCurrent");
+	const why = t(newRule ? "newRule" : "newLists");
+	if (customersScanned === 0) return why;
+	const found = t("found", { count: newHits });
+	return [
+		why,
+		t("checkedAgain", { count: customersScanned, found }),
+		...(clearedHits > 0 ? [t("cleared", { count: clearedHits })] : []),
+		t("decisionsStay"),
+	].join(" ");
 }

@@ -163,6 +163,10 @@ export interface ReviewRow {
 	readonly named_as: string | null;
 }
 
+/** As a `limit`: every match there is. Reading them page by page while a check
+ * is running can miss one that moves to an earlier page. */
+export const NO_LIMIT = Number.MAX_SAFE_INTEGER;
+
 /** Review-board filters (review.py:128–139 query params, camelCased). */
 export interface ReviewFilters {
 	readonly customerId?: string;

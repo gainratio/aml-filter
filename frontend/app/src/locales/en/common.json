@@ -135,7 +135,16 @@
 	},
 	"sync": {
 		"alreadyCurrent": "Watchlist already current.",
-		"summary": "Re-screened {{scanned}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
+		"newRule": "We now compare names more carefully.",
+		"newLists": "The sanctions lists were updated.",
+		"checkedAgain_one": "We checked {{count}} customer again and found {{found}}.",
+		"checkedAgain_other": "We checked {{count}} customers again and found {{found}}.",
+		"found_zero": "no new possible matches",
+		"found_one": "{{count}} new possible match",
+		"found_other": "{{count}} new possible matches",
+		"cleared_one": "{{count}} undecided match no longer fits and was removed.",
+		"cleared_other": "{{count}} undecided matches no longer fit and were removed.",
+		"decisionsStay": "Your decisions are still there."
 	},
 	"demoFooter": {
 		"line1": "AML-Filter searches public sanctions data entirely in this browser tab. No name you type ever leaves your device.",
@@ -155,7 +164,7 @@
 			"loadingModel": "loading the name-matching model…{{detail}}"
 		},
 		"engineStatus": "Screening engine: {{label}}",
-		"watchlistUpdated": "The lists or the way we compare names changed, so we checked your customers again. Checked: {{count}}. New matches: {{newHits}}. Cleared: {{clearedHits}}."
+		"goToReview": "Go to Review"
 	},
 	"cacheRecovery": {
 		"rollbackWarning": "The server offered an older version of the screening lists than the one you already have. That can mean someone is tampering with it. Only clear if you trust this.",

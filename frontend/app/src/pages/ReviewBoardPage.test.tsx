@@ -57,6 +57,7 @@ function makeMatch(overrides: Partial<ReviewMatch> = {}): ReviewMatch {
 		sanctioned_name: "John Fakename",
 		source_list: "OFAC_SDN",
 		review_state: "CURRENT",
+		named_as: null,
 		...overrides,
 	};
 }

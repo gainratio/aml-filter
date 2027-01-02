@@ -52,6 +52,8 @@ export interface ApiClient {
 
 	// Review / case board (the review tier)
 	listReviewMatches(params?: ReviewMatchListParams): Promise<ReviewMatch[]>;
+	/** How many matches fit, whatever `limit` and `offset` say. */
+	countReviewMatches(params?: ReviewMatchListParams): Promise<number>;
 	resolveReviewMatch(
 		matchId: string,
 		resolution_status: ReviewResolutionStatus,
@@ -126,6 +128,8 @@ export interface CustomerResponse {
 	/** Stamp of the lists that screen ran against; must equal the loaded lists
 	 * before the customer may read "No matches". */
 	screened_list_version: string | null;
+	/** Matches that screen found beyond the ones it could show. */
+	matches_left_out: number;
 	created_at: string;
 	updated_at: string;
 }
@@ -204,6 +208,8 @@ export interface ReviewMatch {
 	sanctioned_name: string;
 	source_list: string;
 	review_state: ReviewState;
+	/** The listed name that holds every word of the customer's, or null. */
+	named_as: string | null;
 	ofac_entity_id?: string;
 	list_version?: string | null;
 	reasons?: ReadonlyArray<MatchReasonJson>;

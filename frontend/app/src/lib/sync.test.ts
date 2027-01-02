@@ -1,5 +1,7 @@
 import type { SyncResult } from "@amlfilter/workstation";
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useIsChecking } from "./checking";
 import {
 	checkForWatchlistUpdates,
 	onRescreen,
@@ -23,6 +25,7 @@ function makeHandle(
 
 const SUMMARY: SyncResult = {
 	changed: true,
+	newRule: false,
 	version: "v2",
 	customersScanned: 3,
 	newHits: 1,
@@ -89,6 +92,7 @@ describe("checkForWatchlistUpdates", () => {
 	it("reloads + re-screens when a NEW version is published", async () => {
 		const changed: SyncResult = {
 			changed: true,
+			newRule: false,
 			version: "demo-2",
 			customersScanned: 2,
 			newHits: 1,
@@ -106,6 +110,7 @@ describe("checkForWatchlistUpdates", () => {
 	it("does NOT reload when the published version equals the loaded version", async () => {
 		const unchanged: SyncResult = {
 			changed: false,
+			newRule: false,
 			version: "demo-1",
 			customersScanned: 0,
 			newHits: 0,
@@ -144,25 +149,67 @@ describe("onRescreen", () => {
 		await runWatchlistSync(handle);
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
-});
 
-describe("onRescreen", () => {
-	it("tells an open page that the customers were checked again, until it leaves", async () => {
-		const { handle } = makeHandle("v2");
-		const listener = vi.fn();
-		const stop = onRescreen(listener);
-		await runWatchlistSync(handle);
-		expect(listener).toHaveBeenCalledTimes(1);
+	it("goes on checking until the open page has read the results", async () => {
+		const { handle } = makeHandle("v2", SUMMARY);
+		let read!: () => void;
+		const stop = onRescreen(
+			() =>
+				new Promise<void>((resolve) => {
+					read = resolve;
+				}),
+		);
+		const { result } = renderHook(() => useIsChecking());
+		let sync!: Promise<SyncResult | null>;
+		await act(async () => {
+			sync = runWatchlistSync(handle);
+		});
+		expect(result.current).toBe(true);
+		await act(async () => {
+			read();
+			await sync;
+		});
+		expect(result.current).toBe(false);
 		stop();
-		await runWatchlistSync(handle);
-		expect(listener).toHaveBeenCalledTimes(1);
 	});
 });
 
 describe("syncSummaryText", () => {
-	it("reports the rescan counts when the watchlist changed", () => {
+	it("says that the lists were updated, and what the check found", () => {
 		expect(syncSummaryText(SUMMARY)).toBe(
-			"Re-screened 3 customer(s) — 1 new hit(s), 0 cleared.",
+			"The sanctions lists were updated. We checked 3 customers again and found 1 new possible match. Your decisions are still there.",
+		);
+	});
+
+	it("says that names are compared more carefully now, when that is the reason", () => {
+		expect(
+			syncSummaryText({
+				...SUMMARY,
+				newRule: true,
+				customersScanned: 252,
+				newHits: 5,
+			}),
+		).toBe(
+			"We now compare names more carefully. We checked 252 customers again and found 5 new possible matches. Your decisions are still there.",
+		);
+	});
+
+	it("says so when nothing new was found, and when undecided matches are gone", () => {
+		expect(
+			syncSummaryText({
+				...SUMMARY,
+				customersScanned: 1,
+				newHits: 0,
+				clearedHits: 2,
+			}),
+		).toBe(
+			"The sanctions lists were updated. We checked 1 customer again and found no new possible matches. 2 undecided matches no longer fit and were removed. Your decisions are still there.",
+		);
+	});
+
+	it("does not talk about a check when there was nobody to check", () => {
+		expect(syncSummaryText({ ...SUMMARY, customersScanned: 0 })).toBe(
+			"The sanctions lists were updated.",
 		);
 	});
 
@@ -170,6 +217,7 @@ describe("syncSummaryText", () => {
 		expect(
 			syncSummaryText({
 				changed: false,
+				newRule: false,
 				version: "v1",
 				customersScanned: 0,
 				newHits: 0,
@@ -199,6 +247,15 @@ describe("syncToAnnounce (the once-per-boot notice)", () => {
 	it("announces a version change since the last recorded sync", async () => {
 		const { handle } = bootHandle("v1", SUMMARY);
 		expect(await syncToAnnounce(handle)).toEqual(SUMMARY);
+	});
+
+	it("announces it to people whom an older version of the app checked", async () => {
+		// Written by the live version: the lists, without the rule for names.
+		const { handle } = bootHandle(
+			"EU_CONSOLIDATED@2026-12-31|OFAC_SDN@2026-12-31",
+			{ ...SUMMARY, newRule: true },
+		);
+		expect(await syncToAnnounce(handle)).toMatchObject({ newRule: true });
 	});
 
 	it("announces nothing when the list is unchanged", async () => {

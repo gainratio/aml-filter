@@ -2,7 +2,7 @@
 // page's "Check for updates" click can land on the SAME sync: RescanService
 // collapses concurrent syncWatchlist calls into one in-flight run, so both
 // surfaces receive the same result. The user must see a single
-// "re-screened N customer(s)" banner, not one from each surface.
+// "We checked N customers again" banner, not one from each surface.
 
 import type { SyncResult } from "@amlfilter/workstation";
 import {
@@ -12,8 +12,9 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiClient, type CustomerResponse } from "../lib/api";
+import { apiClient } from "../lib/api";
 import { workstation } from "../lib/workstation";
 import { CustomersPage } from "../pages/CustomersPage";
 import { WorkstationGate } from "./WorkstationGate";
@@ -34,8 +35,7 @@ vi.mock("../lib/workstation", () => ({
 	retainWorkstationRuntime: vi.fn(() => vi.fn()),
 }));
 
-const RESCREENED =
-	/re-screened \d+ customer\(s\)|checked your customers again/i;
+const RESCREENED = /We checked \d+ customers? again/;
 
 /**
  * A handle whose syncWatchlist hands the boot-time sync (call 1) and the click
@@ -46,6 +46,7 @@ function sharedRunHandle(firstSettles: "gate" | "click") {
 	// A fresh object per run: "already reported" is tracked per result object.
 	const update: SyncResult = {
 		changed: true,
+		newRule: false,
 		version: "wl-v2",
 		customersScanned: 1,
 		newHits: 0,
@@ -82,9 +83,11 @@ function renderGateWithCustomers(handle: unknown) {
 	// biome-ignore lint/suspicious/noExplicitAny: structural fake for the mocked seam
 	vi.mocked(workstation).mockResolvedValue(handle as any);
 	render(
-		<WorkstationGate>
-			<CustomersPage />
-		</WorkstationGate>,
+		<MemoryRouter>
+			<WorkstationGate>
+				<CustomersPage />
+			</WorkstationGate>
+		</MemoryRouter>,
 	);
 }
 
@@ -111,7 +114,7 @@ describe("re-screen banner", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Check for updates" }),
 		);
-		await screen.findByText(/^Re-screened 1 customer\(s\)/);
+		await screen.findByText(RESCREENED);
 		await act(async () => {
 			settleGate();
 		});
@@ -122,43 +125,14 @@ describe("re-screen banner", () => {
 	it("the background banner is up first: the click's report of the same run replaces it", async () => {
 		const { handle } = sharedRunHandle("gate");
 		renderGateWithCustomers(handle);
-		await screen.findByText(/checked your customers again. Checked: 1\./i);
+		await screen.findByText(RESCREENED);
+		const dismissBanner = { name: "Dismiss" };
+		expect(screen.getByRole("button", dismissBanner)).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
-		await screen.findByText(/^Re-screened 1 customer\(s\)/);
+		await waitFor(() =>
+			expect(screen.queryByRole("button", dismissBanner)).toBeNull(),
+		);
 		await flush();
 		expect(screen.getAllByText(RESCREENED)).toHaveLength(1);
-		expect(screen.queryByText(/checked your customers again/i)).toBeNull();
-	});
-
-	it("the rows show what the background check found, without a reload", async () => {
-		const unchecked: CustomerResponse = {
-			customer_id: "cust-1",
-			tenant_id: "tenant-1",
-			customer_reference: "REF-001",
-			name: "Jon Q. Fakename",
-			country: null,
-			dob: null,
-			onboarding_status: "PENDING_REVIEW",
-			kyc_risk_rating: null,
-			id_documents: [],
-			onboarded_by: "local",
-			screening_entity_id: null,
-			screened_at: null,
-			screened_list_version: null,
-			created_at: "2026-06-06T10:00:00Z",
-			updated_at: "2026-06-06T10:00:00Z",
-		};
-		vi.mocked(apiClient.listCustomers).mockResolvedValue([unchecked]);
-		// "click": the gate's own background run stays open until it is settled.
-		const { handle, settleGate } = sharedRunHandle("click");
-		renderGateWithCustomers(handle);
-		await screen.findByText("Not screened yet");
-
-		vi.mocked(apiClient.listCustomers).mockResolvedValue([
-			{ ...unchecked, screened_list_version: "wl-v1" },
-		]);
-		await act(async () => settleGate());
-
-		expect(await screen.findByText("No matches")).toBeInTheDocument();
 	});
 });

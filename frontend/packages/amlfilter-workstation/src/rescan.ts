@@ -13,7 +13,12 @@ import { type NameScreener, recordProof } from "./onboarding";
 import { readProof, sealProof } from "./proof";
 import { loadScreeningConfig, resolveThreshold } from "./screening_config";
 import { canonicalProfile, tierMatch } from "./tier_match";
-import type { CustomerRow, ReviewRow, WorkstationStore } from "./types";
+import {
+	type CustomerRow,
+	NO_LIMIT,
+	type ReviewRow,
+	type WorkstationStore,
+} from "./types";
 
 /** The settings key under which the last fully-synced watchlist version lives. */
 export const LAST_SYNCED_VERSION_KEY = "last_synced_watchlist_version";
@@ -157,7 +162,7 @@ export class RescanService {
 		const threshold = resolveThreshold(config.sensitivity, config.overrides);
 		const before = await this.#store.listReviewMatches({
 			customerId: customer.customer_id,
-			limit: Number.MAX_SAFE_INTEGER,
+			limit: NO_LIMIT,
 		});
 		const response = await this.#screener.screen({
 			name: customer.name,
