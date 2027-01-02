@@ -156,7 +156,8 @@ fixtures together, and say so in the PR. See
   `fix/`, `feat/`, `docs/`, `ci/`. For example `fix/uk-feed-fetch`.
 - **Commits** use the same prefix style: `fix(publisher): ...`, `docs: ...`.
 - **CI** runs two checks on every PR: `Dagger` (the full `pnpm gate` in a container)
-  and GitGuardian (secret scanning). Both must pass.
+  and GitGuardian (secret scanning). Both must pass. Before the long gate, `Dagger` also
+  checks its own script in `.dagger/`: lint, types, and its own tests.
 - **Reviewers look for:** a test written first that fails without your change, no
   weakened signature or hash check, every match still showing why it scored what it
   did, and README, `docs/` and [CHANGELOG](../CHANGELOG.md) updated when behaviour

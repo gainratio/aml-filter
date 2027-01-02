@@ -62,6 +62,15 @@ UV_IMAGE: Final = (
     "ghcr.io/astral-sh/uv:0.11.32@sha256:"
     "df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c"
 )
+# For this module's own gate: the Python that the module runs on, and the engine's `dagger` program.
+PYTHON_IMAGE: Final = (
+    "ghcr.io/gainratio/mirror/docker.io/library/python:3.14-slim@sha256:"
+    "03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e"
+)
+ENGINE_IMAGE: Final = (
+    "ghcr.io/gainratio/mirror/registry.dagger.io/engine:v0.21.8@sha256:"
+    "c9c1a0a6546380983d42e8d75adde070a2a0935c54b498d8bc9045d9cb2ee336"
+)
 EDGEPROC_REPO: Final = "https://github.com/hseshadr/edge-proc"
 EDGEPROC_COMMIT: Final = "e3bfb570feb8619c823df63b6c012fd8c8c6a9b6"
 # The commit that dagger.json pins (gainratio/ci#109). The evidence of a release names it.
@@ -641,10 +650,22 @@ class AmlFilter:
     async def ci(self, commit_sha: str, repository: str) -> str:
         """Run all CI stages against the caller's exact source snapshot."""
         validated_repository(repository)
+        await self._module_gate(self.source).sync()
         await cast(Container, self.quality()).sync()
         await cast(Container, self.dependency_audit()).sync()
         await cast(Container, self.secret_scan(commit_sha, repository)).sync()
         return "caller snapshot CI passed"
+
+    def _module_gate(self, source: Directory) -> Container:
+        """Run this module's own gate. Its tests need the generated bindings and a real engine."""
+        sdk = dag.current_module().source().directory("sdk")
+        uv = dag.container().from_(UV_IMAGE).file("/uv")
+        cli = dag.container().from_(ENGINE_IMAGE).file("/usr/local/bin/dagger")
+        base = dag.container().from_(PYTHON_IMAGE).with_file("/usr/local/bin/uv", uv)
+        base = base.with_file("/usr/local/bin/dagger", cli).with_directory("/src", source)
+        base = base.with_directory("/src/.dagger/sdk", sdk).with_workdir("/src/.dagger")
+        gate = ["uv", "run", "--frozen", "poe", "gate"]
+        return base.with_exec(gate, experimental_privileged_nesting=True)
 
     @function
     def secret_scan(self, commit_sha: str, repository: str) -> Container:
