@@ -5,11 +5,13 @@
 //      publisher), giving the `name_vector` signal via cosine over the
 //      watchlist's stored, L2-normalized embeddings;
 //   2. build the candidate set as a UNION — the vector index's top k*2, plus
-//      every entity the lexical/phonetic index reaches (see below);
+//      every entity the lexical/phonetic index reaches (see below), plus every
+//      entity with a name that holds all the typed words (see ./typedWords);
 //   3. for each candidate, derive the lexical signal from a SequenceMatcher
 //      ratio over canonical names, then run the ported scoring policy
 //      (alias/dob/country signals + preset weights);
-//   4. keep candidates at or above the threshold, sort by score, take top-k;
+//   4. keep candidates at or above the threshold, and those whose name holds all
+//      the typed words whatever they score; sort by score, take top-k;
 //   5. project to the backend's Match / SearchResponse shape.
 //
 // WHY THE UNION. Step 2 used to be vector top-k ONLY, with no similarity floor.
@@ -43,6 +45,7 @@ import {
 	type ScoringWeights,
 } from "./scoring";
 import { sequenceRatio } from "./sequenceMatcher";
+import { holdsEveryWordOf } from "./typedWords";
 import type { VectorIndex } from "./vectorIndex";
 import type { LoadedWatchlist } from "./watchlist";
 
@@ -101,6 +104,8 @@ interface Candidate {
 	readonly id: string;
 	readonly score: number;
 	readonly retrievedVia: ReadonlyArray<RetrievalChannel>;
+	/** One of its names holds every typed word, so no floor may hide it. */
+	readonly named: boolean;
 }
 
 /**
@@ -169,7 +174,12 @@ export class ScreeningEngine {
 		const k = query.k ?? 20;
 		const queryCanonical = canonicalize(query.name);
 
-		const candidates = await this.#retrieve(queryVec, queryCanonical, k);
+		const candidates = await this.#retrieve(
+			queryVec,
+			queryCanonical,
+			k,
+			this.#namedBy(query.name),
+		);
 		const scored = this.#scoreCandidates(
 			candidates,
 			query,
@@ -188,9 +198,24 @@ export class ScreeningEngine {
 		};
 	}
 
+	/** Every entity with one published name that holds all the typed words. */
+	#namedBy(typed: string): ReadonlySet<string> {
+		const holdsTyped = holdsEveryWordOf(typed);
+		const ids = new Set<string>();
+		for (const [id, { name_canonical, aliases }] of this.#entities) {
+			if (
+				holdsTyped(name_canonical) ||
+				aliases.some((alias) => holdsTyped(alias.name_canonical))
+			) {
+				ids.add(id);
+			}
+		}
+		return ids;
+	}
+
 	/**
 	 * The candidate union: vector top-k first (they already carry their cosine),
-	 * then every lexical/phonetic candidate the vector scan did not reach. Their
+	 * then every lexical/phonetic or named candidate the scan did not reach. Their
 	 * REAL cosines are resolved together in one named-row sqlite-vector scan;
 	 * nothing is invented and the number of scans does not grow with candidate
 	 * count. Nothing that reached the old engine is dropped — this only ever adds.
@@ -198,31 +223,36 @@ export class ScreeningEngine {
 	 * Provenance rides alongside without touching that set or its order: an id
 	 * is labelled `token`/`phonetic` only when it is in the (possibly capped)
 	 * lexical candidate list AND the per-namespace lookup reached it, so a label
-	 * never claims a channel that did not actually deliver the candidate.
+	 * never claims a channel that did not actually deliver the candidate. A named
+	 * entity shares whole words with what was typed, so it is always `token`.
 	 */
 	async #retrieve(
 		queryVec: Float32Array,
 		queryCanonical: string,
 		k: number,
+		named: ReadonlySet<string>,
 	): Promise<readonly Candidate[]> {
 		const [vectorHits, lexicalAll] = await Promise.all([
 			this.#index.search(queryVec, k * VECTOR_OVERFETCH),
 			this.#lexical.candidates(queryCanonical),
 		]);
 		const vectorIds = new Set(vectorHits.map((hit) => hit.id));
-		const lexicalIds = lexicalAll.filter((id) => !vectorIds.has(id));
+		const lexicalIds = [...new Set([...lexicalAll, ...named])].filter(
+			(id) => !vectorIds.has(id),
+		);
 		const [lexicalHits, channelsOf] = await Promise.all([
 			lexicalIds.length === 0
 				? Promise.resolve<
 						ReadonlyArray<{ readonly id: string; readonly score: number }>
 					>([])
 				: this.#index.searchByIds(queryVec, lexicalIds),
-			this.#provenance(queryCanonical, vectorIds, lexicalAll),
+			this.#provenance(queryCanonical, vectorIds, lexicalAll, named),
 		]);
 		return [...vectorHits, ...lexicalHits].map((hit) => ({
 			id: hit.id,
 			score: hit.score,
 			retrievedVia: channelsOf(hit.id),
+			named: named.has(hit.id),
 		}));
 	}
 
@@ -231,6 +261,7 @@ export class ScreeningEngine {
 		queryCanonical: string,
 		vectorIds: ReadonlySet<string>,
 		lexicalIds: readonly string[],
+		named: ReadonlySet<string>,
 	): Promise<(id: string) => ReadonlyArray<RetrievalChannel>> {
 		const lexical = new Set(lexicalIds);
 		const reach =
@@ -239,11 +270,10 @@ export class ScreeningEngine {
 				: await this.#lexical.provenance(queryCanonical);
 		return (id) => {
 			const channels: RetrievalChannel[] = [];
+			const looked = lexical.has(id) ? reach : null;
 			if (vectorIds.has(id)) channels.push("vector");
-			if (reach !== null && lexical.has(id)) {
-				if (reach.token.has(id)) channels.push("token");
-				if (reach.phonetic.has(id)) channels.push("phonetic");
-			}
+			if (named.has(id) || looked?.token.has(id)) channels.push("token");
+			if (looked?.phonetic.has(id)) channels.push("phonetic");
 			return channels;
 		};
 	}
@@ -268,7 +298,7 @@ export class ScreeningEngine {
 				queryCanonical,
 				weights,
 			);
-			if (scored.score >= threshold) {
+			if (scored.score >= threshold || candidate.named) {
 				out.push(scored);
 			}
 		}

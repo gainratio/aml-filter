@@ -141,7 +141,7 @@ describe("MultiListScreeningEngine — cross-list aggregation", () => {
 });
 
 describe("MultiListScreeningEngine — per-list thresholds", () => {
-	it("a strict per-list bar suppresses that list but not another list's hit", async () => {
+	it("a strict per-list bar hides that list's lookalikes, never a name as listed", async () => {
 		const a = buildLoadedWatchlist(
 			oneEntityList("A", "v1", "A:1", "ivan fako"),
 		);
@@ -158,10 +158,12 @@ describe("MultiListScreeningEngine — per-list thresholds", () => {
 			axisZeroEmbedder(),
 			thresholds,
 		);
-		const res = await engine.screen({ name: "ivan fako" });
-		const ids = res.matches.map((m) => m.entity_id);
-		expect(ids).toContain("A:1"); // A's strong hit survives
-		expect(ids).not.toContain("B:1"); // B's hit suppressed by its strict bar
+		// A lookalike, so the bar decides.
+		const similar = await engine.screen({ name: "ivan fakov" });
+		expect(similar.matches.map((m) => m.entity_id)).toEqual(["A:1"]);
+		// The name itself, so no bar may hide it.
+		const listed = await engine.screen({ name: "ivan fako" });
+		expect(listed.matches.map((m) => m.entity_id)).toEqual(["A:1", "B:1"]);
 	});
 });
 
