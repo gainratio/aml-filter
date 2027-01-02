@@ -107,7 +107,6 @@ function makeServices(): WorkstationServices {
 			}),
 		} as unknown as WorkstationServices["onboarding"],
 		tracker: {
-			listForReview: vi.fn(),
 			resolve: vi.fn().mockResolvedValue({
 				...makeReviewRow(),
 				resolution_status: "FALSE_POSITIVE",
@@ -152,18 +151,7 @@ describe("LocalApiClient slice methods", () => {
 	it("listReviewMatches maps rows to the ReviewMatch wire shape", async () => {
 		const services = makeServices();
 		const client = new LocalApiClient(() => Promise.resolve(services));
-		const rows = await client.listReviewMatches({
-			tier: "STRONG",
-			resolution_status: "PENDING",
-		});
-		expect(services.store.listReviewMatches).toHaveBeenCalledWith({
-			tier: "STRONG",
-			resolutionStatus: "PENDING",
-			reviewState: undefined,
-			needsReview: undefined,
-			limit: undefined,
-			offset: undefined,
-		});
+		const rows = await client.listReviewMatches();
 		expect(rows[0]).toMatchObject({
 			match_id: "m-1",
 			tier: "STRONG",
@@ -173,40 +161,6 @@ describe("LocalApiClient slice methods", () => {
 			source_list: "DEMO_SDN",
 			review_state: "CURRENT",
 			named_as: "FAKOVICH, Ivan Petrovich",
-		});
-	});
-
-	it("listReviewMatches passes reviewState/needsReview through to the store", async () => {
-		const services = makeServices();
-		const client = new LocalApiClient(() => Promise.resolve(services));
-		await client.listReviewMatches({
-			reviewState: "CHANGED",
-			needsReview: true,
-		});
-		expect(services.store.listReviewMatches).toHaveBeenCalledWith({
-			tier: undefined,
-			resolutionStatus: undefined,
-			reviewState: "CHANGED",
-			needsReview: true,
-			limit: undefined,
-			offset: undefined,
-		});
-	});
-
-	it("countReviewMatches asks the store for the number, with the same filters", async () => {
-		const services = makeServices();
-		const client = new LocalApiClient(() => Promise.resolve(services));
-		expect(
-			await client.countReviewMatches({
-				tier: "STRONG",
-				resolution_status: "PENDING",
-				needsReview: true,
-			}),
-		).toBe(252);
-		expect(services.store.countReviewMatches).toHaveBeenCalledWith({
-			tier: "STRONG",
-			resolutionStatus: "PENDING",
-			needsReview: true,
 		});
 	});
 

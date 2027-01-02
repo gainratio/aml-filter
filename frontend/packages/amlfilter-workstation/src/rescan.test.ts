@@ -128,7 +128,7 @@ const stampOf = async (customerId: string): Promise<string | null> =>
 
 /** The listed people on record for a customer. */
 async function foundFor(customerId: string): Promise<ReadonlyArray<string>> {
-	const rows = await store.listReviewMatches({});
+	const rows = await store.listReviewMatches();
 	return rows
 		.filter((row) => row.customer_id === customerId)
 		.map((row) => row.ofac_entity_id);
@@ -346,7 +346,7 @@ describe("RescanService, more matches than one check shows", () => {
 			"Mohammad Ali",
 			Object.keys(statuses).map((entity_id) => makeMatch({ entity_id })),
 		);
-		const rows = await store.listReviewMatches({ customerId: id });
+		const rows = await store.listReviewMatches(id);
 		for (const { match_id, ofac_entity_id } of rows) {
 			const status = statuses[ofac_entity_id];
 			if (status === undefined || status === "PENDING") continue;

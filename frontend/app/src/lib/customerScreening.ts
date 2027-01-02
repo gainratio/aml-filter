@@ -11,6 +11,7 @@
 import type { CatalogListInfo } from "@amlfilter/browser";
 import type { ReviewMatch } from "./api";
 import { checkCoverage, type ListCoverage } from "./listCoverage";
+import { isOpen } from "./reviewQueues";
 
 /** What the matches alone say about a customer. */
 export type MatchState = "clear" | "toReview" | "confirmed" | "cleared";
@@ -46,12 +47,6 @@ export interface ScreeningSummary {
 }
 
 const CLEAR: ScreeningSummary = { state: "clear", open: 0 };
-
-function isOpen(match: ReviewMatch): boolean {
-	return (
-		match.resolution_status === "PENDING" || match.review_state === "CHANGED"
-	);
-}
 
 function summarize(matches: ReadonlyArray<ReviewMatch>): ScreeningSummary {
 	const open = matches.filter(isOpen).length;

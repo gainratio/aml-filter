@@ -36,7 +36,6 @@ vi.mock("../lib/workstation", () => ({
 vi.mock("../lib/api", () => ({
 	apiClient: {
 		listReviewMatches: vi.fn(),
-		countReviewMatches: vi.fn(async () => 0),
 		listCustomers: vi.fn(),
 		listSars: vi.fn(async () => []),
 		createSar: vi.fn(async (report) => ({

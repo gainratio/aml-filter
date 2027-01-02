@@ -136,6 +136,20 @@ describe("DbClient", () => {
 		await expect(promise).resolves.toBeNull();
 	});
 
+	it("asks for the matches of one customer, or of everybody", async () => {
+		const worker = new FakeWorker();
+		const client = new DbClient(worker);
+		const one = client.listReviewMatches("c-1");
+		const all = client.listReviewMatches();
+		expect(worker.requests).toMatchObject([
+			{ kind: "listReviewMatches", customerId: "c-1" },
+			{ kind: "listReviewMatches", customerId: undefined },
+		]);
+		worker.reply({ ok: true, id: 1, kind: "listReviewMatches", result: [] });
+		worker.reply({ ok: true, id: 2, kind: "listReviewMatches", result: [] });
+		await expect(Promise.all([one, all])).resolves.toEqual([[], []]);
+	});
+
 	it("sends a change of strictness as one request", async () => {
 		const worker = new FakeWorker();
 		const client = new DbClient(worker);
@@ -151,25 +165,6 @@ describe("DbClient", () => {
 			result: null,
 		});
 		await expect(promise).resolves.toBeUndefined();
-	});
-
-	it("asks for the number of matches apart from the matches themselves", async () => {
-		const worker = new FakeWorker();
-		const client = new DbClient(worker);
-		const promise = client.countReviewMatches({ needsReview: true });
-		const request = worker.requests[0];
-		if (request === undefined) throw new Error("request missing");
-		expect(request).toMatchObject({
-			kind: "countReviewMatches",
-			filters: { needsReview: true },
-		});
-		worker.reply({
-			ok: true,
-			id: request.id,
-			kind: "countReviewMatches",
-			result: 252,
-		});
-		await expect(promise).resolves.toBe(252);
 	});
 
 	it("sends atomic createCustomers as one typed worker request", async () => {

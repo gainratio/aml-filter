@@ -19,7 +19,6 @@ import type {
 	MatchEventType,
 	MatchTier,
 	ResolutionStatus,
-	ReviewFilters,
 	ReviewRow,
 	ReviewState,
 	TieredMatch,
@@ -279,10 +278,6 @@ export function deleteCustomer(db: SqlDatabase, customerId: string): void {
 		db.exec("DELETE FROM match_events WHERE customer_id = ?", [customerId]);
 	});
 }
-
-/** Rows of the review board when a caller asks for no particular number
- * (review.py:139). */
-const REVIEW_PAGE_SIZE = 100;
 
 // Mirrors the validation the server applies at api/v1/review.py:148.
 const RESOLUTION_PATTERN = /^(FALSE_POSITIVE|TRUE_POSITIVE|RESOLVED)$/;
@@ -563,82 +558,28 @@ export function storeCheck(
 		return {
 			stored,
 			customer: requireCustomer(db, customerId),
-			matches: matchesOf(db, customerId),
+			matches: listReviewMatches(db, customerId),
 			...changes,
 		};
 	});
 }
 
-/** Every match of one customer, strongest first. */
-function matchesOf(db: SqlDatabase, customerId: string): ReviewRow[] {
-	return db
-		.selectObjects(
-			`${REVIEW_SELECT} WHERE m.customer_id = ? ${CLOSEST_FIRST}`,
-			[customerId],
-		)
-		.map(toReviewRow);
-}
-
-/** The filters as one WHERE clause, shared by the rows and their count. */
-function reviewWhere(filters: ReviewFilters): {
-	readonly where: string;
-	readonly bind: ReadonlyArray<SqlValue>;
-} {
-	const clauses: string[] = [];
-	const bind: SqlValue[] = [];
-	if (filters.customerId !== undefined) {
-		clauses.push("m.customer_id = ?");
-		bind.push(filters.customerId);
-	}
-	if (filters.tier !== undefined) {
-		clauses.push("m.match_tier = ?");
-		bind.push(filters.tier);
-	}
-	if (filters.resolutionStatus !== undefined) {
-		clauses.push("m.resolution_status = ?");
-		bind.push(filters.resolutionStatus);
-	}
-	if (filters.reviewState !== undefined) {
-		clauses.push("m.review_state = ?");
-		bind.push(filters.reviewState);
-	}
-	if (filters.needsReview === true) {
-		// Needs attention: still PENDING OR materially CHANGED since disposition.
-		clauses.push(
-			"(m.resolution_status = 'PENDING' OR m.review_state = 'CHANGED')",
-		);
-	}
-	return {
-		where: clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "",
-		bind,
-	};
-}
-
-/** Review-board rows: a plain JOIN suffices locally (no entity fan-out). */
+/**
+ * Every match there is, or every match of one customer, in one answer. Read in
+ * portions, a check that runs at the same time moves the rows, and some would be
+ * left out.
+ */
 export function listReviewMatches(
 	db: SqlDatabase,
-	filters: ReviewFilters,
+	customerId?: string,
 ): ReviewRow[] {
-	const { where, bind } = reviewWhere(filters);
+	const one = customerId !== undefined;
 	return db
 		.selectObjects(
-			`${REVIEW_SELECT}${where} ${CLOSEST_FIRST} LIMIT ? OFFSET ?`,
-			[...bind, filters.limit ?? REVIEW_PAGE_SIZE, filters.offset ?? 0],
+			`${REVIEW_SELECT}${one ? " WHERE m.customer_id = ?" : ""} ${CLOSEST_FIRST}`,
+			one ? [customerId] : [],
 		)
 		.map(toReviewRow);
-}
-
-/** How many matches fit the filters, whatever their `limit` and `offset` say. */
-export function countReviewMatches(
-	db: SqlDatabase,
-	filters: ReviewFilters,
-): number {
-	const { where, bind } = reviewWhere(filters);
-	const [row] = db.selectObjects(
-		`SELECT COUNT(*) AS n FROM kyc_matches m${where}`,
-		bind,
-	);
-	return asNumber(row?.n);
 }
 
 function reviewRowById(db: SqlDatabase, matchId: string): ReviewRow {

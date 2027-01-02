@@ -145,40 +145,6 @@ describe("ReviewBoardPage", () => {
 		);
 	});
 
-	it("changing the tier filter calls the client with that tier", async () => {
-		renderBoard();
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
-		);
-
-		fireEvent.change(screen.getByLabelText(/filter by tier/i), {
-			target: { value: "STRONG" },
-		});
-
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ tier: "STRONG" }),
-			),
-		);
-	});
-
-	it("changing the status filter calls the client with that status", async () => {
-		renderBoard();
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
-		);
-
-		fireEvent.change(screen.getByLabelText(/filter by status/i), {
-			target: { value: "TRUE_POSITIVE" },
-		});
-
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ resolution_status: "TRUE_POSITIVE" }),
-			),
-		);
-	});
-
 	it("resolving a pending row PUTs disposition with reviewer and notes and updates the row", async () => {
 		mockClient.listReviewMatches.mockResolvedValue([
 			makeMatch({ match_id: "m-1", customer_reference: "REF-RES" }),
@@ -237,41 +203,6 @@ describe("ReviewBoardPage", () => {
 		renderBoard();
 
 		await waitFor(() => expect(screen.getByText(/boom/i)).toBeInTheDocument());
-	});
-
-	it("renders the View filter with three options and selecting 'Needs review' calls the client with needsReview", async () => {
-		renderBoard();
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
-		);
-
-		const viewFilter = await screen.findByLabelText(/view/i);
-		expect(within(viewFilter).getAllByRole("option")).toHaveLength(3);
-
-		fireEvent.change(viewFilter, { target: { value: "NEEDS_REVIEW" } });
-
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ needsReview: true }),
-			),
-		);
-	});
-
-	it("selecting 'Changed only' in the View filter calls the client with reviewState CHANGED", async () => {
-		renderBoard();
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
-		);
-
-		fireEvent.change(await screen.findByLabelText(/view/i), {
-			target: { value: "CHANGED" },
-		});
-
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ reviewState: "CHANGED" }),
-			),
-		);
 	});
 
 	it("renders the CHANGED re-review badge only for rows whose review_state is CHANGED", async () => {
@@ -351,7 +282,9 @@ describe("ReviewBoardPage", () => {
 			within(row).getByRole("button", { name: /resolve/i }),
 		).toBeInTheDocument();
 		expect(within(row).getByLabelText(/disposition/i)).toBeInTheDocument();
-		expect(within(row).queryByText("Resolved")).toBeNull();
+		expect(
+			within(row).queryByRole("button", { name: /change the decision/i }),
+		).toBeNull();
 	});
 
 	it("does not render the Resolve controls for a CURRENT row that already has a disposition", async () => {
@@ -376,7 +309,11 @@ describe("ReviewBoardPage", () => {
 
 		expect(within(row).queryByRole("button", { name: /resolve/i })).toBeNull();
 		expect(within(row).queryByLabelText(/disposition/i)).toBeNull();
-		expect(within(row).getByText("Resolved")).toBeInTheDocument();
+		expect(
+			within(row).getByRole("button", {
+				name: "Change the decision for R-CURRENT-RES",
+			}),
+		).toBeInTheDocument();
 	});
 
 	it("renders the source_list as a plain-named Source badge for a row", async () => {
@@ -736,54 +673,9 @@ describe("ReviewBoardPage", () => {
 		);
 	});
 
-	it("synchronizes case queue tabs with list query filters", async () => {
+	it("says so when there are no reports yet", async () => {
 		renderBoard();
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
-		);
-
-		fireEvent.click(screen.getByRole("tab", { name: /strong hits/i }));
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ tier: "STRONG" }),
-			),
-		);
-
-		fireEvent.click(screen.getByRole("tab", { name: /needs review/i }));
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ needsReview: true }),
-			),
-		);
-
-		fireEvent.click(screen.getByRole("tab", { name: /changed only/i }));
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ reviewState: "CHANGED" }),
-			),
-		);
-
-		fireEvent.click(screen.getByRole("tab", { name: /confirmed matches/i }));
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ resolution_status: "TRUE_POSITIVE" }),
-			),
-		);
-
-		fireEvent.click(screen.getByRole("tab", { name: /cleared/i }));
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith(
-				expect.objectContaining({ resolution_status: "FALSE_POSITIVE" }),
-			),
-		);
-
-		fireEvent.click(screen.getByRole("tab", { name: /all cases/i }));
-		await waitFor(() =>
-			expect(mockClient.listReviewMatches).toHaveBeenCalledWith({}),
-		);
-
-		// Empty SAR registry state
-		fireEvent.click(screen.getByRole("tab", { name: /sar filings/i }));
+		fireEvent.click(await screen.findByRole("tab", { name: /sar filings/i }));
 		expect(
 			screen.getByText(/no suspicious activity reports have been filed yet/i),
 		).toBeInTheDocument();
@@ -918,6 +810,34 @@ describe("ReviewBoardPage", () => {
 			expect(screen.getByText("Match found")).toBeInTheDocument();
 			const list = li.closest("ul");
 			expect(list?.textContent ?? "").not.toMatch(RAW_CODE);
+		});
+
+		it("names the decision once when an event left it as it was", async () => {
+			mockClient.listReviewMatches.mockResolvedValue([
+				makeMatch({
+					match_id: "m-same",
+					customer_reference: "R-SAME",
+					resolution_status: "TRUE_POSITIVE",
+					review_state: "NOT_FOUND",
+				}),
+			]);
+			mockClient.getMatchEvents.mockResolvedValue([
+				makeEvent({
+					match_id: "m-same",
+					event_type: "SUPPRESSED",
+					from_status: "TRUE_POSITIVE",
+					to_status: "TRUE_POSITIVE",
+				}),
+			]);
+			renderBoard();
+
+			fireEvent.click(
+				await screen.findByRole("button", { name: /history for R-SAME/i }),
+			);
+
+			expect(await screen.findByRole("listitem")).toHaveTextContent(
+				"No longer matched (still Confirmed match)",
+			);
 		});
 	});
 });

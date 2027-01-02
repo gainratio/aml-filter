@@ -13,12 +13,7 @@ import {
 	resolveThreshold,
 } from "./screening_config";
 import { canonicalProfile, tierMatch } from "./tier_match";
-import {
-	type CheckOutcome,
-	type CustomerRow,
-	NO_LIMIT,
-	type WorkstationStore,
-} from "./types";
+import type { CheckOutcome, CustomerRow, WorkstationStore } from "./types";
 
 /** The screen surface a check needs — ScreeningEngine satisfies it. */
 export interface NameScreener {
@@ -64,7 +59,7 @@ async function decidedEntities(
 	store: WorkstationStore,
 	customerId: string,
 ): Promise<string[]> {
-	const rows = await store.listReviewMatches({ customerId, limit: NO_LIMIT });
+	const rows = await store.listReviewMatches(customerId);
 	return rows
 		.filter((row) => row.resolution_status !== "PENDING")
 		.map((row) => row.ofac_entity_id);

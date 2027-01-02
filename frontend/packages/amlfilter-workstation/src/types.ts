@@ -162,10 +162,6 @@ export interface ReviewRow {
 	readonly named_as: string | null;
 }
 
-/** As a `limit`: every match there is. Reading them page by page while a check
- * is running can miss one that moves to an earlier page. */
-export const NO_LIMIT = Number.MAX_SAFE_INTEGER;
-
 /** A check of one customer that has ended, ready to be stored. */
 export interface FinishedCheck {
 	/** The customer as they were when the check began. */
@@ -196,22 +192,6 @@ export interface CheckOutcome {
 	readonly clearedHits: number;
 }
 
-/** Review-board filters (review.py:128–139 query params, camelCased). */
-export interface ReviewFilters {
-	readonly customerId?: string;
-	readonly tier?: MatchTier;
-	readonly resolutionStatus?: ResolutionStatus;
-	/** Filter to matches in a given review state (CURRENT vs CHANGED). */
-	readonly reviewState?: ReviewState;
-	/**
-	 * When true, return only matches that need attention: still PENDING OR
-	 * materially CHANGED since their last disposition.
-	 */
-	readonly needsReview?: boolean;
-	readonly limit?: number;
-	readonly offset?: number;
-}
-
 /**
  * The persistence surface the main thread sees. `DbClient` implements it over
  * the DB worker; unit tests fake it in-memory.
@@ -236,9 +216,8 @@ export interface WorkstationStore {
 	saveScreeningSettings(
 		settings: Readonly<Record<string, string>>,
 	): Promise<void>;
-	listReviewMatches(filters: ReviewFilters): Promise<ReadonlyArray<ReviewRow>>;
-	/** How many matches fit the filters, whatever `limit` and `offset` say. */
-	countReviewMatches(filters: ReviewFilters): Promise<number>;
+	/** Every match, or every match of one customer, the closest first. */
+	listReviewMatches(customerId?: string): Promise<ReadonlyArray<ReviewRow>>;
 	resolveMatch(
 		matchId: string,
 		resolution: string,

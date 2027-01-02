@@ -80,12 +80,3 @@ describe("LocalMatchTracker.resolve", () => {
 		);
 	});
 });
-
-describe("LocalMatchTracker delegation", () => {
-	it("listForReview delegates to the store", async () => {
-		const store = makeStore();
-		const tracker = new LocalMatchTracker(store);
-		await tracker.listForReview({ tier: "STRONG" });
-		expect(store.listReviewMatches).toHaveBeenCalledWith({ tier: "STRONG" });
-	});
-});

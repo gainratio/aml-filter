@@ -4,7 +4,7 @@
 // local audit trail: when the caller names no reviewer, the one-time analyst name
 // from the settings row is stamped.
 
-import type { ReviewFilters, ReviewRow, WorkstationStore } from "./types";
+import type { ReviewRow, WorkstationStore } from "./types";
 
 /** Settings key for the one-time analyst name (spec §9.5). */
 export const ANALYST_NAME_KEY = "analyst_name";
@@ -19,12 +19,6 @@ export class LocalMatchTracker {
 
 	public constructor(store: WorkstationStore) {
 		this.#store = store;
-	}
-
-	public listForReview(
-		filters: ReviewFilters = {},
-	): Promise<ReadonlyArray<ReviewRow>> {
-		return this.#store.listReviewMatches(filters);
 	}
 
 	public async resolve(

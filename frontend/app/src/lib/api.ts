@@ -51,9 +51,9 @@ export interface ApiClient {
 	deleteCustomer(customerId: string): Promise<void>;
 
 	// Review / case board (the review tier)
-	listReviewMatches(params?: ReviewMatchListParams): Promise<ReviewMatch[]>;
-	/** How many matches fit, whatever `limit` and `offset` say. */
-	countReviewMatches(params?: ReviewMatchListParams): Promise<number>;
+	/** Every match of every customer: the listed names with every typed word first,
+	 * then the closest ones. */
+	listReviewMatches(): Promise<ReviewMatch[]>;
 	resolveReviewMatch(
 		matchId: string,
 		resolution_status: ReviewResolutionStatus,
@@ -214,15 +214,6 @@ export interface ReviewMatch {
 	list_version?: string | null;
 	reasons?: ReadonlyArray<MatchReasonJson>;
 	explanation?: string;
-}
-
-export interface ReviewMatchListParams {
-	tier?: MatchTier;
-	resolution_status?: ReviewResolutionStatus;
-	reviewState?: ReviewState;
-	needsReview?: boolean; // PENDING OR CHANGED
-	limit?: number;
-	offset?: number;
 }
 
 export interface ReviewResolveBody {

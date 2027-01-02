@@ -112,7 +112,7 @@ describe("LocalOnboardingService", () => {
 			},
 			{ ofac_entity_id: "e-possible", tier: "POSSIBLE" },
 		]);
-		expect(await store.listReviewMatches({})).toEqual(matches);
+		expect(await store.listReviewMatches()).toEqual(matches);
 		expect(await onlyCustomer()).toEqual(customer);
 	});
 

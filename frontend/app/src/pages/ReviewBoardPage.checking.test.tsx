@@ -1,6 +1,5 @@
 // The Review page lists what the checks found, so it may not rest on old ones:
-// when somebody is due it starts the check itself. And its numbers count every
-// match, also those the table has no room for.
+// when somebody is due it starts the check itself.
 
 import {
 	act,
@@ -12,11 +11,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-	CustomerResponse,
-	ReviewMatch,
-	ReviewMatchListParams,
-} from "../lib/api";
+import type { CustomerResponse, ReviewMatch } from "../lib/api";
 import { apiClient } from "../lib/api";
 import { publishedLists, stampOf } from "../test/lists";
 import { ReviewBoardPage } from "./ReviewBoardPage";
@@ -25,12 +20,13 @@ const TODAY = publishedLists("2027-01-01");
 const NOW = stampOf(TODAY);
 /** What the version before this one leaves behind: no proof by today's rule. */
 const OLDER_APP = null;
-const ROWS_SHOWN = 100;
 
 const device = {
 	customers: [] as CustomerResponse[],
 	matches: [] as ReviewMatch[],
+	/** What the check adds to the matches, and how many it takes away. */
 	finds: [] as ReviewMatch[],
+	drops: 0,
 	engineStarted: false,
 	checking: Promise.resolve(),
 };
@@ -46,7 +42,7 @@ const handle = {
 	rescan: {
 		syncWatchlist: vi.fn(async (version: string) => {
 			await device.checking;
-			device.matches = [...device.matches, ...device.finds];
+			device.matches = [...device.matches.slice(device.drops), ...device.finds];
 			device.customers = device.customers.map((customer) => ({
 				...customer,
 				screened_list_version: version,
@@ -57,39 +53,26 @@ const handle = {
 				version,
 				customersScanned: device.customers.length,
 				newHits: device.finds.length,
-				clearedHits: 0,
+				clearedHits: device.drops,
 			};
 		}),
 	},
 };
 
 vi.mock("../lib/workstation", () => ({ workstation: async () => handle }));
-vi.mock("../lib/api", () => {
-	const fits = (params: ReviewMatchListParams = {}) =>
-		device.matches.filter(
-			(match) =>
-				(params.tier === undefined || match.tier === params.tier) &&
-				(params.resolution_status === undefined ||
-					match.resolution_status === params.resolution_status) &&
-				(params.needsReview !== true || match.resolution_status === "PENDING"),
-		);
-	return {
-		apiClient: {
-			listCustomers: vi.fn(async () => device.customers),
-			listSars: vi.fn(async () => []),
-			listReviewMatches: vi.fn(async (params) =>
-				fits(params).slice(0, ROWS_SHOWN),
-			),
-			countReviewMatches: vi.fn(async (params) => fits(params).length),
-			resolveReviewMatch: vi.fn(async (id, resolution_status) => {
-				device.matches = device.matches.map((match) =>
-					match.match_id === id ? { ...match, resolution_status } : match,
-				);
-				return device.matches.find(({ match_id }) => match_id === id);
-			}),
-		},
-	};
-});
+vi.mock("../lib/api", () => ({
+	apiClient: {
+		listCustomers: vi.fn(async () => device.customers),
+		listSars: vi.fn(async () => []),
+		listReviewMatches: vi.fn(async () => device.matches),
+		resolveReviewMatch: vi.fn(async (id, resolution_status) => {
+			device.matches = device.matches.map((match) =>
+				match.match_id === id ? { ...match, resolution_status } : match,
+			);
+			return device.matches.find(({ match_id }) => match_id === id);
+		}),
+	},
+}));
 
 function customer(
 	reference: string,
@@ -138,12 +121,22 @@ function openReview(): void {
 
 const tab = (name: RegExp) => screen.getByRole("tab", { name });
 
+/** Keeps the check running until the returned function is called. */
+function holdTheCheck(): () => Promise<void> {
+	let end!: () => void;
+	device.checking = new Promise((resolve) => {
+		end = resolve;
+	});
+	return () => act(async () => end());
+}
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	Object.assign(device, {
 		customers: [customer("C-1", OLDER_APP), customer("C-2", NOW)],
 		matches: [match("C-2")],
 		finds: [],
+		drops: 0,
 		engineStarted: false,
 		checking: Promise.resolve(),
 	});
@@ -151,10 +144,7 @@ beforeEach(() => {
 
 describe("ReviewBoardPage — when a customer is due for a check", () => {
 	it("starts it, says so, and shows what it found", async () => {
-		let end!: () => void;
-		device.checking = new Promise((resolve) => {
-			end = resolve;
-		});
+		const endTheCheck = holdTheCheck();
 		device.finds = [match("C-1")];
 		openReview();
 		expect(await screen.findByText("Checking 1 customer…")).toBeInTheDocument();
@@ -163,7 +153,7 @@ describe("ReviewBoardPage — when a customer is due for a check", () => {
 		expect(screen.queryByText(/No full check/)).toBeNull();
 		expect(tab(/Needs review/)).toHaveTextContent("1");
 
-		await act(async () => end());
+		await endTheCheck();
 		expect(await screen.findByText("C-1")).toBeInTheDocument();
 		expect(tab(/Needs review/)).toHaveTextContent("2");
 		expect(screen.queryByText(/^Checking/)).toBeNull();
@@ -171,6 +161,21 @@ describe("ReviewBoardPage — when a customer is due for a check", () => {
 			screen.getByText(/^We now compare names more carefully\. We checked 2/),
 		).toBeInTheDocument();
 		expect(screen.queryByRole("link", { name: "Go to Review" })).toBeNull();
+	});
+
+	it("goes back to the last page there is when the one on the screen is gone", async () => {
+		const endTheCheck = holdTheCheck();
+		device.matches = Array.from({ length: 51 }, (_, i) => match(`M-${i}`));
+		device.drops = 2;
+		openReview();
+		await screen.findByText("M-0");
+		fireEvent.click(screen.getByText("Next"));
+		expect(screen.getByText("M-50")).toBeInTheDocument();
+		expect(screen.queryByText("M-2")).toBeNull();
+
+		await endTheCheck();
+		expect(await screen.findByText("M-2")).toBeInTheDocument();
+		expect(screen.getByText("M-50")).toBeInTheDocument();
 	});
 
 	it("never starts the engine when nobody is", async () => {
@@ -182,36 +187,8 @@ describe("ReviewBoardPage — when a customer is due for a check", () => {
 	});
 });
 
-describe("ReviewBoardPage — numbers", () => {
-	beforeEach(() => {
-		device.customers = [customer("C-1", NOW)];
-		device.matches = Array.from({ length: 250 }, (_, index) =>
-			match(`M-${index}`, { tier: index < 120 ? "STRONG" : "POSSIBLE" }),
-		);
-	});
-
-	it("count every match, and say when the table shows only the first ones", async () => {
-		openReview();
-		expect(
-			await screen.findByRole("heading", { name: "Matches (250)" }),
-		).toBeInTheDocument();
-		expect(
-			screen.getByText("Only the first 100 are shown here."),
-		).toBeInTheDocument();
-		expect(tab(/All cases/)).toHaveTextContent("250");
-		expect(tab(/Needs review/)).toHaveTextContent("250");
-		expect(tab(/Strong hits/)).toHaveTextContent("120");
-	});
-
-	it("follow every decision", async () => {
-		openReview();
-		const row = (await screen.findByText("M-0")).closest("tr") as HTMLElement;
-		fireEvent.click(within(row).getByRole("button", { name: "Resolve" }));
-		await waitFor(() => expect(tab(/Needs review/)).toHaveTextContent("249"));
-		expect(tab(/All cases/)).toHaveTextContent("250");
-	});
-
-	it("do not hide that a check found more than it could show", async () => {
+describe("ReviewBoardPage — when a check found more than it could show", () => {
+	it("says so above the matches", async () => {
 		device.customers = [customer("C-1", NOW, 25), customer("C-2", NOW)];
 		openReview();
 		const note = await waitFor(() => {

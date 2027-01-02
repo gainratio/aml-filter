@@ -6,7 +6,6 @@ import {
 } from "../errors";
 import type { FinishedCheck, ReviewRow, TieredMatch } from "../types";
 import {
-	countReviewMatches,
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
@@ -237,7 +236,7 @@ describe("storeCheck, first check", () => {
 		});
 		recheck(customer.customer_id, [makeTiered()]);
 		deleteCustomer(db, customer.customer_id);
-		expect(listReviewMatches(db, {})).toHaveLength(0);
+		expect(listReviewMatches(db)).toHaveLength(0);
 	});
 
 	it("deleting the customer also erases its audit events and reviewer notes", () => {
@@ -293,33 +292,50 @@ describe("storeCheck, first check", () => {
 });
 
 describe("listReviewMatches", () => {
-	it("filters by tier and resolution status, strongest first (review.py:117–139)", () => {
-		const customer = createCustomer(db, {
+	it("lists every match of every customer, the strongest first", () => {
+		// It used to stop at 100: whoever came after that was shown to nobody.
+		const perCustomer = Array.from({ length: 50 }, (_, index) =>
+			makeTiered({ ofac_entity_id: `e-${index}`, score: index / 50 }),
+		);
+		for (const reference of ["R-1", "R-2", "R-3"]) {
+			const { customer_id } = createCustomer(db, {
+				customer_reference: reference,
+				name: "Ann",
+			});
+			recheck(customer_id, perCustomer);
+		}
+
+		const scores = listReviewMatches(db).map((row) => row.match_score);
+
+		expect(scores).toHaveLength(150);
+		expect(scores).toEqual([...scores].sort((a, b) => b - a));
+	});
+
+	it("says for each match whether it changed since somebody decided", () => {
+		const { customer_id } = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		recheck(customer.customer_id, [
-			makeTiered({ ofac_entity_id: "e-strong", score: 0.9, tier: "STRONG" }),
-			makeTiered({ ofac_entity_id: "e-weak", score: 0.3, tier: "WEAK" }),
-			makeTiered({
-				ofac_entity_id: "e-possible",
-				score: 0.7,
-				tier: "POSSIBLE",
-			}),
+		const [first] = recheck(customer_id, [
+			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
 		]);
-		const all = listReviewMatches(db, {});
-		expect(all.map((r) => r.ofac_entity_id)).toEqual([
-			"e-strong",
-			"e-possible",
-			"e-weak",
+		if (first === undefined) throw new Error("row missing");
+		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice");
+		recheck(customer_id, [
+			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
+			makeTiered({ ofac_entity_id: "e-b", material_fingerprint: "fp3" }),
 		]);
-		expect(listReviewMatches(db, { tier: "STRONG" })).toHaveLength(1);
 
-		const [strong] = listReviewMatches(db, { tier: "STRONG" });
-		if (strong === undefined) throw new Error("row missing");
-		resolveMatch(db, strong.match_id, "TRUE_POSITIVE");
-		expect(listReviewMatches(db, { resolutionStatus: "PENDING" })).toHaveLength(
-			2,
+		const states = listReviewMatches(db).map((row) => [
+			row.ofac_entity_id,
+			row.review_state,
+		]);
+
+		expect(new Map(states as [string, string][])).toEqual(
+			new Map([
+				["e-a", "CHANGED"],
+				["e-b", "CURRENT"],
+			]),
 		);
 	});
 
@@ -338,9 +354,7 @@ describe("listReviewMatches", () => {
 		]);
 		const order = ["e-maduro", "e-stranger"];
 		expect(stored.map((r) => r.ofac_entity_id)).toEqual(order);
-		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual(
-			order,
-		);
+		expect(listReviewMatches(db).map((r) => r.ofac_entity_id)).toEqual(order);
 		expect(stored.map((r) => r.named_as)).toEqual([
 			"MADURO MOROS, Nicolas",
 			null,
@@ -355,36 +369,8 @@ describe("listReviewMatches", () => {
 		recheck(one.customer_id, [makeTiered({ ofac_entity_id: "e-1" })]);
 		recheck(two.customer_id, [makeTiered({ ofac_entity_id: "e-2" })]);
 
-		const rows = listReviewMatches(db, { customerId: two.customer_id });
+		const rows = listReviewMatches(db, two.customer_id);
 		expect(rows.map((r) => r.ofac_entity_id)).toEqual(["e-2"]);
-	});
-});
-
-describe("countReviewMatches", () => {
-	it("counts every match that fits the filters, however many a page shows", () => {
-		const { customer_id } = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		const [first] = recheck(
-			customer_id,
-			Array.from({ length: 101 }, (_, i) =>
-				makeTiered({
-					ofac_entity_id: `e-${i}`,
-					tier: i < 3 ? "STRONG" : "POSSIBLE",
-				}),
-			),
-		);
-		if (first === undefined) throw new Error("row missing");
-		resolveMatch(db, first.match_id, "TRUE_POSITIVE");
-
-		expect(listReviewMatches(db, {})).toHaveLength(100);
-		expect(countReviewMatches(db, {})).toBe(101);
-		expect(countReviewMatches(db, { tier: "STRONG" })).toBe(3);
-		expect(countReviewMatches(db, { needsReview: true })).toBe(100);
-		expect(countReviewMatches(db, { resolutionStatus: "TRUE_POSITIVE" })).toBe(
-			1,
-		);
 	});
 });
 
@@ -416,6 +402,7 @@ describe("resolveMatch", () => {
 		const [row] = recheck(customer.customer_id, [makeTiered()]);
 		if (row === undefined) throw new Error("row missing");
 		resolveMatch(db, row.match_id, "FALSE_POSITIVE", "alice", "noise");
+
 		const flipped = resolveMatch(db, row.match_id, "TRUE_POSITIVE");
 
 		expect(flipped).toMatchObject({
@@ -530,9 +517,7 @@ describe("storeCheck, later checks", () => {
 		expect(after.map((r) => r.ofac_entity_id)).toEqual(["e-a"]);
 		expect(after[0]?.resolution_status).toBe("FALSE_POSITIVE");
 		// e-b is gone entirely.
-		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual([
-			"e-a",
-		]);
+		expect(listReviewMatches(db).map((r) => r.ofac_entity_id)).toEqual(["e-a"]);
 	});
 
 	it("with an empty array clears ALL of a customer's matches", () => {
@@ -546,7 +531,7 @@ describe("storeCheck, later checks", () => {
 		]);
 		const after = recheck(customer.customer_id, []);
 		expect(after).toHaveLength(0);
-		expect(listReviewMatches(db, {})).toHaveLength(0);
+		expect(listReviewMatches(db)).toHaveLength(0);
 	});
 
 	it("only affects the target customer — a second customer's matches are untouched", () => {
@@ -557,7 +542,7 @@ describe("storeCheck, later checks", () => {
 
 		recheck(one.customer_id, []);
 
-		const twoRows = listReviewMatches(db, {}).filter(
+		const twoRows = listReviewMatches(db).filter(
 			(r) => r.customer_id === two.customer_id,
 		);
 		expect(twoRows.map((r) => r.ofac_entity_id)).toEqual(["e-2"]);
@@ -581,7 +566,7 @@ describe("storeCheck, later checks", () => {
 			listVersion: "DEMO_SDN@v2",
 		});
 		expect(() => storeCheck(db, check)).toThrow();
-		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual([
+		expect(listReviewMatches(db).map((r) => r.ofac_entity_id)).toEqual([
 			"e-existing",
 		]);
 		expect(getCustomer(db, customer.customer_id)).toEqual(before);
@@ -619,9 +604,7 @@ describe("storeCheck speaks only for the lists that were searched", () => {
 
 	it("keeps an EU match, untouched, when a later check searches the US list only", () => {
 		const id = customerOnTwoLists();
-		const before = listReviewMatches(db, {}).find(
-			(row) => row.source_list === EU,
-		);
+		const before = listReviewMatches(db).find((row) => row.source_list === EU);
 
 		const after = recheck(id, [], [US]);
 
@@ -957,52 +940,6 @@ describe("storeCheck re-review (material fingerprint)", () => {
 	});
 });
 
-describe("listReviewMatches filters (review_state + needsReview)", () => {
-	function seedTwo(): string {
-		const customer = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		const id = customer.customer_id;
-		const [a] = recheck(id, [
-			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
-		]);
-		if (a === undefined) throw new Error("row missing");
-		// Dispose e-a, then CHANGE its fingerprint so it becomes CHANGED.
-		resolveMatch(db, a.match_id, "FALSE_POSITIVE", "alice");
-		recheck(id, [
-			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
-			makeTiered({ ofac_entity_id: "e-b", material_fingerprint: "fp3" }),
-		]);
-		return id;
-	}
-
-	it("filters to review_state = CHANGED", () => {
-		seedTwo();
-		const rows = listReviewMatches(db, { reviewState: "CHANGED" });
-		expect(rows.map((r) => r.ofac_entity_id)).toEqual(["e-a"]);
-		expect(rows[0]?.review_state).toBe("CHANGED");
-	});
-
-	it("needsReview returns PENDING OR CHANGED matches", () => {
-		seedTwo();
-		// e-a: dispositioned FALSE_POSITIVE but CHANGED; e-b: PENDING. Both qualify.
-		const rows = listReviewMatches(db, { needsReview: true });
-		expect(new Set(rows.map((r) => r.ofac_entity_id))).toEqual(
-			new Set(["e-a", "e-b"]),
-		);
-	});
-
-	it("exposes review_state on every ReviewRow", () => {
-		const customer = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		recheck(customer.customer_id, [makeTiered({ ofac_entity_id: "e" })]);
-		expect(listReviewMatches(db, {})[0]?.review_state).toBe("CURRENT");
-	});
-});
-
 describe("createCustomer check-then-insert race", () => {
 	it("maps a db-level UNIQUE reference violation to DuplicateReferenceError", () => {
 		createCustomer(db, { customer_reference: "REF-RACE", name: "A" });
@@ -1154,7 +1091,7 @@ describe("a check is stored only while it still holds", () => {
 				clearedHits: 0,
 			});
 			expect(getCustomer(db, id)).toEqual(changed);
-			expect(listReviewMatches(db, {})).toEqual([]);
+			expect(listReviewMatches(db)).toEqual([]);
 		},
 	);
 
@@ -1222,7 +1159,7 @@ describe("storeCheck counts what it changed", () => {
 
 	it("new matches, and undecided ones that no longer fit and went", () => {
 		const id = customerWith("stays", "goes", "was decided, so it stays");
-		const decided = listReviewMatches(db, {}).find(
+		const decided = listReviewMatches(db).find(
 			(row) => row.ofac_entity_id === "was decided, so it stays",
 		);
 		if (decided === undefined) throw new Error("row missing");

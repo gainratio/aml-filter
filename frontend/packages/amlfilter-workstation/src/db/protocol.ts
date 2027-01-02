@@ -10,7 +10,6 @@ import type {
 	CustomerRow,
 	FinishedCheck,
 	MatchEvent,
-	ReviewFilters,
 	ReviewRow,
 } from "../types";
 
@@ -49,9 +48,10 @@ export type DbRequest =
 			readonly check: FinishedCheck;
 	  }
 	| {
-			readonly kind: "listReviewMatches" | "countReviewMatches";
+			readonly kind: "listReviewMatches";
 			readonly id: number;
-			readonly filters: ReviewFilters;
+			/** Left out: every customer's. */
+			readonly customerId: string | undefined;
 	  }
 	| {
 			readonly kind: "resolveMatch";
@@ -103,7 +103,6 @@ export type DbResponse =
 	| DbOk<"deleteCustomer", null>
 	| DbOk<"storeCheck", CheckOutcome | null>
 	| DbOk<"listReviewMatches", ReadonlyArray<ReviewRow>>
-	| DbOk<"countReviewMatches", number>
 	| DbOk<"resolveMatch", ReviewRow>
 	| DbOk<"getMatchEvents", ReadonlyArray<MatchEvent>>
 	| DbOk<"getSetting", string | null>

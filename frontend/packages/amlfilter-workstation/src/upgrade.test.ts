@@ -111,7 +111,7 @@ describe("a customer an earlier version of the app checked", () => {
 	});
 
 	function matches(): ReadonlyArray<ReviewRow> {
-		return operations.listReviewMatches(db, { customerId: CUSTOMER });
+		return operations.listReviewMatches(db, CUSTOMER);
 	}
 
 	function open(): ReadonlyArray<ReviewRow> {

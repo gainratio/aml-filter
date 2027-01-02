@@ -3,7 +3,6 @@
 // would repeat the rules it is there to test.
 
 import {
-	countReviewMatches,
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
@@ -41,8 +40,7 @@ export function storeOver(db: SqlDatabase): WorkstationStore {
 			updateCustomer(db, customerId, patch),
 		deleteCustomer: async (customerId) => deleteCustomer(db, customerId),
 		storeCheck: async (check) => storeCheck(db, check),
-		listReviewMatches: async (filters) => listReviewMatches(db, filters),
-		countReviewMatches: async (filters) => countReviewMatches(db, filters),
+		listReviewMatches: async (customerId) => listReviewMatches(db, customerId),
 		resolveMatch: async (...decision) => resolveMatch(db, ...decision),
 		getMatchEvents: async (matchId) => getMatchEvents(db, matchId),
 		getSetting: async (key) => getSetting(db, key),

@@ -11,7 +11,6 @@ import type {
 	CustomerRow,
 	FinishedCheck,
 	MatchEvent,
-	ReviewFilters,
 	ReviewRow,
 	WorkstationStore,
 } from "../types";
@@ -109,20 +108,12 @@ export class DbClient implements WorkstationStore {
 	}
 
 	public listReviewMatches(
-		filters: ReviewFilters,
+		customerId?: string,
 	): Promise<ReadonlyArray<ReviewRow>> {
 		return this.#call({
 			kind: "listReviewMatches",
 			id: this.#allocId(),
-			filters,
-		});
-	}
-
-	public countReviewMatches(filters: ReviewFilters): Promise<number> {
-		return this.#call({
-			kind: "countReviewMatches",
-			id: this.#allocId(),
-			filters,
+			customerId,
 		});
 	}
 

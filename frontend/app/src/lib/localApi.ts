@@ -14,7 +14,6 @@ import type {
 	MatchEvent,
 	RescanService,
 	RescanSummary,
-	ReviewFilters,
 	ReviewRow,
 	ScreeningConfig,
 	ThresholdOverrides,
@@ -34,7 +33,6 @@ import type {
 	CustomerResponse,
 	CustomerUpdateRequest,
 	ReviewMatch,
-	ReviewMatchListParams,
 	ReviewResolutionStatus,
 	ReviewResolveBody,
 	SarRecord,
@@ -112,13 +110,6 @@ function toReviewMatch(row: ReviewRow): ReviewMatch {
 		reasons: row.reasons,
 		explanation: row.explanation,
 	};
-}
-
-function toReviewFilters(params: ReviewMatchListParams = {}): ReviewFilters {
-	const { resolution_status, ...filters } = params;
-	return resolution_status === undefined
-		? filters
-		: { ...filters, resolutionStatus: resolution_status };
 }
 
 /** True when both are equally strict for every single list. */
@@ -212,19 +203,9 @@ export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
 	}
 
 	// --- slice: review board ---------------------------------------------------
-	public async listReviewMatches(
-		params?: ReviewMatchListParams,
-	): Promise<ReviewMatch[]> {
+	public async listReviewMatches(): Promise<ReviewMatch[]> {
 		const { store } = await this.#services();
-		const rows = await store.listReviewMatches(toReviewFilters(params));
-		return rows.map(toReviewMatch);
-	}
-
-	public async countReviewMatches(
-		params?: ReviewMatchListParams,
-	): Promise<number> {
-		const { store } = await this.#services();
-		return store.countReviewMatches(toReviewFilters(params));
+		return (await store.listReviewMatches()).map(toReviewMatch);
 	}
 
 	public async resolveReviewMatch(
