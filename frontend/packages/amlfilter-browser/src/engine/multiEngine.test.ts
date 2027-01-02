@@ -123,6 +123,28 @@ describe("MultiListScreeningEngine — cross-list aggregation", () => {
 		expect(res.matches).toHaveLength(1);
 	});
 
+	it("puts a full-name match of any list before a lookalike, and counts what the limit left out", async () => {
+		const engine = createMultiListScreeningEngine(
+			[
+				buildLoadedWatchlist(oneEntityList("A", "v1", "A:1", "ivan fakov")),
+				buildLoadedWatchlist(
+					oneEntityList("B", "v1", "B:1", "ivan petrovich fako"),
+				),
+				buildLoadedWatchlist(oneEntityList("C", "v1", "C:1", "ivan fakos")),
+			],
+			axisZeroEmbedder(),
+			DEFAULT,
+		);
+		const all = await engine.screen({ name: "ivan fako" });
+		expect(all.matches.map((m) => m.entity_id)[0]).toBe("B:1");
+		expect(all.matches[1]?.score).toBeGreaterThan(all.matches[0]?.score ?? 1);
+		expect(all.left_out).toBe(0);
+
+		const first = await engine.screen({ name: "ivan fako", k: 1 });
+		expect(first.matches.map((m) => m.entity_id)).toEqual(["B:1"]);
+		expect(first.left_out).toBe(2);
+	});
+
 	it("aggregates list_versions_used across every list that hit", async () => {
 		const a = buildLoadedWatchlist(
 			oneEntityList("A", "va", "A:1", "ivan fako"),
@@ -178,7 +200,7 @@ describe("MultiListScreeningEngine — lists_searched", () => {
 });
 
 describe("MultiListScreeningEngine — per-list thresholds", () => {
-	it("a strict per-list bar suppresses that list but not another list's hit", async () => {
+	it("a strict per-list bar hides that list's lookalikes, never a name as listed", async () => {
 		const a = buildLoadedWatchlist(
 			oneEntityList("A", "v1", "A:1", "ivan fako"),
 		);
@@ -195,10 +217,12 @@ describe("MultiListScreeningEngine — per-list thresholds", () => {
 			axisZeroEmbedder(),
 			thresholds,
 		);
-		const res = await engine.screen({ name: "ivan fako" });
-		const ids = res.matches.map((m) => m.entity_id);
-		expect(ids).toContain("A:1"); // A's strong hit survives
-		expect(ids).not.toContain("B:1"); // B's hit suppressed by its strict bar
+		// A lookalike, so the bar decides.
+		const similar = await engine.screen({ name: "ivan fakov" });
+		expect(similar.matches.map((m) => m.entity_id)).toEqual(["A:1"]);
+		// The name itself, so no bar may hide it.
+		const listed = await engine.screen({ name: "ivan fako" });
+		expect(listed.matches.map((m) => m.entity_id)).toEqual(["A:1", "B:1"]);
 	});
 });
 

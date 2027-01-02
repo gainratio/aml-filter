@@ -18,6 +18,7 @@ export function importedCustomer(
 		screening_entity_id: null,
 		screened_at: null,
 		screened_list_version: null,
+		matches_left_out: 0,
 		created_at: "2026-07-19T10:00:00Z",
 		updated_at: "2026-07-19T10:00:00Z",
 		...overrides,

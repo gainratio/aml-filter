@@ -8,7 +8,7 @@
 
 import type { SqlDatabase } from "./sqlite";
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const MIGRATION_V1: ReadonlyArray<string> = [
 	`CREATE TABLE customers (
@@ -50,7 +50,7 @@ const MIGRATION_V1: ReadonlyArray<string> = [
 // match_events audit ledger (explicit customer deletion erases its rows).
 // review_state defaults CURRENT so every pre-existing row backfills to "clean";
 // material_fingerprint is nullable so migrated rows are flagged "never seen a
-// fingerprint" and adopt one silently on the first replaceMatches (no false
+// fingerprint" and adopt one silently on the next check (no false
 // CHANGED event). match_id is nullable on an event so a SUPPRESSED entity (which
 // has no surviving row) can still be recorded.
 const MIGRATION_V2: ReadonlyArray<string> = [
@@ -121,6 +121,15 @@ const MIGRATION_V5: ReadonlyArray<string> = [
 	"ALTER TABLE customers ADD COLUMN screened_list_version TEXT",
 ];
 
+// v6 — additive only: which listed name holds every word of the customer's, and how
+// many more matches the last check found than it handed over. Older rows know
+// neither. Everybody checked before this version is checked again all the same,
+// because those proofs were made by an older rule for names (see proof.ts).
+const MIGRATION_V6: ReadonlyArray<string> = [
+	"ALTER TABLE kyc_matches ADD COLUMN named_as TEXT",
+	"ALTER TABLE customers ADD COLUMN matches_left_out INTEGER NOT NULL DEFAULT 0",
+];
+
 /** Ordered migration ledger: index i holds the step that takes vi → v(i+1). */
 const MIGRATIONS: ReadonlyArray<ReadonlyArray<string>> = [
 	MIGRATION_V1,
@@ -128,6 +137,7 @@ const MIGRATIONS: ReadonlyArray<ReadonlyArray<string>> = [
 	MIGRATION_V3,
 	MIGRATION_V4,
 	MIGRATION_V5,
+	MIGRATION_V6,
 ];
 
 function currentVersion(db: SqlDatabase): number {

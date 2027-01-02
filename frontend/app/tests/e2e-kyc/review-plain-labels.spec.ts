@@ -8,7 +8,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
  * rendered text of the main region. The codes (OFAC_SDN, FALSE_POSITIVE, …) must
  * stay the data (option values, exports) and never reach the screen. The
  * disposition select must also show its chosen option in full at a laptop and a
- * phone width (it used to clip to "FALSE_POSI").
+ * phone width (it used to clip to "FALSE_POSI"). The name typed is the listed
+ * name, so no decision is chosen beforehand.
  */
 
 const SANCTIONED_NAME = "Ivan Fakovich";
@@ -107,8 +108,12 @@ test("the Review board shows plain words, never raw codes", async ({
 	const disposition = row.getByRole("combobox", {
 		name: new RegExp(`Disposition for ${CUSTOMER_REF}`),
 	});
-	await expect(disposition).toHaveValue("FALSE_POSITIVE");
-	await expect(disposition.locator("option:checked")).toHaveText("Not a match");
+	const chosen = disposition.locator("option:checked");
+	await expect(chosen).toHaveText("Choose a decision");
+	await expect(row.getByRole("button", { name: "Resolve" })).toBeDisabled();
+	await expectSelectFullyVisible(disposition);
+	await disposition.selectOption("FALSE_POSITIVE");
+	await expect(chosen).toHaveText("Not a match");
 
 	await expectSelectFullyVisible(disposition);
 	await page.setViewportSize({ width: 390, height: 844 });

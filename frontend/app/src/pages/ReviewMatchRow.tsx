@@ -3,6 +3,8 @@
  * expandable scoring evidence + append-only audit trail drawer.
  */
 
+import type { TFunction } from "i18next";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
 	MatchEvent,
@@ -12,6 +14,8 @@ import type {
 	ReviewResolutionStatus,
 	SarRecord,
 } from "../lib/api";
+import { olderMatchSentences } from "../lib/coverageText";
+import { olderMatches } from "../lib/listCoverage";
 import {
 	listName,
 	matchEventLabel,
@@ -19,7 +23,8 @@ import {
 	resolutionLabel,
 	tierLabel,
 } from "../lib/plainLabels";
-import { plainExplanation } from "./plainExplanation";
+import { isOpen } from "../lib/reviewQueues";
+import { matchExplanation } from "./plainExplanation";
 
 const REVIEW_NAMESPACES = ["review", "common"] as const;
 
@@ -32,7 +37,8 @@ const DISPOSITIONS: ReviewDisposition[] = [
 export const TABLE_COLUMN_COUNT = 9;
 
 export interface ResolveDraft {
-	disposition: ReviewDisposition;
+	/** Empty until somebody chooses, where nothing is suggested. */
+	disposition: ReviewDisposition | "";
 	reviewer_id: string;
 	review_notes: string;
 }
@@ -56,12 +62,6 @@ function statusBadgeClass(status: ReviewResolutionStatus): string {
 	return "badge badge-muted";
 }
 
-function needsAction(match: ReviewMatch): boolean {
-	return (
-		match.resolution_status === "PENDING" || match.review_state === "CHANGED"
-	);
-}
-
 function canFileSar(match: ReviewMatch): boolean {
 	return match.tier === "STRONG" || match.resolution_status === "TRUE_POSITIVE";
 }
@@ -73,10 +73,14 @@ function formatEventAt(at: string): string {
 
 export interface MatchRowProps {
 	match: ReviewMatch;
+	/** The lists this customer's last check went through; null when unknown. */
+	searched: ReadonlyArray<string> | null;
 	draft: ResolveDraft;
 	filedSar?: SarRecord | undefined;
 	onChange: (field: keyof ResolveDraft, value: string) => void;
 	onResolve: () => void;
+	/** The reviewer called off a change of a decision that stands. */
+	onCancel: () => void;
 	onOpenSarModal: (match: ReviewMatch) => void;
 	historyOpen: boolean;
 	history: HistoryEntry | undefined;
@@ -85,10 +89,12 @@ export interface MatchRowProps {
 
 export function MatchRow({
 	match,
+	searched,
 	draft,
 	filedSar,
 	onChange,
 	onResolve,
+	onCancel,
 	onOpenSarModal,
 	historyOpen,
 	history,
@@ -114,6 +120,11 @@ export function MatchRow({
 				</td>
 				<td>
 					<div className="review-entity-name">{match.sanctioned_name}</div>
+					{match.named_as !== null && (
+						<div className="text-sm">
+							{t("card.namedAs", { name: match.named_as })}
+						</div>
+					)}
 				</td>
 				<td>
 					<span className="badge badge-muted">
@@ -146,6 +157,13 @@ export function MatchRow({
 							</span>
 						</div>
 					)}
+					{olderMatchSentences(olderMatches([match], searched), t).map(
+						(sentence) => (
+							<div key={sentence} className="mt-sm text-sm">
+								{sentence}
+							</div>
+						),
+					)}
 					{filedSar && (
 						<div className="mt-sm">
 							<span className="badge badge-danger">
@@ -166,16 +184,13 @@ export function MatchRow({
 					)}
 				</td>
 				<td className="table-cell-right">
-					{needsAction(match) ? (
-						<ResolveControls
-							match={match}
-							draft={draft}
-							onChange={onChange}
-							onResolve={onResolve}
-						/>
-					) : (
-						<span className="text-muted text-sm">{t("card.resolved")}</span>
-					)}
+					<Decision
+						match={match}
+						draft={draft}
+						onChange={onChange}
+						onResolve={onResolve}
+						onCancel={onCancel}
+					/>
 				</td>
 				<td className="table-cell-right">
 					<div className="review-row-actions">
@@ -221,7 +236,8 @@ function HistoryDrawer({
 }) {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
 	const reasons = match.reasons ?? [];
-	const hasEvidence = reasons.length > 0 || Boolean(match.explanation);
+	const explanation = matchExplanation(match, t);
+	const hasEvidence = reasons.length > 0 || explanation !== null;
 
 	return (
 		<div className="review-drawer-grid">
@@ -230,10 +246,8 @@ function HistoryDrawer({
 					<h4 className="review-drawer-title">
 						{t("evidence.signalsHeading")}
 					</h4>
-					{match.explanation && (
-						<p className="text-sm mb-sm">
-							{plainExplanation(match.explanation, t)}
-						</p>
+					{explanation !== null && (
+						<p className="text-sm mb-sm">{explanation}</p>
 					)}
 					{reasons.length > 0 && (
 						<div className="review-signal-chips">
@@ -272,21 +286,28 @@ function HistoryDrawer({
 	);
 }
 
+/** The decision before and after an event, said once when it stayed the same. */
+function decisionText(
+	{ from_status, to_status }: MatchEvent,
+	t: TFunction,
+): string {
+	if (from_status === null && to_status === null) return "";
+	const inWords = (code: string | null) =>
+		code === null ? t("history.unknownStatus") : resolutionLabel(code, t);
+	return from_status === to_status
+		? t("history.unchanged", { status: inWords(to_status) })
+		: t("history.transition", {
+				from: inWords(from_status),
+				to: inWords(to_status),
+			});
+}
+
 function HistoryItem({ event }: { event: MatchEvent }) {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
-	const statusText = (code: string | null): string =>
-		code ? resolutionLabel(code, t) : t("history.unknownStatus");
-	const transition =
-		event.from_status || event.to_status
-			? t("history.transition", {
-					from: statusText(event.from_status),
-					to: statusText(event.to_status),
-				})
-			: "";
 	return (
 		<li>
 			<strong>{matchEventLabel(event.event_type, t)}</strong>
-			{transition}
+			{decisionText(event, t)}
 			{t("history.separator")}
 			{formatEventAt(event.at)}
 			{event.reviewer_id && (
@@ -305,17 +326,50 @@ function HistoryItem({ event }: { event: MatchEvent }) {
 	);
 }
 
+type DecisionProps = Pick<
+	MatchRowProps,
+	"match" | "draft" | "onChange" | "onResolve" | "onCancel"
+>;
+
+/** The form while somebody has to decide, and afterwards the way back to it. */
+function Decision({ onCancel, ...form }: DecisionProps) {
+	const { t } = useTranslation(REVIEW_NAMESPACES);
+	const [changing, setChanging] = useState(false);
+	const { match, onResolve } = form;
+	if (isOpen(match)) return <ResolveControls {...form} />;
+	if (!changing) {
+		const ref = match.customer_reference ?? match.match_id;
+		return (
+			<button
+				type="button"
+				className="btn btn-secondary btn-sm"
+				aria-label={t("resolve.changeAria", { ref })}
+				onClick={() => setChanging(true)}
+			>
+				{t("resolve.change")}
+			</button>
+		);
+	}
+	const closeAfter = (action: () => void) => () => {
+		setChanging(false);
+		action();
+	};
+	return (
+		<ResolveControls
+			{...form}
+			onResolve={closeAfter(onResolve)}
+			onCancel={closeAfter(onCancel)}
+		/>
+	);
+}
+
 function ResolveControls({
 	match,
 	draft,
 	onChange,
 	onResolve,
-}: {
-	match: ReviewMatch;
-	draft: ResolveDraft;
-	onChange: (field: keyof ResolveDraft, value: string) => void;
-	onResolve: () => void;
-}) {
+	onCancel,
+}: Omit<DecisionProps, "onCancel"> & { onCancel?: () => void }) {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
 	const ref = match.customer_reference ?? match.match_id;
 	return (
@@ -329,6 +383,11 @@ function ResolveControls({
 					}
 					className="form-select review-resolve-select"
 				>
+					{draft.disposition === "" && (
+						<option value="" disabled>
+							{t("resolve.choose")}
+						</option>
+					)}
 					{DISPOSITIONS.map((d) => (
 						<option key={d} value={d}>
 							{resolutionLabel(d, t)}
@@ -338,10 +397,20 @@ function ResolveControls({
 				<button
 					type="button"
 					onClick={onResolve}
+					disabled={draft.disposition === ""}
 					className="btn btn-primary btn-sm"
 				>
 					{t("resolve.submit")}
 				</button>
+				{onCancel && (
+					<button
+						type="button"
+						onClick={onCancel}
+						className="btn btn-secondary btn-sm"
+					>
+						{t("resolve.cancel")}
+					</button>
+				)}
 			</div>
 			<div className="resolve-controls__inputs">
 				<input

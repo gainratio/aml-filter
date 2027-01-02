@@ -17,8 +17,8 @@ import {
 	createCustomer,
 	deleteCustomer,
 	getMatchEvents,
-	recordMatches,
 	resolveMatch,
+	storeCheck,
 } from "./operations";
 import { migrate } from "./schema";
 import { openMemoryDatabase, type SqlDatabase } from "./sqlite";
@@ -53,6 +53,7 @@ function makeTiered(overrides: Partial<TieredMatch> = {}): TieredMatch {
 		],
 		explanation: "Match due to: strong vector similarity",
 		material_fingerprint: "fp-default",
+		named_as: null,
 		...overrides,
 	};
 }
@@ -68,7 +69,14 @@ function seedDispositionedMatch(): {
 		customer_reference: "REF-AUDIT",
 		name: "Ivan Fakovich",
 	});
-	const [match] = recordMatches(db, customer.customer_id, [makeTiered()]);
+	const match = storeCheck(db, {
+		customer,
+		settings: {},
+		matches: [makeTiered()],
+		leftOut: 0,
+		searchedLists: ["DEMO_SDN"],
+		listVersion: "DEMO_SDN@v1",
+	})?.matches[0];
 	if (match === undefined) throw new Error("match missing");
 	resolveMatch(
 		db,

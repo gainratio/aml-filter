@@ -21,8 +21,17 @@ const US_ONLY = stampOf([publishedList("OFAC_SDN", TODAY)]);
 const ALL = stampOf(publishedLists(TODAY));
 
 const publishedListsNow = vi.fn();
+/** The lists this device checks against. */
+let inUse = ALL;
 vi.mock("../lib/workstation", () => ({
-	workstation: vi.fn(async () => ({ publishedLists: publishedListsNow })),
+	workstation: vi.fn(async () => ({
+		publishedLists: publishedListsNow,
+		versionInUse: async (published: unknown) =>
+			published === null ? null : inUse,
+		engineBoot: async () => {
+			throw new Error("the engine cannot start here");
+		},
+	})),
 }));
 vi.mock("../lib/api", () => ({
 	apiClient: {
@@ -52,7 +61,33 @@ function checkedAgainst(
 	);
 }
 
+/** An open match of customer `number` in {@link checkedAgainst}, on the US list. */
+function match(
+	number: string,
+	overrides: Partial<ReviewMatch> = {},
+): ReviewMatch {
+	return {
+		match_id: `m-${number}`,
+		tier: "STRONG",
+		match_score: 0.95,
+		match_type: "NAME",
+		resolution_status: "PENDING",
+		reviewer_id: null,
+		review_notes: null,
+		detected_at: "2027-01-01T10:00:00Z",
+		customer_id: `cust-${number}`,
+		customer_reference: `REF-${number}`,
+		customer_name: "Ivan Fakovich",
+		sanctioned_name: "Ivan Fakovich",
+		source_list: "OFAC_SDN",
+		review_state: "CURRENT",
+		named_as: null,
+		...overrides,
+	};
+}
+
 beforeEach(() => {
+	inUse = ALL;
 	vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
 	publishedListsNow.mockResolvedValue(publishedLists(TODAY));
 	mockClient.listReviewMatches.mockResolvedValue([]);
@@ -75,14 +110,15 @@ const note = () => document.querySelector<HTMLElement>(".coverage-note");
 
 describe("ReviewBoardPage — what an empty board is worth", () => {
 	it("says how many customers had no full check, why, and where to fix it", async () => {
+		inUse = US_ONLY;
 		mockClient.listCustomers.mockResolvedValue(
-			checkedAgainst([US_ONLY, US_ONLY, ALL]),
+			checkedAgainst([US_ONLY, US_ONLY]),
 		);
 		await openBoard();
 		await waitFor(() => expect(note()).not.toBeNull());
 		expect(note()).toHaveTextContent("Not a full check");
 		expect(note()).toHaveTextContent(
-			"No full check for 2 of 3 customers, so a match may be missing here.",
+			"No full check for 2 of 2 customers, so a match may be missing here.",
 		);
 		expect(note()).toHaveTextContent(
 			"The UN, EU and UK lists were not searched.",
@@ -92,17 +128,33 @@ describe("ReviewBoardPage — what an empty board is worth", () => {
 		).toHaveAttribute("href", "/customers");
 	});
 
-	it("gives each reason once when customers were checked differently", async () => {
-		const old = stampOf(publishedLists("2026-06-19"));
-		mockClient.listCustomers.mockResolvedValue(
-			checkedAgainst([US_ONLY, null, old]),
-		);
+	it("says so when the lists themselves are old", async () => {
+		const old = publishedLists("2026-06-19");
+		inUse = stampOf(old);
+		publishedListsNow.mockResolvedValue(old);
+		mockClient.listCustomers.mockResolvedValue(checkedAgainst([inUse]));
 		await openBoard();
 		await waitFor(() => expect(note()).not.toBeNull());
-		expect(note()).toHaveTextContent("3 of 3 customers");
-		expect(note()).toHaveTextContent("were not searched");
-		expect(note()).toHaveTextContent("We don't know which lists");
 		expect(note()).toHaveTextContent("from 19 June 2026");
+	});
+
+	it("when the check cannot run, says who still needs it, and gives each reason once", async () => {
+		mockClient.listCustomers.mockResolvedValue(
+			checkedAgainst([US_ONLY, US_ONLY, null, ALL]),
+		);
+		await openBoard();
+		expect(
+			await screen.findByRole("button", { name: "Retry" }),
+		).toBeInTheDocument();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(note()).toHaveTextContent("No full check for 3 of 4 customers");
+		expect(note()?.textContent?.match(/Last checked against/g)).toHaveLength(1);
+		expect(note()).toHaveTextContent(
+			"Last checked against US (1 January 2027), not yet against the lists used now.",
+		);
+		expect(note()).toHaveTextContent(
+			"Not checked yet the way we compare names now.",
+		);
 	});
 
 	it("says nothing when every customer was checked against every list", async () => {
@@ -135,27 +187,56 @@ describe("ReviewBoardPage — what an empty board is worth", () => {
 	});
 });
 
+describe("ReviewBoardPage — a match the last check did not find itself", () => {
+	const row = async (reference: string) =>
+		(await screen.findByText(reference)).closest("tr") as HTMLElement;
+	const LEFT_OUT = "Found on the EU list, which the last check did not search.";
+	const GONE = "Not in the results of the last check.";
+
+	beforeEach(() => {
+		inUse = US_ONLY;
+		mockClient.listCustomers.mockResolvedValue(
+			checkedAgainst([US_ONLY, US_ONLY, US_ONLY]),
+		);
+		mockClient.listReviewMatches.mockResolvedValue([
+			match("1", { source_list: "EU_CONSOLIDATED" }),
+			match("2"),
+			match("3", {
+				resolution_status: "TRUE_POSITIVE",
+				review_state: "NOT_FOUND",
+			}),
+		]);
+		render(
+			<MemoryRouter>
+				<ReviewBoardPage />
+			</MemoryRouter>,
+		);
+	});
+
+	it("says why on its row, and nothing on the others", async () => {
+		await waitFor(async () =>
+			expect(await row("REF-1")).toHaveTextContent(LEFT_OUT),
+		);
+		expect(await row("REF-2")).not.toHaveTextContent(/last check/);
+		expect(await row("REF-3")).toHaveTextContent(GONE);
+	});
+
+	it("counts like any other", async () => {
+		await row("REF-1");
+		expect(screen.getByRole("tab", { name: /Needs review/ })).toHaveTextContent(
+			"2",
+		);
+		expect(
+			screen.getByRole("tab", { name: /Confirmed matches/ }),
+		).toHaveTextContent("1");
+	});
+});
+
 describe("ReviewBoardPage — a report about a match", () => {
 	beforeEach(() => {
+		inUse = US_ONLY;
 		mockClient.listCustomers.mockResolvedValue(checkedAgainst([US_ONLY]));
-		mockClient.listReviewMatches.mockResolvedValue([
-			{
-				match_id: "m-1",
-				tier: "STRONG",
-				match_score: 0.95,
-				match_type: "NAME",
-				resolution_status: "PENDING",
-				reviewer_id: null,
-				review_notes: null,
-				detected_at: "2027-01-01T10:00:00Z",
-				customer_id: "cust-1",
-				customer_reference: "REF-1",
-				customer_name: "Ivan Fakovich",
-				sanctioned_name: "Ivan Fakovich",
-				source_list: "OFAC_SDN",
-				review_state: "CURRENT",
-			} satisfies ReviewMatch,
-		]);
+		mockClient.listReviewMatches.mockResolvedValue([match("1")]);
 	});
 
 	async function openReport(): Promise<HTMLElement> {

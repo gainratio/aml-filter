@@ -10,6 +10,7 @@
 import {
 	type BundleSyncStats,
 	type CatalogListInfo,
+	compositeVersion,
 	configFromEnv,
 	EngineRuntime,
 	type OnStage,
@@ -87,8 +88,6 @@ export interface WorkstationDeps {
 export interface WorkstationHandle extends WorkstationServices {
 	/** Kick (or await) the engine bootstrap, streaming boot stages to the UI. */
 	readonly engineBoot: (onStage?: OnStage) => Promise<void>;
-	/** The bidirectional auto-rescan service (Wave 2), over this DB + screener. */
-	readonly rescan: RescanService;
 	/** The loaded watchlist version; null until the engine has bootstrapped. */
 	readonly watchlistVersion: () => string | null;
 	/** False when the lists in use are the saved ones because the website gave no
@@ -97,9 +96,6 @@ export interface WorkstationHandle extends WorkstationServices {
 	/** Cheap signed-manifest poll for the currently PUBLISHED watchlist version
 	 * — what "Check for updates" compares against the loaded version. */
 	readonly fetchPublishedVersion: () => Promise<string>;
-	/** Re-fetch + re-verify the signed watchlist and swap it into the running
-	 * engine (reuses the warm embedder — no second model download). */
-	readonly reloadWatchlist: () => Promise<void>;
 	/** Every list in the signed catalog — the selectable set the Watchlists
 	 * settings section renders a toggle for. Each entry carries its own version,
 	 * entity count and freshness, so the toggle can state how old the list is. */
@@ -107,6 +103,12 @@ export interface WorkstationHandle extends WorkstationServices {
 	/** Every list the website offers, without loading any: for a page that only
 	 * says which lists there are and never starts the engine. */
 	readonly publishedLists: () => Promise<ReadonlyArray<CatalogListInfo>>;
+	/** The stamp a check made now would leave: of the loaded lists or, before that,
+	 * of the `published` copies this device uses. Nothing is loaded for it, so it
+	 * is null when there is neither. */
+	readonly versionInUse: (
+		published: ReadonlyArray<CatalogListInfo> | null,
+	) => Promise<string | null>;
 	/** The currently enabled watchlist ids (stored selection ∩ live catalog;
 	 * constrained/mobile browsers default to OFAC only; desktop keeps all lists). */
 	readonly getEnabledLists: () => Promise<ReadonlyArray<string>>;
@@ -319,13 +321,28 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 			serial(() => deps.runtime.fetchPublishedVersion()),
 		reloadWatchlist: (): Promise<void> =>
 			serial(async () => {
-				// Plain new-publish reload: keep the active selection + thresholds.
+				// Asked at its turn, when a boot that was still running is over. The
+				// first boot reads the settings itself.
+				if (deps.runtime.version() === null) return;
 				await deps.runtime.reload(await currentSelection());
 			}),
 		catalogLists: (): Promise<ReadonlyArray<CatalogListInfo>> =>
 			serial(() => deps.runtime.catalogLists(runtimeConfig)),
 		publishedLists: (): Promise<ReadonlyArray<CatalogListInfo>> =>
 			serial(() => deps.runtime.catalogOnlyLists(runtimeConfig)),
+		versionInUse: async (published) => {
+			const loaded = deps.runtime.version();
+			if (loaded !== null || published === null) return loaded;
+			const ids = published.map(({ id }) => id);
+			const used = await effectiveEnabledIds(store, ids, deps);
+			return compositeVersion(
+				Object.fromEntries(
+					published
+						.filter(({ id }) => used.includes(id))
+						.map(({ id, version }) => [id, version]),
+				),
+			);
+		},
 		getEnabledLists: (): Promise<ReadonlyArray<string>> =>
 			serial(async () => {
 				const catalogIds = await deps.runtime.catalogListIds(runtimeConfig);

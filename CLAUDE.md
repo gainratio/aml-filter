@@ -222,9 +222,10 @@ A **SQLite-WASM/OPFS DB worker** (schema v4, `SCHEMA_VERSION = 4`; tables `custo
 `settings`) holds customers + match history; the workstation supplies onboarding, review,
 tiering, and the **bidirectional rescan** (`rescan.ts`: `screenCustomer(customerId)`,
 `rescanAll()`, `syncWatchlist(version)`). **Review-once / re-review-on-change**:
-`fingerprint.ts` hashes the customer + matched-entity identity fields; `planReplacement`
-(`db/operations.ts`) keeps an unchanged match suppressed with its prior disposition and
-flags a materially-changed one `CHANGED`. `match_events` (`appendEvent`, INSERT-only) is
+`fingerprint.ts` hashes the customer + matched-entity identity fields; `storeCheck`
+(`db/operations.ts`) keeps an unchanged match suppressed with its prior disposition,
+flags a materially-changed one `CHANGED`, never deletes a match somebody decided about,
+and stores nothing when the customer or the strictness changed during the check. `match_events` (`appendEvent`, INSERT-only) is
 the audit trail the review board's History drawer reads; schema v4 enforces that in
 SQLite with two triggers (`match_events_no_update` refuses every UPDATE;
 `match_events_no_delete` refuses a DELETE whose customer still exists), which is why

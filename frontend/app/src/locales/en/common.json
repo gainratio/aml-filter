@@ -98,6 +98,9 @@
 		},
 		"notSearched_one": "The {{lists}} list was not searched.",
 		"notSearched_other": "The {{lists}} lists were not searched.",
+		"foundOnLeftOut_one": "Found on the {{lists}} list, which the last check did not search.",
+		"foundOnLeftOut_other": "Found on the {{lists}} lists, which the last check did not search.",
+		"notFoundAgain": "Not in the results of the last check.",
 		"old_one": "The {{lists}} list is from {{date}} ({{age}} old). People put on the list after that day are not in our copy.",
 		"old_other": "The {{lists}} lists are from {{date}} ({{age}} old). People put on the lists after that day are not in our copy.",
 		"ageUnknown_one": "We can't tell how old the {{lists}} list is.",
@@ -137,7 +140,16 @@
 	"sync": {
 		"noneNewer": "No newer lists yet.",
 		"yours": "Yours are from {{date}}.",
-		"summary": "Re-screened {{scanned}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
+		"newRule": "We now compare names more carefully.",
+		"newLists": "The sanctions lists were updated.",
+		"checkedAgain_one": "We checked {{count}} customer again and found {{found}}.",
+		"checkedAgain_other": "We checked {{count}} customers again and found {{found}}.",
+		"found_zero": "no new possible matches",
+		"found_one": "{{count}} new possible match",
+		"found_other": "{{count}} new possible matches",
+		"cleared_one": "{{count}} undecided match no longer fits and was removed.",
+		"cleared_other": "{{count}} undecided matches no longer fit and were removed.",
+		"decisionsStay": "Your decisions are still there."
 	},
 	"demoFooter": {
 		"sources": "The lists come from the US Treasury (OFAC), the EU, the UN and the UK government. Not legal or compliance advice.",
@@ -156,7 +168,7 @@
 			"loadingModel": "loading the name-matching model…{{detail}}"
 		},
 		"engineStatus": "Screening engine: {{label}}",
-		"watchlistUpdated": "Watchlist updated: re-screened {{count}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
+		"goToReview": "Go to Review"
 	},
 	"cacheRecovery": {
 		"rollbackWarning": "The server offered an older version of the screening lists than the one you already have. That can mean someone is tampering with it. Only clear if you trust this.",

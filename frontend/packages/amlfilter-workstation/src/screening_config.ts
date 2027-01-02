@@ -6,6 +6,7 @@
 // workstation keeps today's 0.65 floor EXACTLY — this is a non-breaking add.
 
 import { PRESETS, type Preset } from "@amlfilter/browser";
+import type { WorkstationStore } from "./types";
 
 /** Settings key for the global screening sensitivity. */
 export const SCREENING_SENSITIVITY_KEY = "screening_sensitivity";
@@ -15,6 +16,14 @@ export const SCREENING_THRESHOLD_OVERRIDES_KEY =
 
 /** Per-source-list sensitivity overrides, keyed by source_list. */
 export type ThresholdOverrides = Readonly<Record<string, Preset>>;
+
+/** The stored values the strictness is read from; null when never set. */
+export type ScreeningSettings = Readonly<
+	Record<
+		typeof SCREENING_SENSITIVITY_KEY | typeof SCREENING_THRESHOLD_OVERRIDES_KEY,
+		string | null
+	>
+>;
 
 /** The resolved screening config the services consume. */
 export interface ScreeningConfig {
@@ -74,34 +83,49 @@ function parseOverrides(raw: string | null): ThresholdOverrides {
 	return out;
 }
 
-/**
- * Load the screening config, defaulting to "balanced" / no overrides when
- * unset or malformed — so a fresh or never-configured DB screens at exactly the
- * legacy 0.65 floor.
- */
-export async function loadScreeningConfig(
+/** Read the stored strictness as it is, so a check can name what it went by. */
+export async function readScreeningSettings(
 	store: SettingsStore,
-): Promise<ScreeningConfig> {
-	const [rawSensitivity, rawOverrides] = await Promise.all([
+): Promise<ScreeningSettings> {
+	const [sensitivity, overrides] = await Promise.all([
 		store.getSetting(SCREENING_SENSITIVITY_KEY),
 		store.getSetting(SCREENING_THRESHOLD_OVERRIDES_KEY),
 	]);
 	return {
-		sensitivity: isPreset(rawSensitivity)
-			? rawSensitivity
-			: DEFAULT_SENSITIVITY,
-		overrides: parseOverrides(rawOverrides),
+		[SCREENING_SENSITIVITY_KEY]: sensitivity,
+		[SCREENING_THRESHOLD_OVERRIDES_KEY]: overrides,
 	};
 }
 
-/** Persist the screening config to the settings table. */
-export async function saveScreeningConfig(
+/**
+ * What the stored strictness means, defaulting to "balanced" / no overrides when
+ * unset or malformed — so a fresh or never-configured DB screens at exactly the
+ * legacy 0.65 floor.
+ */
+export function parseScreeningSettings(
+	settings: ScreeningSettings,
+): ScreeningConfig {
+	const sensitivity = settings[SCREENING_SENSITIVITY_KEY];
+	return {
+		sensitivity: isPreset(sensitivity) ? sensitivity : DEFAULT_SENSITIVITY,
+		overrides: parseOverrides(settings[SCREENING_THRESHOLD_OVERRIDES_KEY]),
+	};
+}
+
+/** Load the screening config from the settings table. */
+export async function loadScreeningConfig(
 	store: SettingsStore,
+): Promise<ScreeningConfig> {
+	return parseScreeningSettings(await readScreeningSettings(store));
+}
+
+/** Save the screening config. Every customer becomes due in the same step. */
+export function saveScreeningConfig(
+	store: Pick<WorkstationStore, "saveScreeningSettings">,
 	config: ScreeningConfig,
 ): Promise<void> {
-	await store.setSetting(SCREENING_SENSITIVITY_KEY, config.sensitivity);
-	await store.setSetting(
-		SCREENING_THRESHOLD_OVERRIDES_KEY,
-		JSON.stringify(config.overrides),
-	);
+	return store.saveScreeningSettings({
+		[SCREENING_SENSITIVITY_KEY]: config.sensitivity,
+		[SCREENING_THRESHOLD_OVERRIDES_KEY]: JSON.stringify(config.overrides),
+	});
 }

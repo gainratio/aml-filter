@@ -15,13 +15,18 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { whileChecking } from "../lib/checking";
 import { formatBytes } from "../lib/formatBytes";
 import {
 	checkForWatchlistUpdates,
+	isNews,
+	newsText,
 	onUserSyncReport,
 	syncToAnnounce,
 	wasReportedToUser,
@@ -181,7 +186,11 @@ export function WorkstationGate({
 
 	return (
 		<>
-			{bootEngine && <EngineStatusStrip />}
+			{bootEngine && (
+				<EngineStatusStrip>
+					<Link to="/review">{t("common:workstation.goToReview")}</Link>
+				</EngineStatusStrip>
+			)}
 			{children}
 		</>
 	);
@@ -217,7 +226,15 @@ function modelDetail(
 	return ` ${Math.round(progress.pct)}%`;
 }
 
-function EngineStatusStrip() {
+/**
+ * Starts the engine, checks whoever is due, and says how both are going. Once a
+ * check is over, `children` follow the sentence on what it found.
+ */
+export function EngineStatusStrip({
+	children,
+}: {
+	readonly children?: ReactNode;
+}) {
 	const { t } = useTranslation(["common", "errors"]);
 	const [stage, setStage] = useState<BootStage | null>(null);
 	// The LIVE boot error, not its message: the classifier reads the Worker's
@@ -225,9 +242,12 @@ function EngineStatusStrip() {
 	const [error, setError] = useState<unknown>(null);
 	const [autoSync, setAutoSync] = useState<SyncResult | null>(null);
 	const cancelBoot = useRef<(() => void) | null>(null);
-	// Guards the once-per-boot auto-sync: the engine version is only known after
-	// engineBoot resolves, and we must not re-fire on every render.
-	const autoSyncFired = useRef(false);
+
+	// The user's own "Check for updates" may already have reported this same
+	// (shared) run: one re-screen gets one banner.
+	const announce = useCallback((result: SyncResult | null) => {
+		if (result !== null && !wasReportedToUser(result)) setAutoSync(result);
+	}, []);
 
 	// One background engine boot attempt. Mount starts the first; Retry and a
 	// confirmed cache clear start another directly from their handlers. Each
@@ -239,31 +259,23 @@ function EngineStatusStrip() {
 			cancelled = true;
 		};
 		setError(null);
-		workstation()
-			.then(async (handle) => {
-				if (cancelled) return;
-				await handle.engineBoot((s) => {
-					if (!cancelled) setStage(s);
-				});
-				if (cancelled) return;
-				// Engine ready → the watchlist version is now known. Auto-sync once:
-				// re-screen every customer if the list advanced since last sync.
-				if (autoSyncFired.current) return;
-				autoSyncFired.current = true;
-				// Only a genuine update (a version change since a recorded sync that
-				// re-screened someone) gets a banner; the first-ever list load is a
-				// baseline and stays silent beside the onboarding alert.
-				const result = await syncToAnnounce(handle);
-				// The user's own "Check for updates" may already have reported this
-				// same (shared) run: one re-screen gets one banner.
-				if (!cancelled && result !== null && !wasReportedToUser(result)) {
-					setAutoSync(result);
-				}
-			})
-			.catch((bootError: unknown) => {
-				if (!cancelled) setError(bootError ?? new Error("engine boot failed"));
+		// The check follows the boot, so from here on no page has to ask for one.
+		whileChecking(async () => {
+			const handle = await workstation();
+			if (cancelled) return;
+			await handle.engineBoot((s) => {
+				if (!cancelled) setStage(s);
 			});
-	}, []);
+			if (cancelled) return;
+			// Only a genuine update (a version change since a recorded sync that
+			// re-screened someone) gets a banner; the first-ever list load is a
+			// baseline and stays silent beside the onboarding alert.
+			const result = await syncToAnnounce(handle);
+			if (!cancelled) announce(result);
+		}).catch((bootError: unknown) => {
+			if (!cancelled) setError(bootError ?? new Error("engine boot failed"));
+		});
+	}, [announce]);
 
 	// A click that reports the run this banner shows takes over: step aside.
 	useEffect(
@@ -274,7 +286,8 @@ function EngineStatusStrip() {
 		[],
 	);
 
-	useEffect(() => {
+	// Before the first paint, so no page asks for the check that starts here.
+	useLayoutEffect(() => {
 		startBoot();
 		return () => {
 			cancelBoot.current?.();
@@ -298,6 +311,9 @@ function EngineStatusStrip() {
 			if (isChecking || handle === null) return; // skip: a poll is still running
 			isChecking = true;
 			void checkForWatchlistUpdates(handle)
+				.then((result) => {
+					if (!cancelled && isNews(result)) announce(result);
+				})
 				.catch((pollError: unknown) => {
 					// Transient (e.g. offline fetch) — log, never crash or stop polling.
 					console.warn("watchlist update poll failed:", messageOf(pollError));
@@ -319,7 +335,7 @@ function EngineStatusStrip() {
 			cancelled = true;
 			if (timer !== null) clearInterval(timer);
 		};
-	}, []);
+	}, [announce]);
 
 	if (error !== null) {
 		const safeError = userFacingBootError(error);
@@ -374,11 +390,7 @@ function EngineStatusStrip() {
 				role="status"
 				aria-live="polite"
 			>
-				{t("common:workstation.watchlistUpdated", {
-					count: autoSync.customersScanned,
-					newHits: autoSync.newHits,
-					clearedHits: autoSync.clearedHits,
-				})}{" "}
+				<span>{newsText(autoSync)}</span> {children}{" "}
 				<button
 					type="button"
 					className="btn btn-secondary btn-sm"

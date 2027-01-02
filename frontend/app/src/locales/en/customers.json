@@ -91,6 +91,7 @@
 	},
 	"list": {
 		"title": "Customers ({{total}})",
+		"closeNamesOnly": "Customers alerts on close names only. Search also shows names that are just similar, so search for a name too if you want to be sure.",
 		"loading": "Loading...",
 		"empty": "No customers onboarded yet. Onboard one to get started.",
 		"columns": {
@@ -108,8 +109,15 @@
 			"toReview_one": "{{count}} to review",
 			"toReview_other": "{{count}} to review",
 			"confirmed": "Confirmed match",
+			"thenMore": {
+				"toReview": "{{open}} to review, then {{more}} more",
+				"confirmed": "Confirmed match, {{more}} more to check"
+			},
+			"moreToCheck": "{{more}} more to check",
+			"nextOnes": "Check again to see the next ones.",
 			"cleared": "Cleared after review",
 			"checkAgain": "Check again",
+			"checking": "Checking",
 			"listsLoading": "Lists loading",
 			"unknown": "Not checked",
 			"shortOfClear": {
@@ -122,14 +130,16 @@
 			"noMatchOn_one": "No match on the {{lists}} list.",
 			"noMatchOn_other": "No match on the {{lists}} lists.",
 			"allDismissed": "Every match found was dismissed in review.",
-			"lastChecked": "Last checked against {{lists}}, not yet against the lists used now."
+			"lastChecked": "Last checked against {{lists}}, not yet against the lists used now.",
+			"notCheckedYet": "Not checked yet the way we compare names now."
 		},
-		"unscreened": {
-			"notice_one": "{{count}} customer has not been screened against the current lists, so it cannot be shown as clear.",
-			"notice_other": "{{count}} customers have not been screened against the current lists, so they cannot be shown as clear.",
-			"action_one": "Screen {{count}} customer now",
-			"action_other": "Screen {{count}} customers now",
-			"running": "Screening…"
+		"waiting": {
+			"notice_one": "{{count}} customer is not fully checked yet, so it cannot be shown as clear.",
+			"notice_other": "{{count}} customers are not fully checked yet, so they cannot be shown as clear.",
+			"action_one": "Check {{count}} customer now",
+			"action_other": "Check {{count}} customers now",
+			"checking_one": "Checking {{count}} customer…",
+			"checking_other": "Checking {{count}} customers…"
 		},
 		"controls": {
 			"actionsAria": "Actions for {{reference}}",

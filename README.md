@@ -58,6 +58,7 @@ the app, your browser downloads the signed lists from aml-filter.com and checks 
 signature before using them. If the check fails, the app shows an error instead of
 quietly showing no matches. Names are then matched inside the browser tab by meaning
 (using a small language model that runs on your machine), by spelling, and by sound.
+A listed name with every word you typed always alerts, from two words on.
 Your customers and decisions are saved in your browser's own storage, not on a server.
 
 While the app is open, it checks for a newer list every 30 minutes (or right away when

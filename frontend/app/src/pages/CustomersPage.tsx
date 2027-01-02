@@ -12,10 +12,11 @@ import {
 	type KycRiskRating,
 	type OnboardingStatus,
 } from "../lib/api";
+import { whileChecking } from "../lib/checking";
 import { readCustomerFile } from "../lib/customerFile";
 import type { ImportPlan } from "../lib/customerImport";
 import {
-	listAllReviewMatches,
+	needsCheck,
 	type ScreeningSummary,
 	type ScreeningView,
 	screeningStateFor,
@@ -40,7 +41,7 @@ import {
 	CustomerEditorRow,
 	CustomerTableRow,
 	draftOf,
-	UnscreenedNotice,
+	WaitingNotice,
 } from "./CustomerTableRow";
 import { type ImportDraft, ImportPreview } from "./ImportPreview";
 import { ImportResult } from "./ImportResult";
@@ -95,9 +96,7 @@ async function loadScreening(): Promise<ReadonlyMap<
 	ScreeningSummary
 > | null> {
 	try {
-		return screeningSummaries(
-			await listAllReviewMatches((page) => apiClient.listReviewMatches(page)),
-		);
+		return screeningSummaries(await apiClient.listReviewMatches());
 	} catch {
 		return null;
 	}
@@ -147,14 +146,19 @@ export function CustomersPage() {
 	const lists = useLoadedLists();
 	useHourlyRefresh();
 	const refreshLists = lists.refresh;
-	const [screeningNow, setScreeningNow] = useState(false);
+	const [askedForCheck, setAskedForCheck] = useState(false);
 
 	const loadCustomers = useCallback(async () => {
 		try {
 			setError(null);
+			// A check stores a customer's matches first and the proof after, so
+			// whoever reads as checked here has every match on record by the time
+			// those are read. Both go on screen together: a customer who was just
+			// checked must not look clear until the matches arrive.
 			const data = await apiClient.listCustomers();
+			const summaries = await loadScreening();
 			setCustomers(data);
-			setScreening(await loadScreening());
+			setScreening(summaries);
 			await refreshLists();
 		} catch (err) {
 			setError(errorMessage(err, t("errors.load")));
@@ -165,23 +169,29 @@ export function CustomersPage() {
 
 	const viewFor = (customer: CustomerResponse): ScreeningView =>
 		screeningStateFor(screening, customer, lists);
-	const unscreened = customers.filter(
-		(customer) => viewFor(customer).state === "checkAgain",
-	);
+	const waiting = customers.filter((customer) => needsCheck(viewFor(customer)));
+	// A check that starts by itself goes through the customers who are due. The
+	// button also brings the next matches of those whose last ones are decided.
+	const concerned =
+		lists.checking && !askedForCheck
+			? waiting.filter((customer) => viewFor(customer).due)
+			: waiting;
 
-	const handleScreenUnscreened = async () => {
+	const handleCheckWaiting = async () => {
 		try {
-			setScreeningNow(true);
+			setAskedForCheck(true);
 			setError(null);
-			const handle = await workstation();
-			for (const customer of unscreened) {
-				await handle.rescan.screenCustomer(customer.customer_id);
-			}
-			await loadCustomers();
+			await whileChecking(async () => {
+				const handle = await workstation();
+				for (const customer of waiting) {
+					await handle.rescan.screenCustomer(customer.customer_id);
+				}
+				await loadCustomers();
+			});
 		} catch (err) {
 			setError(errorMessage(err, t("errors.screen")));
 		} finally {
-			setScreeningNow(false);
+			setAskedForCheck(false);
 		}
 	};
 
@@ -648,12 +658,13 @@ export function CustomersPage() {
 			</form>
 
 			<h2>{t("list.title", { total: customers.length })}</h2>
+			<p className="text-muted text-sm mb-sm">{t("list.closeNamesOnly")}</p>
 			<ListsInUse lists={lists} onChanged={loadCustomers} />
-			{!loading && unscreened.length > 0 ? (
-				<UnscreenedNotice
-					count={unscreened.length}
-					busy={screeningNow}
-					onScreen={handleScreenUnscreened}
+			{!loading && concerned.length > 0 ? (
+				<WaitingNotice
+					count={concerned.length}
+					checking={lists.checking}
+					onCheck={handleCheckWaiting}
 				/>
 			) : null}
 			{loading ? (
@@ -724,7 +735,7 @@ function OnboardResultAlert({
 	onDismiss,
 }: OnboardResultAlertProps) {
 	const { t } = useTranslation("customers");
-	const matches = result.match_entity_ids.length;
+	const matches = result.match_entity_ids.length + result.matches_left_out;
 	const clear = view.state === "clear" && matches === 0;
 	const outcome = matches > 0 ? "match" : clear ? "clear" : "notCleared";
 	return (

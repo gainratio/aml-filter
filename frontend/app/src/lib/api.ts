@@ -17,6 +17,7 @@ import type {
 	CreateCustomerPayload,
 	MatchReasonJson,
 	RescanSummary,
+	ReviewState,
 	ScreeningConfig,
 } from "@amlfilter/workstation";
 import { LocalApiClient } from "./localApi";
@@ -50,7 +51,9 @@ export interface ApiClient {
 	deleteCustomer(customerId: string): Promise<void>;
 
 	// Review / case board (the review tier)
-	listReviewMatches(params?: ReviewMatchListParams): Promise<ReviewMatch[]>;
+	/** Every match of every customer: the listed names with every typed word first,
+	 * then the closest ones. */
+	listReviewMatches(): Promise<ReviewMatch[]>;
 	resolveReviewMatch(
 		matchId: string,
 		resolution_status: ReviewResolutionStatus,
@@ -125,6 +128,8 @@ export interface CustomerResponse {
 	/** Stamp of the lists that screen ran against; must equal the loaded lists
 	 * before the customer may read "No matches". */
 	screened_list_version: string | null;
+	/** Matches that screen found beyond the ones it could show. */
+	matches_left_out: number;
 	created_at: string;
 	updated_at: string;
 }
@@ -160,13 +165,6 @@ export type ReviewResolutionStatus =
 
 /** A disposition a reviewer can apply (every status except PENDING). */
 export type ReviewDisposition = Exclude<ReviewResolutionStatus, "PENDING">;
-
-/**
- * Whether a match still reflects the facts a reviewer last saw. CURRENT = the
- * disposition (if any) is still valid; CHANGED = the watchlist entity moved
- * materially since it was last dispositioned and needs a fresh look.
- */
-type ReviewState = "CURRENT" | "CHANGED";
 
 /** The lifecycle event types recorded on a match's append-only audit trail. */
 type MatchEventType =
@@ -210,19 +208,12 @@ export interface ReviewMatch {
 	sanctioned_name: string;
 	source_list: string;
 	review_state: ReviewState;
+	/** The listed name that holds every word of the customer's, or null. */
+	named_as: string | null;
 	ofac_entity_id?: string;
 	list_version?: string | null;
 	reasons?: ReadonlyArray<MatchReasonJson>;
 	explanation?: string;
-}
-
-export interface ReviewMatchListParams {
-	tier?: MatchTier;
-	resolution_status?: ReviewResolutionStatus;
-	reviewState?: ReviewState;
-	needsReview?: boolean; // PENDING OR CHANGED
-	limit?: number;
-	offset?: number;
 }
 
 export interface ReviewResolveBody {

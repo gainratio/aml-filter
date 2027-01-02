@@ -6,19 +6,7 @@ import {
 	SCREENING_THRESHOLD_OVERRIDES_KEY,
 	saveScreeningConfig,
 } from "./screening_config";
-import type { WorkstationStore } from "./types";
-
-/** A throwaway in-memory settings store — only get/setSetting are exercised. */
-function fakeStore(): WorkstationStore {
-	const settings = new Map<string, string>();
-	return {
-		getSetting: (key: string) => Promise.resolve(settings.get(key) ?? null),
-		setSetting: (key: string, value: string) => {
-			settings.set(key, value);
-			return Promise.resolve();
-		},
-	} as unknown as WorkstationStore;
-}
+import { memoryStore } from "./test/memoryStore";
 
 describe("resolveThreshold", () => {
 	it("maps each sensitivity to its preset threshold", () => {
@@ -50,12 +38,12 @@ describe("resolveThreshold", () => {
 
 describe("loadScreeningConfig", () => {
 	it("defaults to balanced with no overrides when unset", async () => {
-		const config = await loadScreeningConfig(fakeStore());
+		const config = await loadScreeningConfig(await memoryStore());
 		expect(config).toEqual({ sensitivity: "balanced", overrides: {} });
 	});
 
 	it("round-trips a saved config", async () => {
-		const store = fakeStore();
+		const store = await memoryStore();
 		await saveScreeningConfig(store, {
 			sensitivity: "strict",
 			overrides: { OFAC_SDN: "lenient" },
@@ -67,7 +55,7 @@ describe("loadScreeningConfig", () => {
 	});
 
 	it("ignores a malformed persisted sensitivity, falling back to balanced", async () => {
-		const store = fakeStore();
+		const store = await memoryStore();
 		await store.setSetting(SCREENING_SENSITIVITY_KEY, "wildly-invalid");
 		await store.setSetting(SCREENING_THRESHOLD_OVERRIDES_KEY, "{not json");
 		const config = await loadScreeningConfig(store);
@@ -75,7 +63,7 @@ describe("loadScreeningConfig", () => {
 	});
 
 	it("drops override entries whose value is not a known sensitivity", async () => {
-		const store = fakeStore();
+		const store = await memoryStore();
 		await store.setSetting(
 			SCREENING_THRESHOLD_OVERRIDES_KEY,
 			JSON.stringify({ OFAC_SDN: "strict", BAD: "nope" }),

@@ -1851,6 +1851,15 @@ form.card.card-muted:has(#customer-reference) .form-grid:has(#customer-dob) {
 	color: #fff;
 }
 
+.pager {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--spacing-md);
+	margin-top: var(--spacing-lg);
+	font-variant-numeric: tabular-nums;
+}
+
 .review-entity-name {
 	font-weight: 650;
 	color: var(--color-ink);

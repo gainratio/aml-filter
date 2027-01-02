@@ -16,6 +16,7 @@ import type {
 	RescanSummary,
 	ReviewRow,
 	ScreeningConfig,
+	ThresholdOverrides,
 	WorkstationStore,
 } from "@amlfilter/workstation";
 import {
@@ -32,7 +33,6 @@ import type {
 	CustomerResponse,
 	CustomerUpdateRequest,
 	ReviewMatch,
-	ReviewMatchListParams,
 	ReviewResolutionStatus,
 	ReviewResolveBody,
 	SarRecord,
@@ -49,7 +49,12 @@ export interface WorkstationServices {
 	readonly store: WorkstationStore;
 	readonly onboarding: LocalOnboardingService;
 	readonly tracker: LocalMatchTracker;
+	/** Checks customers again, over this DB + screener. */
 	readonly rescan: RescanService;
+	/** Re-fetch + re-verify the signed watchlist and swap it into the running
+	 * engine, with the strictness as it is saved now (reuses the warm embedder —
+	 * no second model download). Does nothing while nothing is loaded. */
+	readonly reloadWatchlist: () => Promise<void>;
 }
 
 /** Lazy provider — construction stays side-effect free (no Worker spawn). */
@@ -74,6 +79,7 @@ function toCustomerResponse(row: CustomerRow): CustomerResponse {
 		screening_entity_id: null,
 		screened_at: row.screened_at,
 		screened_list_version: row.screened_list_version,
+		matches_left_out: row.matches_left_out,
 		created_at: row.created_at,
 		updated_at: row.updated_at,
 	};
@@ -98,6 +104,7 @@ function toReviewMatch(row: ReviewRow): ReviewMatch {
 		sanctioned_name: row.sanctioned_name,
 		source_list: row.source_list,
 		review_state: row.review_state,
+		named_as: row.named_as,
 		ofac_entity_id: row.ofac_entity_id,
 		list_version: row.list_version,
 		reasons: row.reasons,
@@ -105,17 +112,13 @@ function toReviewMatch(row: ReviewRow): ReviewMatch {
 	};
 }
 
-/** Deep-equal two screening configs: same sensitivity and same overrides. */
-function configsEqual(a: ScreeningConfig, b: ScreeningConfig): boolean {
-	if (a.sensitivity !== b.sensitivity) {
-		return false;
-	}
-	const aKeys = Object.keys(a.overrides);
-	const bKeys = Object.keys(b.overrides);
-	if (aKeys.length !== bKeys.length) {
-		return false;
-	}
-	return aKeys.every((key) => a.overrides[key] === b.overrides[key]);
+/** True when both are equally strict for every single list. */
+function sameOverrides(a: ThresholdOverrides, b: ThresholdOverrides): boolean {
+	const lists = Object.keys(a);
+	return (
+		lists.length === Object.keys(b).length &&
+		lists.every((list) => a[list] === b[list])
+	);
 }
 
 export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
@@ -200,25 +203,9 @@ export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
 	}
 
 	// --- slice: review board ---------------------------------------------------
-	public async listReviewMatches(
-		params?: ReviewMatchListParams,
-	): Promise<ReviewMatch[]> {
+	public async listReviewMatches(): Promise<ReviewMatch[]> {
 		const { store } = await this.#services();
-		const rows = await store.listReviewMatches({
-			...(params?.tier !== undefined ? { tier: params.tier } : {}),
-			...(params?.resolution_status !== undefined
-				? { resolutionStatus: params.resolution_status }
-				: {}),
-			...(params?.reviewState !== undefined
-				? { reviewState: params.reviewState }
-				: {}),
-			...(params?.needsReview !== undefined
-				? { needsReview: params.needsReview }
-				: {}),
-			...(params?.limit !== undefined ? { limit: params.limit } : {}),
-			...(params?.offset !== undefined ? { offset: params.offset } : {}),
-		});
-		return rows.map(toReviewMatch);
+		return (await store.listReviewMatches()).map(toReviewMatch);
 	}
 
 	public async resolveReviewMatch(
@@ -269,13 +256,17 @@ export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
 	public async setScreeningConfig(
 		config: ScreeningConfig,
 	): Promise<RescanSummary> {
-		const { store, rescan } = await this.#services();
+		const { store, rescan, reloadWatchlist } = await this.#services();
+		const before = await loadScreeningConfig(store);
+		const sameLists = sameOverrides(before.overrides, config.overrides);
 		// Only re-screen if the config actually changed: persist + rescan are
 		// expensive, so an idempotent save is a clean no-op.
-		if (configsEqual(await loadScreeningConfig(store), config)) {
+		if (sameLists && before.sensitivity === config.sensitivity) {
 			return { customersScanned: 0, newHits: 0, clearedHits: 0 };
 		}
 		await saveScreeningConfig(store, config);
+		// A running engine keeps the strictness of each list from when it was loaded.
+		if (!sameLists) await reloadWatchlist();
 		return rescan.rescanAll();
 	}
 }

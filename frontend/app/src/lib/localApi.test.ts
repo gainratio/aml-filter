@@ -24,6 +24,7 @@ function makeCustomerRow(): CustomerRow {
 		onboarded_by: "local",
 		screened_at: "2026-06-09T00:00:01.000Z",
 		screened_list_version: "OFAC_SDN@v1",
+		matches_left_out: 25,
 		created_at: "2026-06-09T00:00:00.000Z",
 		updated_at: "2026-06-09T00:00:00.000Z",
 	};
@@ -48,6 +49,7 @@ function makeReviewRow(): ReviewRow {
 		reasons: [],
 		explanation: "x",
 		review_state: "CURRENT",
+		named_as: "FAKOVICH, Ivan Petrovich",
 	};
 }
 
@@ -67,8 +69,8 @@ function makeMatchEvent(): MatchEvent {
 }
 
 function makeServices(): WorkstationServices {
-	// Back getSetting/setSetting with a real in-memory Map so loadScreeningConfig
-	// / saveScreeningConfig round-trip for real (the changed-vs-unchanged logic in
+	// Back the settings with a real in-memory Map so loadScreeningConfig /
+	// saveScreeningConfig round-trip for real (the changed-vs-unchanged logic in
 	// setScreeningConfig runs against actual persisted state, not a stub).
 	const settings = new Map<string, string>();
 	const store = {
@@ -79,7 +81,6 @@ function makeServices(): WorkstationServices {
 		getCustomer: vi.fn().mockResolvedValue(makeCustomerRow()),
 		updateCustomer: vi.fn().mockResolvedValue(makeCustomerRow()),
 		deleteCustomer: vi.fn().mockResolvedValue(undefined),
-		recordMatches: vi.fn(),
 		listReviewMatches: vi.fn().mockResolvedValue([makeReviewRow()]),
 		resolveMatch: vi.fn(),
 		getMatchEvents: vi.fn().mockResolvedValue([makeMatchEvent()]),
@@ -89,6 +90,13 @@ function makeServices(): WorkstationServices {
 		setSetting: vi.fn(async (key: string, value: string): Promise<void> => {
 			settings.set(key, value);
 		}),
+		saveScreeningSettings: vi.fn(
+			async (changed: Readonly<Record<string, string>>): Promise<void> => {
+				for (const [key, value] of Object.entries(changed)) {
+					settings.set(key, value);
+				}
+			},
+		),
 	} as unknown as WorkstationStore;
 	return {
 		store,
@@ -99,8 +107,6 @@ function makeServices(): WorkstationServices {
 			}),
 		} as unknown as WorkstationServices["onboarding"],
 		tracker: {
-			record: vi.fn(),
-			listForReview: vi.fn(),
 			resolve: vi.fn().mockResolvedValue({
 				...makeReviewRow(),
 				resolution_status: "FALSE_POSITIVE",
@@ -114,6 +120,7 @@ function makeServices(): WorkstationServices {
 				clearedHits: 1,
 			}),
 		} as unknown as WorkstationServices["rescan"],
+		reloadWatchlist: vi.fn().mockResolvedValue(undefined),
 	};
 }
 
@@ -144,18 +151,7 @@ describe("LocalApiClient slice methods", () => {
 	it("listReviewMatches maps rows to the ReviewMatch wire shape", async () => {
 		const services = makeServices();
 		const client = new LocalApiClient(() => Promise.resolve(services));
-		const rows = await client.listReviewMatches({
-			tier: "STRONG",
-			resolution_status: "PENDING",
-		});
-		expect(services.store.listReviewMatches).toHaveBeenCalledWith({
-			tier: "STRONG",
-			resolutionStatus: "PENDING",
-			reviewState: undefined,
-			needsReview: undefined,
-			limit: undefined,
-			offset: undefined,
-		});
+		const rows = await client.listReviewMatches();
 		expect(rows[0]).toMatchObject({
 			match_id: "m-1",
 			tier: "STRONG",
@@ -164,23 +160,7 @@ describe("LocalApiClient slice methods", () => {
 			sanctioned_name: "Ivan Fakovich",
 			source_list: "DEMO_SDN",
 			review_state: "CURRENT",
-		});
-	});
-
-	it("listReviewMatches passes reviewState/needsReview through to the store", async () => {
-		const services = makeServices();
-		const client = new LocalApiClient(() => Promise.resolve(services));
-		await client.listReviewMatches({
-			reviewState: "CHANGED",
-			needsReview: true,
-		});
-		expect(services.store.listReviewMatches).toHaveBeenCalledWith({
-			tier: undefined,
-			resolutionStatus: undefined,
-			reviewState: "CHANGED",
-			needsReview: true,
-			limit: undefined,
-			offset: undefined,
+			named_as: "FAKOVICH, Ivan Petrovich",
 		});
 	});
 
@@ -237,14 +217,10 @@ describe("LocalApiClient slice methods", () => {
 			sensitivity: "strict",
 			overrides: {},
 		});
-		expect(services.store.setSetting).toHaveBeenCalledWith(
-			SCREENING_SENSITIVITY_KEY,
-			"strict",
-		);
-		expect(services.store.setSetting).toHaveBeenCalledWith(
-			SCREENING_THRESHOLD_OVERRIDES_KEY,
-			"{}",
-		);
+		expect(services.store.saveScreeningSettings).toHaveBeenCalledWith({
+			[SCREENING_SENSITIVITY_KEY]: "strict",
+			[SCREENING_THRESHOLD_OVERRIDES_KEY]: "{}",
+		});
 		expect(services.rescan.rescanAll).toHaveBeenCalledTimes(1);
 		expect(summary).toEqual({
 			customersScanned: 3,
@@ -261,13 +237,41 @@ describe("LocalApiClient slice methods", () => {
 			sensitivity: "balanced",
 			overrides: {},
 		});
-		expect(services.store.setSetting).not.toHaveBeenCalled();
+		expect(services.store.saveScreeningSettings).not.toHaveBeenCalled();
 		expect(services.rescan.rescanAll).not.toHaveBeenCalled();
 		expect(summary).toEqual({
 			customersScanned: 0,
 			newHits: 0,
 			clearedHits: 0,
 		});
+	});
+
+	it("a new strictness for one list reaches the running engine before anybody is checked", async () => {
+		// The engine keeps the floor of each list from when it was loaded.
+		const services = makeServices();
+		const client = new LocalApiClient(() => Promise.resolve(services));
+
+		await client.setScreeningConfig({
+			sensitivity: "balanced",
+			overrides: { DEMO_SDN: "lenient" },
+		});
+
+		const order = [
+			services.store.saveScreeningSettings,
+			services.reloadWatchlist,
+			services.rescan.rescanAll,
+		].map((step) => vi.mocked(step).mock.invocationCallOrder[0]);
+		expect(order.every((at) => at !== undefined)).toBe(true);
+		expect(order).toEqual([...order].sort((a, b) => Number(a) - Number(b)));
+	});
+
+	it("loads no list again when only the general strictness changed", async () => {
+		const services = makeServices();
+		const client = new LocalApiClient(() => Promise.resolve(services));
+		await client.setScreeningConfig({ sensitivity: "strict", overrides: {} });
+
+		expect(services.reloadWatchlist).not.toHaveBeenCalled();
+		expect(services.rescan.rescanAll).toHaveBeenCalledTimes(1);
 	});
 
 	it("resolveReviewMatch routes through the tracker (settings stamping lives there)", async () => {
@@ -375,6 +379,7 @@ describe("LocalApiClient CRUD pass-throughs", () => {
 			// The screening proof reaches the page; without it no row may read clear.
 			screened_at: "2026-06-09T00:00:01.000Z",
 			screened_list_version: "OFAC_SDN@v1",
+			matches_left_out: 25,
 		});
 	});
 

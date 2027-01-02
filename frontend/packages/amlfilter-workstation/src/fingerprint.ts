@@ -2,7 +2,7 @@
 // canonicalized {profile, entity} struct. Two screens whose identity-bearing
 // fields are equal (ignoring case, surrounding whitespace, and array order)
 // produce the SAME fingerprint; any change to a name, alias, dob, country, or
-// the customer profile produces a DIFFERENT one. This is what lets replaceMatches
+// the customer profile produces a DIFFERENT one. This is what lets storeCheck
 // tell "the SAME hit, re-seen" from "the hit MATERIALLY changed" so a reviewer's
 // disposition is only re-surfaced when the underlying facts actually moved.
 //

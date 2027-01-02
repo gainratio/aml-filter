@@ -33,6 +33,33 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `#VALUE!`, and when its number and name are already there with another birth date.
 - **The customers table shows names.** It listed customers by reference only. The name now
   comes first, with the reference under it.
+- **A decision you made is never deleted by a check.** Turning a list off, opening the
+  app on a phone, a stricter setting, a new copy of a list or a corrected name used to
+  delete a match somebody had decided about, and the row could turn green. The match now
+  stays with its decision, name and note. The customer's row and the Review page say why
+  the last check did not find it, for example "Found on the EU list, which the last check
+  did not search." **Reversed contract:** a check used to delete every match it did not
+  find again.
+- **Decisions that an earlier version dropped come back.** When a check finds such a
+  match again, the last decision returns with its name, note and day. The match is marked
+  "CHANGED — needs re-review", because its details may have changed meanwhile.
+- **A second decision no longer carries the first person's name and note.** When a match
+  came up again and the next person left the name or the note empty, the record showed
+  the earlier ones with the new decision. **Reversed contract:** an empty field used to
+  keep what was there. What was decided before, by whom and why stays in the history.
+- **The Review page shows every match, 50 at a time.** It used to stop after the 100
+  strongest: with 294 open matches, 46 customers never appeared. A decision can now be
+  changed on the page.
+- **Correct a customer while everybody is being checked, and the correction counts.** The
+  check used to store its result for the old name over the new one, and the row turned
+  green. A result is now stored only if the customer and the settings are still the ones
+  that were checked.
+- **A new strictness reaches every customer.** If you closed the page before the new
+  check was over, the rest kept their old result for good. And a strictness for a single
+  list was saved but not used until the page was opened again.
+- Without a connection, Customers, Review and Settings no longer stay on "Opening the
+  local KYC database…". They say that part of the app did not load, with a Retry button.
+- The note "SAR draft" or "SAR filed" no longer disappears from a match after a check.
 - **"No match" looks clear only after a check of every list, none of them out of date.**
   A phone searches the US list alone until you ask for the rest, and it showed the same
   green "no match" as a search of all four, for a name on the EU, UN or UK list too. Now
@@ -61,8 +88,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   customer again with fewer lists removed the matches found on the others and turned the
   customer green. **Reversed contract:** turning a list off used to remove its matches;
   they now stay until that list is searched again and no longer matches. Matches that an
-  earlier version removed this way come back, as new ones to review, the next time all
-  lists are searched.
+  earlier version removed this way come back the next time all lists are searched.
 - **Changing the lists while offline no longer leaves the workstation unable to start.**
   The new choice is saved only after the lists have loaded.
 - **The answer stays while the other lists are on their way, and one tap counts for the
@@ -82,6 +108,30 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An open Customers page now shows the result of a check that ran in the background. The
   review history calls a match that is gone "No longer matched", not "Unchanged, kept as
   decided".
+- **The Customers page no longer says "No matches" for a listed person typed without
+  the middle name.** It raised an alert only above a score of 0.65, and "Nicolas
+  Maduro" scores 0.54 against the listed "MADURO MOROS, Nicolas". A listed name with
+  every word you typed now always alerts, from two words on, whatever its score and on
+  every sensitivity. Word order, company forms, `MV`/`MT` and initials make no
+  difference. On the live lists of 1 January 2027, 3,813 listed names typed in 23 ways:
+  691 came back as "No matches" before, 321 do now; typed as published, none do. What is
+  left is mostly other spellings, a first name cut down to an initial, and one word of a
+  longer name ("Maduro"). Of 800 made-up ordinary names, 104 raise an alert, up from 81.
+  Reversed test contract: a high floor no longer hides a name typed exactly as listed.
+- **A customer row says when there are more matches than it shows.** One check shows 20,
+  and "Mohammad Ali" has 58; the other 38 were dropped without a word. Listed names with
+  every typed word now come first, the row reads "20 to review, then 38 more", and the
+  next check brings the next ones. It is green when none are left.
+- **Everybody an older version checked is checked again, once.** Opening Customers or
+  Review starts it, the app says why and what it found, and decisions already made stay.
+  While it runs, rows read "Checking" and none is green before its own check is done. A
+  check that is cut short goes on where it stopped. Settings says how many customers are
+  due.
+- **The Review page puts listed names with every typed word first** and says so: "Has
+  every word you typed: MADURO MOROS, Nicolas". They are never called weak, and no
+  decision is chosen for you. Its counts are about all matches, not the first 100.
+- The Customers page says that it alerts on close names only, while Search also shows
+  names that are just similar.
 - **The home page example shows what the app answers on its sample list.** A browser test
   types the same made-up name into the app and compares. The old card showed a score, a
   "Tier 1" label and signal values that the app never produced.
