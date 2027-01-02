@@ -25,7 +25,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   customer, the review board, the exported spreadsheet and the report file, which now
   name the lists searched, the lists not searched and the date of each list.
   A customer whose record does not say which lists were used reads "We don't know which
-  lists this was checked against. Check again."
+  lists this was checked against. Check again." With every list turned off, a new customer
+  reads "No list was searched."
 - **A check no longer deletes matches from lists it did not search.** Checking a
   customer again with fewer lists removed the matches found on the others and turned the
   customer green. **Reversed contract:** turning a list off used to remove its matches;
@@ -35,15 +36,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Changing the lists while offline no longer leaves the workstation unable to start.**
   The new choice is saved only after the lists have loaded.
 - "Check for updates" without a connection says that the website could not be reached,
-  instead of "Watchlist already current". An open Customers page now shows the result of
-  a check that ran in the background. The review history calls a match that is gone "No
-  longer matched", not "Unchanged, kept as decided".
+  instead of "Watchlist already current". Asking for more lists without one says "Check
+  your connection", instead of "Close another AML-Filter tab".
+- An open Customers page now shows the result of a check that ran in the background. The
+  review history calls a match that is gone "No longer matched", not "Unchanged, kept as
+  decided".
 - **The app no longer suggests that it files suspicious activity reports.** "Submit SAR",
   "SARs filed" and "File SAR" only ever saved a report in this browser. The form, the
   list and the status now say that nothing is sent to FinCEN or any other authority.
-- **The home page example shows what the app really answers.** A browser test types the
-  same made-up name into the app and compares. The old card showed a score, a "Tier 1"
-  label and signal values that the app never produced.
 - **Guide pages corrected against the code and the live site.** Names are not converted
   between alphabets; the first visit is about 80 MB in total, not 80 MB plus the model;
   a phone starts with the US list only; the UK list is the FCDO's UK Sanctions List; the

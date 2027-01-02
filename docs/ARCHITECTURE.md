@@ -304,11 +304,13 @@ the search page, the customer rows, the review board and every exported file:
 | searched every list, all up to date | "No matches", with the date of the lists |
 | left lists out | the lists that were and were not searched, and a button to search all |
 | used a copy from two or more days ago (`OLD_LIST_AFTER_DAYS`) | the date of that copy, and a button to look for a newer one |
+| had no list to search, because all are turned off | "No list was searched." |
 | did not record its lists (older records) | "We don't know which lists this was checked against. Check again." |
 
 Each check stamps the customer with the lists it went through and their versions
-(`screened_list_version`), so the app can still tell later. The website rebuilds the
-lists once a day, so a copy that is two days old has missed at least one refresh.
+(`screened_list_version`), so the app can still tell later. The website fetches every
+list once a day, weekends and holidays included. One missed run stays under the two-day
+limit, so it does not turn every row yellow.
 
 #### Review once, re-review on material change — the review workflow
 
