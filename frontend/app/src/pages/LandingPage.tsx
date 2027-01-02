@@ -374,7 +374,7 @@ export function LandingPage({
 } = {}) {
 	const lists = useLiveCatalog(catalogSource);
 	return (
-		<main className="landing">
+		<div className="landing">
 			<div className="landing__wrap">
 				<Hero />
 				<MetricsBand lists={lists} />
@@ -383,6 +383,6 @@ export function LandingPage({
 				<CustomerRecords />
 				<Footer />
 			</div>
-		</main>
+		</div>
 	);
 }

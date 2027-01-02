@@ -53,6 +53,13 @@ describe("LandingPage", () => {
 		expect(screen.getByText(/nothing you type leaves/i)).toBeInTheDocument();
 	});
 
+	it("adds no second main region to the page around it", () => {
+		// The app frame (Layout) already is the page's <main>. With two of them a
+		// screen reader cannot tell where the content starts.
+		renderPage();
+		expect(screen.queryByRole("main")).toBeNull();
+	});
+
 	it("says what the first visit costs, in two short sentences", () => {
 		const { container } = renderPage();
 		const note = container.querySelector(".landing__footnote");
