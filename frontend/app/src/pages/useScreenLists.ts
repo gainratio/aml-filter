@@ -307,6 +307,14 @@ export function useScreenLists() {
 			};
 			setChange({ kind: "loading", goal });
 			try {
+				// A reload lets go of the lists in use. So ask the website first: when it
+				// does not answer, they stay, and a phone can still search them offline.
+				await runtime.fetchPublishedVersion();
+			} catch (error) {
+				setChange({ kind: "failed", goal, error });
+				return;
+			}
+			try {
 				await runtime.reload(next, count);
 				added.current = goal === "more";
 				await showReady(next);

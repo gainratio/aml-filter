@@ -101,6 +101,7 @@ type OnProgress = (progress: SyncProgress) => void;
 /** What the website offers, and how the next load of the lists goes. */
 const site = {
 	catalog: catalogFrom(TODAY) as ReturnType<typeof catalogFrom> | null,
+	/** When false, nothing new loads on this device, the program included. */
 	reachable: true,
 	/** Runs when the page loads lists that are not on this device yet; the US list
 	 * on its own always is. What it throws is what the load fails with. */
@@ -147,9 +148,14 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 		async bootstrap(_config: unknown, _onStage: unknown, selection: Selection) {
 			this.#load(selection);
 		}
+		async fetchPublishedVersion() {
+			if (!site.reachable) throw new actual.ListsUnreachableError();
+			return "the newest";
+		}
 		/** Like the real one, it lets go of the old lists before it gets the new. */
 		async reload(selection: Selection, onProgress: OnProgress) {
 			this.#loaded = null;
+			if (!site.reachable) throw new TypeError("Failed to fetch");
 			if (selection.enabledLists?.join() !== "OFAC_SDN") {
 				await site.onDownload(onProgress);
 			}
@@ -253,19 +259,24 @@ function holdAnswers(): () => void {
 
 /** Hold the download of more lists back; the functions let it get on, or end. */
 function holdDownload() {
-	let report: OnProgress = () => {};
+	let started = (_report: OnProgress) => {};
+	const progress = new Promise<OnProgress>((resolve) => {
+		started = resolve;
+	});
 	let finish = () => {};
 	const done = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
 	site.onDownload = (onProgress) => {
-		report = onProgress;
+		started(onProgress);
 		return done;
 	};
 	return {
 		finish,
-		reach: (fetched: number, total: number) =>
-			act(() => report({ fetched, total, bytes: 0 })),
+		reach: async (fetched: number, total: number) => {
+			const report = await progress;
+			act(() => report({ fetched, total, bytes: 0 }));
+		},
 	};
 }
 
@@ -460,7 +471,7 @@ describe("ScreenPage — while more lists are on their way", () => {
 		expect(answerOnPage()).toHaveTextContent(
 			"Getting the UN, EU and UK lists…",
 		);
-		download.reach(2, 5);
+		await download.reach(2, 5);
 		expect(answerOnPage()).toHaveTextContent(
 			"Getting the UN, EU and UK lists… 40%",
 		);
@@ -500,7 +511,7 @@ describe("ScreenPage — while more lists are on their way", () => {
 		const download = holdDownload();
 		await openOnPhone();
 		tapSearchAll();
-		download.reach(1, 4);
+		await download.reach(1, 4);
 		expect(document.querySelector(".screen-scope")).toHaveTextContent(
 			"Getting the UN, EU and UK lists… 25%",
 		);
@@ -542,17 +553,30 @@ describe("ScreenPage — when more lists do not come", () => {
 		expect(device.chosen).toBeNull();
 	});
 
-	it("keeps the answer without internet, and lets the visitor try again", async () => {
+	const NOT_REACHED =
+		"We could not get the other lists from our website. You may be offline.";
+
+	it("keeps the answer without internet, and still searches the US list", async () => {
+		await openOnPhone();
+		await resultFor(EU_ONLY);
+		site.reachable = false;
+		tapSearchAll();
+		await screen.findByText(NOT_REACHED);
+		expectUsAnswer();
+		await resultFor(ONLY_AT_BALANCED);
+		expect(screen.getByText(balancedUsMatch.primary_name)).toBeVisible();
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("does the same when the line breaks halfway, and lets the visitor try again", async () => {
 		site.onDownload = () => Promise.reject(new TypeError("Failed to fetch"));
 		await askForEveryList(EU_ONLY);
-		await screen.findByText(
-			"We could not get the other lists from our website. You may be offline.",
-		);
+		await screen.findByText(NOT_REACHED);
 		expectUsAnswer();
 		site.onDownload = async () => {};
 		tapSearchAll();
 		expect(await euCard()).toBeVisible();
-		expect(screen.queryByText(/We could not get/)).toBeNull();
+		expect(screen.queryByText(NOT_REACHED)).toBeNull();
 	});
 
 	it("gives any other reason in the words of the start page", async () => {
