@@ -49,7 +49,6 @@ frontend/app/public/bundle/origin/manifests/
 frontend/app/tests/e2e-bundle/fixtures/bundle-v2/origin/chunks/
 frontend/app/tests/e2e-bundle/fixtures/bundle-v2/origin/manifests/
 frontend/packages/amlfilter-publisher/.bundle-staging/
-frontend/packages/amlfilter-publisher/.bundle-v2-staging/
 
 # The decision harness's emitted evidence (~12 MB of per-(query, candidate) rows).
 # GENERATED, never committed: `gate:decision` emits it and scores it in ONE

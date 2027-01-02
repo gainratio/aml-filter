@@ -1,5 +1,5 @@
 // Could this listed name be the one that was typed? The score cannot answer that:
-// "Nicolas Maduro" scores 0.55 against "maduro moros nicolas", under the floor of
+// "Nicolas Maduro" scores 0.54 against "maduro moros nicolas", under the floor of
 // every level, so a customer with that name was shown as clear. This asks it word
 // by word. It decides only WHETHER a listed name is shown; the score still says how
 // strong the match is.
