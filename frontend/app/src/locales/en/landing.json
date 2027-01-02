@@ -3,11 +3,11 @@
 		"eyebrow": "free · no sign-up · nothing to install",
 		"tagline": "for small businesses",
 		"title": "Check a name against the <em>sanctions lists</em>.",
-		"lede": "Governments keep lists of people and companies you may not be allowed to do business with. Type a customer's name. We check it against the US, EU, UN and UK lists and show you any close matches, and why they matched. It all happens in your browser, so nothing you type leaves your device.",
-		"audience": "Made for small businesses that have to know who they are dealing with and don't have a compliance team. A match means “look closer”, and you make the decision. This is not legal advice and not a compliance product, so don't rely on it to meet a legal obligation.",
+		"lede": "Governments keep lists of people and companies you may not be allowed to do business with. Type a customer's name. We look for it on the US, EU, UN and UK lists and show you the close matches we find. It all happens in your browser, so nothing you type leaves your device.",
+		"audience": "Made for small businesses without a compliance team. A match means “look closer”, and you decide. This is not legal advice and not a compliance product, so don't rely on it to meet a legal obligation.",
 		"ctaPrimary": "▶ Check a name now",
 		"ctaSecondary": "Check your customer list",
-		"footnote": "The first visit takes a little while: it downloads the lists and a {{modelMb}} MB program that compares names, about 80 MB in all. A phone starts with just the US list, and one tap adds the others. After that it opens in seconds. You do need to be online to open the page; there is no offline mode."
+		"footnote": "The first visit downloads about 80 MB; after that the page opens in seconds. A phone starts with just the US list, and one tap adds the others."
 	},
 	"example": {
 		"heading": "Example",
@@ -58,14 +58,14 @@
 		},
 		"genuine": {
 			"title": "It won't search a bad list",
-			"body": "We rebuild the lists every day from the official ones and seal each copy. Your browser checks the seal before it searches. If something is wrong with it, the search stops and shows an error."
+			"body": "We rebuild the lists every day from the official ones and seal each copy. Your browser checks the seal before it searches. If a copy has been changed or is damaged, you get an error instead of a result."
 		}
 	},
 	"howItWorks": {
 		"ariaLabel": "How it works",
 		"title": "How it works",
 		"steps": {
-			"open": "Open the page. Your browser downloads the lists and checks they are genuine.",
+			"open": "Open the page (you need to be online). Your browser downloads the lists and a {{modelMb}} MB program that compares names, and checks that the lists are genuine.",
 			"type": "Type a name. The app looks for close matches on the lists.",
 			"decide": "Look at any close matches and decide if it's the same person."
 		}

@@ -211,9 +211,7 @@ function Hero() {
 							{t("hero.ctaSecondary")}
 						</Link>
 					</div>
-					<p className="landing__footnote">
-						{t("hero.footnote", { modelMb: DEMO_STATS.modelSizeMb })}
-					</p>
+					<p className="landing__footnote">{t("hero.footnote")}</p>
 				</div>
 
 				<ExampleResult />
@@ -326,7 +324,7 @@ function HowItWorks() {
 					<li key={step.n} className="landing__step-item">
 						<span className="landing__step">
 							<b>{step.n}</b>
-							{t(step.labelKey)}
+							{t(step.labelKey, { modelMb: DEMO_STATS.modelSizeMb })}
 						</span>
 						{i < STEPS.length - 1 ? (
 							<span className="landing__arrow" aria-hidden="true">

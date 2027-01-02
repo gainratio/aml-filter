@@ -53,6 +53,16 @@ describe("LandingPage", () => {
 		expect(screen.getByText(/nothing you type leaves/i)).toBeInTheDocument();
 	});
 
+	it("says what the first visit costs, in two short sentences", () => {
+		const { container } = renderPage();
+		const note = container.querySelector(".landing__footnote");
+		expect(note).toHaveTextContent(/first visit downloads about 80 MB/i);
+		expect(note).toHaveTextContent(/after that the page opens in seconds/i);
+		// A phone searches one list until asked: nobody may find that out late.
+		expect(note).toHaveTextContent(/a phone starts with just the US list/i);
+		expect(note?.textContent?.match(/\.(\s|$)/g)).toHaveLength(2);
+	});
+
 	it("says who it is for, and that it does not meet a legal obligation", () => {
 		renderPage();
 		const audience = screen.getByText(/made for small businesses/i);
@@ -92,9 +102,8 @@ describe("LandingPage", () => {
 		expect(within(band).getByText("names sent to us")).toBeInTheDocument();
 		// The download size follows the GENERATED single source of truth (the ONNX
 		// file), not a literal.
-		expect(
-			screen.getByText(new RegExp(`a ${DEMO_STATS.modelSizeMb} MB program`)),
-		).toBeInTheDocument();
+		const how = screen.getByRole("region", { name: /how it works/i });
+		expect(how).toHaveTextContent(`a ${DEMO_STATS.modelSizeMb} MB program`);
 	});
 
 	it("states the live catalog's entry total and list names once it is read", async () => {
@@ -156,11 +165,11 @@ describe("LandingPage", () => {
 
 	it("does not promise the app keeps working with no network", () => {
 		// The claim this guards: AML-Filter screens IN THE TAB (true) but is not
-		// an offline app (false until a service worker exists). The first screen
-		// must say so rather than implying a cached list means offline use.
+		// an offline app (false until a service worker exists). The page must say
+		// so rather than implying a cached list means offline use.
 		renderPage();
 		expect(screen.queryByText(/with no network at all/i)).toBeNull();
-		expect(screen.getByText(/there is no offline mode/i)).toBeInTheDocument();
+		expect(screen.getByText(/you need to be online/i)).toBeInTheDocument();
 	});
 
 	it("says that a search can miss a spelling", () => {
@@ -175,11 +184,11 @@ describe("LandingPage", () => {
 		renderPage();
 		const how = screen.getByRole("region", { name: /how it works/i });
 		expect(
-			within(how).getByText(/downloads the lists and checks they are genuine/i),
+			within(how).getByText(/checks that the lists are genuine/i),
 		).toBeInTheDocument();
 		const why = screen.getByRole("region", { name: /why/i });
 		expect(
-			within(why).getByText(/the search stops and shows an error/i),
+			within(why).getByText(/you get an error instead of a result/i),
 		).toBeInTheDocument();
 	});
 
