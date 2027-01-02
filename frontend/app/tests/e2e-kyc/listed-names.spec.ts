@@ -37,7 +37,7 @@ function errorsOf(page: Page): string[] {
 async function startReviewing(page: Page): Promise<void> {
 	await page.goto("/customers");
 	await page.locator("#analyst-name").fill("E2E Analyst");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
 
 /** A row shows the customer's reference, not the name. */

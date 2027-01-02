@@ -39,7 +39,7 @@ describe("plainExplanation over every golden engine summary", () => {
 				t,
 			),
 		).toBe(
-			"Why it matched: one of the names on this entry is spelled almost the same, the date or year of birth is the same and the country is the same.",
+			"Why it matched: one of the names on this entry is spelled the same or almost the same, the date or year of birth is the same and the country is the same.",
 		);
 	});
 

@@ -161,7 +161,7 @@ test("the example on the front page is what the app answers for that name", asyn
 	await expect(example).toContainText(/on the US list \(OFAC\)/i);
 	await expect(example).toContainText("born 14 March 1971");
 	await expect(example).toContainText("also gives the name “Vanya Fakovich”");
-	await expect(example).toContainText(/spelled almost the same/i);
+	await expect(example).toContainText(/spelled the same or almost the same/i);
 	await expect(example).toContainText(/sound alike/i);
 
 	await page.goto("/screen", { waitUntil: "domcontentloaded" });
@@ -174,7 +174,7 @@ test("the example on the front page is what the app answers for that name", asyn
 	await expect(card.locator(".match-card__list")).toHaveText("US OFAC");
 	await expect(card).toContainText("14 March 1971");
 	await expect(card.locator(".match-card__why")).toContainText(
-		/spelled almost the same/i,
+		/spelled the same or almost the same/i,
 	);
 	await card.getByText("Why this score?").click();
 	await expect(reasonRow(card, /other name/i)).toContainText("Vanya Fakovich");

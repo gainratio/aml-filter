@@ -132,7 +132,7 @@ test("a customer the live version checked is checked again, keeps the decision, 
 	await expect(confirmed).toContainText("Confirmed match");
 	await expect(undecided(page)).toHaveCount(20);
 	await expect(undecided(page).first()).toContainText(
-		"Has every word you typed:",
+		"Has every word you typed",
 	);
 	await expect(page.getByText("Not all matches are shown")).toBeVisible();
 	await shot(page, "live-version-3-review-checked");

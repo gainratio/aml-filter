@@ -124,7 +124,7 @@
 			"weak": "Weak match. Check it by hand.",
 			"parts": {
 				"strongVector": "the names are very alike",
-				"strongName": "one of the names on this entry is spelled almost the same",
+				"strongName": "one of the names on this entry is spelled the same or almost the same",
 				"alias": "it is close to one of the other names on this entry",
 				"dob": "the date or year of birth is the same",
 				"country": "the country is the same"
