@@ -692,7 +692,7 @@ export function CustomersPage() {
 			</form>
 
 			<h2>{t("list.title", { total: customers.length })}</h2>
-			<p className="text-muted text-sm">{t("list.closeNamesOnly")}</p>
+			<p className="text-muted text-sm mb-sm">{t("list.closeNamesOnly")}</p>
 			<ListsInUse lists={lists} onChanged={loadCustomers} />
 			{!loading && concerned.length > 0 ? (
 				<WaitingNotice

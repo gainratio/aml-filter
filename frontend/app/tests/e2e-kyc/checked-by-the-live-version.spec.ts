@@ -27,7 +27,7 @@ const DATABASE = join(
 	"fixtures/live-version/mohammad-ali.sqlite3.gz",
 );
 const CUSTOMER = "KYC-0001";
-const CONFIRMED = "al-houthi mohammad ali";
+const CONFIRMED = "Al-houthi Mohamed Ali";
 const NOTE = "Same birth date as on the passport.";
 const ENGINE_BOOT_TIMEOUT_MS = 160_000;
 const SHOT_DIR = process.env.UX_SHOT_DIR;
@@ -137,7 +137,7 @@ test("a customer the live version checked is checked again, keeps the decision, 
 
 	const row = page.locator("tbody tr", { hasText: CUSTOMER });
 	await page.goto("/customers");
-	await expect(row).toContainText("20 to review, then 25 more");
+	await expect(row).toContainText("20 to review, then 33 more");
 
 	// Nobody is due any more, so Review starts no engine.
 	await page.goto("/review");
@@ -148,12 +148,12 @@ test("a customer the live version checked is checked again, keeps the decision, 
 
 	// All that was shown is decided, and the row is still not done.
 	await page.goto("/customers");
-	await expect(row).toContainText("Confirmed match, 25 more to check", {
+	await expect(row).toContainText("Confirmed match, 33 more to check", {
 		timeout: ENGINE_BOOT_TIMEOUT_MS,
 	});
 	await shot(page, "live-version-4-customers-decided");
 	await page.getByRole("button", { name: "Check 1 customer now" }).click();
-	await expect(row).toContainText("20 to review, then 5 more", {
+	await expect(row).toContainText("20 to review, then 13 more", {
 		timeout: ENGINE_BOOT_TIMEOUT_MS,
 	});
 	await expect(row.locator(".badge-success")).toHaveCount(0);

@@ -13,8 +13,8 @@ import { serveListedNames } from "./listedNames";
  */
 
 const TYPED = ["Nicolas Maduro", "Petr Aven", "Viktor Vekselberg"];
-/** Nobody's name on the lists; only the first word is also Viktor Vekselberg's. */
-const INVENTED = "Viktor Ostrowander";
+/** On no list. It shares a first name, and a few letters, with Viktor Vekselberg. */
+const INVENTED = "Viktor Inventberg";
 const ENGINE_BOOT_TIMEOUT_MS = 160_000;
 const SHOT_DIR = process.env.UX_SHOT_DIR;
 
@@ -115,7 +115,7 @@ test("for an invented name, Customers says that Search also shows similar names"
 	await expect(search).toBeEnabled({ timeout: ENGINE_BOOT_TIMEOUT_MS });
 	await search.fill(INVENTED);
 	await expect(page.getByText(/^1 potential match /)).toBeVisible();
-	await expect(page.locator(".match-card").first()).toContainText("VEKSELBERG");
+	await expect(page.locator(".match-card")).toContainText("Vekselberg");
 	await shot(page, "invented-name-search");
 
 	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);
