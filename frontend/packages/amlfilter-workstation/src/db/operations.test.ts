@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	DuplicateReferenceError,
 	InvalidResolutionError,
@@ -32,6 +32,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	db.close();
 });
 
@@ -587,6 +588,115 @@ describe("replaceMatches speaks only for the lists it searched", () => {
 	});
 });
 
+describe("a decision somebody made is never lost", () => {
+	/** A customer whose one match was confirmed, with a reviewer and a note. */
+	function confirmedMatch() {
+		const { customer_id: customerId } = createCustomer(db, {
+			customer_reference: "R",
+			name: "Boris Vymyshlyenny",
+		});
+		const [found] = recheck(customerId, [makeTiered()]);
+		if (found === undefined) throw new Error("row missing");
+		const decided = resolveMatch(
+			db,
+			found.match_id,
+			"TRUE_POSITIVE",
+			"Avery Analyst",
+			"Passport checked, same person",
+		);
+		return { customerId, decided };
+	}
+
+	const history = (matchId: string) =>
+		getMatchEvents(db, matchId).map((event) => event.event_type);
+
+	it("stays when the check no longer finds the match, and says so", () => {
+		// A stricter setting, a name taken off the list, a corrected customer name.
+		const { customerId, decided } = confirmedMatch();
+
+		expect(recheck(customerId, [])).toEqual([
+			{ ...decided, review_state: "NOT_FOUND" },
+		]);
+	});
+
+	it("says it once in the history, however often the customer is checked again", () => {
+		const { customerId, decided } = confirmedMatch();
+		recheck(customerId, []);
+		recheck(customerId, []);
+
+		expect(history(decided.match_id)).toEqual([
+			"DETECTED",
+			"DISPOSITIONED",
+			"SUPPRESSED",
+		]);
+		expect(getMatchEvents(db, decided.match_id).at(-1)).toMatchObject({
+			from_status: "TRUE_POSITIVE",
+			to_status: "TRUE_POSITIVE",
+		});
+	});
+
+	it("still stands when the same match is found again", () => {
+		const { customerId, decided } = confirmedMatch();
+		recheck(customerId, []);
+
+		expect(recheck(customerId, [makeTiered()])).toEqual([decided]);
+		expect(history(decided.match_id).at(-1)).toBe("DETECTED");
+	});
+
+	it("asks for a new look when the match comes back with other details", () => {
+		const { customerId } = confirmedMatch();
+		recheck(customerId, []);
+
+		const [back] = recheck(customerId, [
+			makeTiered({ material_fingerprint: "fp-other" }),
+		]);
+
+		expect(back).toMatchObject({
+			resolution_status: "TRUE_POSITIVE",
+			review_state: "CHANGED",
+		});
+	});
+
+	it("does not forget that changed details were never looked at", () => {
+		const { customerId } = confirmedMatch();
+		const changed = makeTiered({ material_fingerprint: "fp-other" });
+		recheck(customerId, [changed]);
+		recheck(customerId, []);
+
+		const [back] = recheck(customerId, [changed]);
+
+		expect(back?.review_state).toBe("CHANGED");
+	});
+
+	it("can be changed while the match is gone, and the match still counts as gone", () => {
+		const { customerId, decided } = confirmedMatch();
+		recheck(customerId, []);
+
+		expect(
+			resolveMatch(db, decided.match_id, "FALSE_POSITIVE", "Blake"),
+		).toMatchObject({
+			resolution_status: "FALSE_POSITIVE",
+			review_state: "NOT_FOUND",
+		});
+	});
+
+	it("can be made while the customer is being checked again", () => {
+		const { customer_id: customerId } = createCustomer(db, {
+			customer_reference: "R",
+			name: "Boris Vymyshlyenny",
+		});
+		const [onScreen] = recheck(customerId, [makeTiered()]);
+		if (onScreen === undefined) throw new Error("row missing");
+		recheck(customerId, [makeTiered({ score: 0.7, tier: "POSSIBLE" })]);
+
+		// The person decides about the row they were reading all along.
+		expect(resolveMatch(db, onScreen.match_id, "TRUE_POSITIVE")).toMatchObject({
+			resolution_status: "TRUE_POSITIVE",
+			match_score: 0.7,
+		});
+	});
+});
+
 describe("match_events audit trail", () => {
 	it("records a DETECTED event per new match in recordMatches", () => {
 		const customer = createCustomer(db, {
@@ -625,30 +735,45 @@ describe("match_events audit trail", () => {
 		expect(dispo?.notes).toBe("noise");
 	});
 
-	it("returns history from BEFORE and AFTER a replaceMatches match_id rotation", () => {
-		const customer = createCustomer(db, {
+	it("a match keeps its id and the day it was first found, so its history stays in one piece", () => {
+		vi.useFakeTimers({ now: new Date("2026-12-01T09:00:00Z") });
+		const { customer_id: customerId } = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const [first] = recordMatches(db, customer.customer_id, [
-			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
-		]);
+		const [first] = recheck(customerId, [makeTiered()]);
 		if (first === undefined) throw new Error("row missing");
 		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice");
-		// A rescan with a CHANGED fingerprint rotates the match_id and emits CHANGED.
-		const [second] = recheck(customer.customer_id, [
-			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
+		vi.setSystemTime(new Date("2027-01-01T09:00:00Z"));
+
+		const [second] = recheck(customerId, [
+			makeTiered({ score: 0.7, material_fingerprint: "fp-other" }),
 		]);
-		if (second === undefined) throw new Error("row missing");
-		expect(second.match_id).not.toBe(first.match_id);
-		// Querying by the CURRENT match_id surfaces the full pair history, including
-		// the events recorded against the now-deleted prior row.
-		const events = getMatchEvents(db, second.match_id);
-		expect(events.map((e) => e.event_type)).toEqual([
-			"DETECTED",
-			"DISPOSITIONED",
-			"CHANGED",
-		]);
+
+		expect(second).toMatchObject({
+			match_id: first.match_id,
+			detected_at: "2026-12-01T09:00:00.000Z",
+			match_score: 0.7,
+		});
+		expect(
+			getMatchEvents(db, first.match_id).map((event) => event.event_type),
+		).toEqual(["DETECTED", "DISPOSITIONED", "CHANGED"]);
+	});
+
+	it("finds the history an earlier version wrote under a match's old id", () => {
+		// Until this version a match got a new id at every check. Events cannot be
+		// rewritten, so those databases still hold the old ids.
+		const { customer_id: customerId } = createCustomer(db, {
+			customer_reference: "R",
+			name: "Ann",
+		});
+		const [match] = recheck(customerId, [makeTiered()]);
+		if (match === undefined) throw new Error("row missing");
+		db.exec("UPDATE kyc_matches SET match_id = 'a-newer-id'");
+
+		expect(
+			getMatchEvents(db, "a-newer-id").map((event) => event.match_id),
+		).toEqual([match.match_id]);
 	});
 });
 

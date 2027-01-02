@@ -14,10 +14,11 @@ export type { MatchTier };
 /**
  * Whether a match still reflects the facts a reviewer last saw. CURRENT = the
  * disposition (if any) is still valid; CHANGED = the watchlist entity moved
- * materially since it was last dispositioned and needs a fresh look. Set by
- * replaceMatches on a fingerprint change; reset to CURRENT on re-disposition.
+ * materially since it was last dispositioned and needs a fresh look; NOT_FOUND =
+ * somebody decided about it, and the last check that searched its list no longer
+ * found it. Set by replaceMatches; a new decision turns CHANGED into CURRENT.
  */
-export type ReviewState = "CURRENT" | "CHANGED";
+export type ReviewState = "CURRENT" | "CHANGED" | "NOT_FOUND";
 
 /**
  * One append-only audit entry on a match's lifecycle. Lifecycle operations never
