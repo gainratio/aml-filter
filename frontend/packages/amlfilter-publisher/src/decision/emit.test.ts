@@ -45,6 +45,7 @@ function respond(matches: readonly Match[]): ScreenResponse {
 		matches: [...matches],
 		list_versions_used: {},
 		lists_searched: {},
+		left_out: 0,
 		execution_time_ms: 0,
 	} as ScreenResponse;
 }

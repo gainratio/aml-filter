@@ -170,8 +170,8 @@ committed demo **bundle** is built by `build-demo-bundle` (`src/buildDemoBundle.
 which writes the signed content-addressed bundle to `frontend/app/public/bundle/origin/`
 — the tree the app actually loads at runtime. (`build-demo-bundle-v2` writes the
 OFAC-bumped `demo-2` fixture the delta-sync e2e routes in, and
-`build-listed-names-bundle` the three real OFAC entries the Customers page e2e types
-without their middle names.)
+`build-listed-names-bundle` the real entries that the Customers and Review page e2e
+types without their middle names, or finds on a database of the live version.)
 
 ### 2. Browser engine — `@amlfilter/browser`
 

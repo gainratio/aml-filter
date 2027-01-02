@@ -1,7 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
+import { serveSqliteHarness } from "./sqliteHarness";
 
 /**
  * e2e-kyc — a tab killed mid-transaction must never leave a torn KYC database.
@@ -31,11 +29,6 @@ import { expect, type Page, test } from "@playwright/test";
  * exactly 100 (total 20,000). A torn file shows a mix of 100 and 101.
  */
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SQLITE_DIST = join(
-	HERE,
-	"../../../packages/amlfilter-workstation/node_modules/@sqlite.org/sqlite-wasm/dist",
-);
 const HARNESS = "/__sahpool-crash-harness";
 const ROWS = 200;
 const SEED_BALANCE = 100;
@@ -152,32 +145,8 @@ interface VerifyResult {
 	files: string[];
 }
 
-async function serveHarness(page: Page): Promise<void> {
-	await page.route(`**${HARNESS}/**`, async (route) => {
-		const path = new URL(route.request().url()).pathname.slice(HARNESS.length);
-		if (path === "/index.html") {
-			return route.fulfill({
-				contentType: "text/html",
-				body: "<!doctype html><title>harness</title>",
-			});
-		}
-		if (path === "/worker.mjs") {
-			return route.fulfill({
-				contentType: "text/javascript",
-				body: WORKER_SOURCE,
-			});
-		}
-		if (path === "/sqlite/index.mjs" || path === "/sqlite/sqlite3.wasm") {
-			const file = path.slice("/sqlite/".length);
-			return route.fulfill({
-				contentType: file.endsWith(".wasm")
-					? "application/wasm"
-					: "text/javascript",
-				body: await readFile(join(SQLITE_DIST, file)),
-			});
-		}
-		return route.fulfill({ status: 404, body: "not found" });
-	});
+function serveHarness(page: Page): Promise<void> {
+	return serveSqliteHarness(page, { base: HARNESS, worker: WORKER_SOURCE });
 }
 
 /** Runs one step in a fresh worker; "crash" resolves once the txn is open. */

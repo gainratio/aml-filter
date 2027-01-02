@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import {
 	buildFixtureBundle,
 	type FixtureList,
+	FOUR_LISTS,
 	runFixtureBuild,
 } from "./fixtureBundle.ts";
 import { parseEntities } from "./sourceEntity.ts";
@@ -40,36 +41,11 @@ const V1_VERSION = "demo-1";
 const V2_VERSION = "demo-2";
 const V2_SEQUENCE = 2;
 
-const LISTS = [
-	{
-		listId: "OFAC_SDN",
-		title: "OFAC SDN",
-		slug: "ofac",
-		dir: DEMO_V2,
-		version: V2_VERSION,
-	},
-	{
-		listId: "EU_CONSOLIDATED",
-		title: "EU Consolidated",
-		slug: "eu",
-		dir: DEMO,
-		version: V1_VERSION,
-	},
-	{
-		listId: "UN_CONSOLIDATED",
-		title: "UN Consolidated",
-		slug: "un",
-		dir: DEMO,
-		version: V1_VERSION,
-	},
-	{
-		listId: "UK_OFSI",
-		title: "UK OFSI",
-		slug: "uk",
-		dir: DEMO,
-		version: V1_VERSION,
-	},
-] as const;
+const LISTS = FOUR_LISTS.map((list) =>
+	list.listId === "OFAC_SDN"
+		? { ...list, dir: DEMO_V2, version: V2_VERSION }
+		: { ...list, dir: DEMO, version: V1_VERSION },
+);
 
 async function readLists(): Promise<FixtureList[]> {
 	return Promise.all(

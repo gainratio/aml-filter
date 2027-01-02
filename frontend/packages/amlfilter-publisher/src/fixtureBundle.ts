@@ -26,6 +26,14 @@ const STAGING = resolve(HERE, "../.bundle-staging");
 const GENERATED_AT = "2026-06-19T00:00:00Z";
 const BUNDLE_ID = "amlfilter-watchlists";
 
+/** The lists the website offers, as every fixture bundle names them. */
+export const FOUR_LISTS = [
+	{ listId: "OFAC_SDN", title: "OFAC SDN", slug: "ofac" },
+	{ listId: "EU_CONSOLIDATED", title: "EU Consolidated", slug: "eu" },
+	{ listId: "UN_CONSOLIDATED", title: "UN Consolidated", slug: "un" },
+	{ listId: "UK_OFSI", title: "UK OFSI", slug: "uk" },
+] as const;
+
 /** One list of a fixture bundle: its catalog identity and its entities. */
 export type FixtureList = Pick<
 	StagedList,
