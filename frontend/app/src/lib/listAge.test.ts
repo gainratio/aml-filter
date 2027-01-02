@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dayText, listAge } from "./listAge";
+import { dayText, listAge, todayHere } from "./listAge";
 
 // A fixed "now" so every boundary is exact and nothing depends on the wall clock.
 const NOW = new Date("2026-08-01T12:00:00Z");
@@ -102,7 +102,7 @@ describe("listAge — unusable input yields null, never a fabricated age", () =>
 	});
 });
 
-describe("dayText — the day on the reader's own clock", () => {
+describe("the day on the reader's own clock", () => {
 	afterEach(() => vi.unstubAllEnvs());
 
 	it.each([
@@ -111,6 +111,14 @@ describe("dayText — the day on the reader's own clock", () => {
 	])("names the day it was in %s", (zone, day) => {
 		vi.stubEnv("TZ", zone);
 		expect(dayText("2027-01-02T03:25:00Z")).toBe(day);
+	});
+
+	it.each([
+		["America/Los_Angeles", "2027-01-01"],
+		["Asia/Tokyo", "2027-01-02"],
+	])("knows which day it is in %s", (zone, day) => {
+		vi.stubEnv("TZ", zone);
+		expect(todayHere(new Date("2027-01-02T03:25:00Z"))).toBe(day);
 	});
 
 	it("names no day for an instant that cannot be read", () => {

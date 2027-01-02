@@ -71,6 +71,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllEnvs();
 	vi.clearAllMocks();
 });
 
@@ -226,7 +227,7 @@ describe("ReviewBoardPage — a report about a match", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Write SAR for REF-1" }),
 		);
-		return screen.getByLabelText("Suspicious activity narrative");
+		return screen.getByLabelText("Your report");
 	}
 
 	it("keeps what the officer typed when the lists arrive late", async () => {
@@ -254,6 +255,15 @@ describe("ReviewBoardPage — a report about a match", () => {
 				"Where: [Say where this happened.]",
 				"Why: [Say what makes you suspicious.]",
 			].join("\n"),
+		);
+	});
+
+	it("starts with the day it is for the person, not the day in London", async () => {
+		vi.stubEnv("TZ", "America/Los_Angeles");
+		vi.setSystemTime(new Date("2027-01-02T03:25:00Z"));
+		await openReport();
+		expect(screen.getByLabelText(/^Date of the activity/)).toHaveValue(
+			"2027-01-01",
 		);
 	});
 

@@ -63,7 +63,7 @@ export function FullCheckNote({ lists }: FullCheckNoteProps) {
 	const { t } = useTranslation("common");
 	const dates = t("coverage.listDates", { dates: listDates(lists, t) });
 	return (
-		<div className="text-muted text-sm">
+		<div className="text-muted text-sm mb-sm">
 			<p>{`${checkedAgainst(lists, t)} ${dates}`}</p>
 			<p>{listLimits(lists, t)}</p>
 		</div>

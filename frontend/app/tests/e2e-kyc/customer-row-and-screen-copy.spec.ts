@@ -12,7 +12,7 @@ import { onADayWithFreshLists } from "../freshLists";
  *   2. Each row is one compact action group (Edit, Delete) with no dropdowns,
  *      and it still fits a phone-width viewport without the page scrolling
  *      sideways.
- *   3. On /screen, "N potential match(es)" is never next to a cap note that
+ *   3. On /screen, "N possible match(es)" is never next to a cap note that
  *      claims to be "showing" more cards than are on screen.
  *
  * Screenshots go to UX_SHOT_DIR when it is set (a validation run), else nowhere.
@@ -64,7 +64,7 @@ test("a clean customer row reads in plain words with one compact action group", 
 	await page.locator("#customer-name").fill(CLEAN_NAME);
 	await page.getByRole("button", { name: "Save customer" }).click();
 	await expect(page.locator(".alert-success")).toContainText(
-		/no sanctions matches/i,
+		/no matches found/,
 		{ timeout: 120_000 },
 	);
 
@@ -153,7 +153,7 @@ async function assertCopyIsConsistent(page: Page): Promise<void> {
 	const count = page.locator(".screen-results__count");
 	if ((await count.count()) > 0) {
 		const text = (await count.textContent()) ?? "";
-		const n = Number(/^(\d+) potential match/.exec(text)?.[1]);
+		const n = Number(/^(\d+) possible match/.exec(text)?.[1]);
 		expect(Number.isInteger(n), `count line: ${text}`).toBe(true);
 		// The count is exactly the primary cards on screen.
 		await expect(

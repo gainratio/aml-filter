@@ -319,7 +319,7 @@ describe("CustomersPage — more matches than a check can show", () => {
 		});
 		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 		expect(
-			await screen.findByText(/potential sanctions match \(45\)/),
+			await screen.findByText(/45 possible matches to review/),
 		).toBeInTheDocument();
 	});
 });

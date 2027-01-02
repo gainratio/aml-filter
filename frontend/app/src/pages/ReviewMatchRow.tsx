@@ -117,7 +117,9 @@ export function MatchRow({
 					<div className="review-entity-name">{match.sanctioned_name}</div>
 					{match.named_as !== null && (
 						<div className="text-sm">
-							{t("card.namedAs", { name: match.named_as })}
+							{match.named_as === match.sanctioned_name
+								? t("card.named")
+								: t("card.namedAs", { name: match.named_as })}
 						</div>
 					)}
 				</td>

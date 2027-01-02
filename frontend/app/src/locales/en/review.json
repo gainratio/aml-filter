@@ -18,15 +18,15 @@
 		"link": "See your customers"
 	},
 	"kpis": {
-		"ariaLabel": "Queue summary",
-		"actionRequired": "Action required",
+		"ariaLabel": "Summary",
+		"actionRequired": "Needs review",
 		"strongHits": "Strong matches",
 		"confirmedMatches": "Confirmed matches",
 		"sarsFiled": "Final reports saved"
 	},
 	"queues": {
-		"ariaLabel": "Case triage queues",
-		"all": "All cases",
+		"ariaLabel": "Which matches to show",
+		"all": "All matches",
 		"needsReview": "Needs review",
 		"strongHits": "Strong matches",
 		"changed": "Changed only",
@@ -36,11 +36,11 @@
 	},
 	"filters": {
 		"tier": {
-			"label": "Filter by Tier",
-			"all": "All tiers"
+			"label": "Filter by strength",
+			"all": "All strengths"
 		},
 		"status": {
-			"label": "Filter by Status",
+			"label": "Filter by status",
 			"all": "All statuses"
 		},
 		"view": {
@@ -59,7 +59,7 @@
 		"loading": "Loading...",
 		"empty": "No matches for the current filters.",
 		"columns": {
-			"tier": "Tier",
+			"tier": "Strength",
 			"customer": "Customer",
 			"matchedEntity": "Name on the list",
 			"source": "Source",
@@ -72,6 +72,7 @@
 	},
 	"card": {
 		"score": "{{score}}%",
+		"named": "Has every word you typed.",
 		"namedAs": "Has every word you typed: {{name}}",
 		"changedBadge": "CHANGED — needs re-review",
 		"notFound": "Not in the results of the last check.",
@@ -125,20 +126,20 @@
 	"sarModal": {
 		"title": "Write a suspicious activity report (SAR)",
 		"subtitle": "This saves a report in this browser to help you prepare. Nothing is sent to FinCEN or any other authority. If you have to file a report, file it yourself through the official system.",
-		"subjectLegend": "Subject & sanctions match evidence",
-		"subjectCustomer": "Subject / customer",
+		"subjectLegend": "The match",
+		"subjectCustomer": "Customer",
 		"matchedEntity": "Name on the list",
 		"matchStrength": "Score",
 		"institutionLegend": "Your business and the person responsible",
 		"institutionLabel": "Business name",
 		"officerLabel": "Person responsible",
 		"emailLabel": "Contact email",
-		"categoryLabel": "Primary activity category",
-		"amountLabel": "Estimated exposure (USD, optional)",
+		"categoryLabel": "Kind of activity",
+		"amountLabel": "Amount involved (USD, optional)",
 		"amountPlaceholder": "e.g. 25000.00",
-		"startDateLabel": "Activity date (optional)",
+		"startDateLabel": "Date of the activity (optional)",
 		"narrativeLegend": "What happened (who, what, when, where and why)",
-		"narrativeLabel": "Suspicious activity narrative",
+		"narrativeLabel": "Your report",
 		"narrativeHint": "The app filled in what it knows. Check it, and replace the parts in [brackets] with your own words.",
 		"draft": {
 			"who": "Who: customer {{subject_name}}, reference {{customer_reference}}.",
@@ -162,10 +163,10 @@
 		"subtitle": "Reports you have written, saved in this browser. None of them has been sent to FinCEN or any other authority.",
 		"empty": "You have not written any reports yet. To write one, choose 'Write SAR' on a strong or confirmed match.",
 		"columns": {
-			"reference": "SAR Ref",
-			"subject": "Subject",
+			"reference": "Report number",
+			"subject": "Customer",
 			"matchedEntity": "Name on the list",
-			"category": "Category",
+			"category": "Kind of activity",
 			"officer": "Person responsible",
 			"status": "Status",
 			"filedAt": "Saved",

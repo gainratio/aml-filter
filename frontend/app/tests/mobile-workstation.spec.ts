@@ -51,7 +51,7 @@ test("screening boots when WebKit exposes OPFS but cannot open it", async ({
 	await expectNoHorizontalOverflow(page);
 	await expect(search).toBeEnabled({ timeout: 120_000 });
 	await search.fill("Ivan Fakovich");
-	await expect(page.getByText(/potential match/i).first()).toBeVisible({
+	await expect(page.getByText(/possible match/i).first()).toBeVisible({
 		timeout: 30_000,
 	});
 	await expectNoHorizontalOverflow(page);

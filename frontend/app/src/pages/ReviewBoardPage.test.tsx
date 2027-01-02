@@ -151,7 +151,7 @@ describe("ReviewBoardPage", () => {
 			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
 		);
 
-		fireEvent.change(screen.getByLabelText(/filter by tier/i), {
+		fireEvent.change(screen.getByLabelText("Filter by strength"), {
 			target: { value: "STRONG" },
 		});
 
@@ -168,7 +168,7 @@ describe("ReviewBoardPage", () => {
 			expect(mockClient.listReviewMatches).toHaveBeenCalled(),
 		);
 
-		fireEvent.change(screen.getByLabelText(/filter by status/i), {
+		fireEvent.change(screen.getByLabelText("Filter by status"), {
 			target: { value: "TRUE_POSITIVE" },
 		});
 
@@ -699,7 +699,7 @@ describe("ReviewBoardPage", () => {
 		fireEvent.change(screen.getByLabelText(/contact email/i), {
 			target: { value: "invalid-email" },
 		});
-		fireEvent.change(screen.getByLabelText(/suspicious activity narrative/i), {
+		fireEvent.change(screen.getByLabelText("Your report"), {
 			target: { value: "too short" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: /save draft/i }));
@@ -715,16 +715,16 @@ describe("ReviewBoardPage", () => {
 		fireEvent.change(screen.getByLabelText(/contact email/i), {
 			target: { value: "jordan@acme.example" },
 		});
-		fireEvent.change(screen.getByLabelText(/primary activity category/i), {
+		fireEvent.change(screen.getByLabelText(/^Kind of activity/), {
 			target: { value: "EVASION_ATTEMPT" },
 		});
-		fireEvent.change(screen.getByLabelText(/estimated exposure/i), {
+		fireEvent.change(screen.getByLabelText(/^Amount involved/), {
 			target: { value: "12500.00" },
 		});
-		fireEvent.change(screen.getByLabelText(/activity date/i), {
+		fireEvent.change(screen.getByLabelText(/^Date of the activity/), {
 			target: { value: "2026-06-01" },
 		});
-		fireEvent.change(screen.getByLabelText(/suspicious activity narrative/i), {
+		fireEvent.change(screen.getByLabelText("Your report"), {
 			target: {
 				value:
 					"Detailed regulatory narrative describing the confirmed match and evasion indicators.",
@@ -795,7 +795,7 @@ describe("ReviewBoardPage", () => {
 			),
 		);
 
-		fireEvent.click(screen.getByRole("tab", { name: /all cases/i }));
+		fireEvent.click(screen.getByRole("tab", { name: /all matches/i }));
 		await waitFor(() =>
 			expect(mockClient.listReviewMatches).toHaveBeenCalledWith({}),
 		);
@@ -881,13 +881,13 @@ describe("ReviewBoardPage", () => {
 				expect(mockClient.listReviewMatches).toHaveBeenCalled(),
 			);
 
-			expect(optionPairs(screen.getByLabelText(/filter by tier/i))).toEqual([
-				["", "All tiers"],
+			expect(optionPairs(screen.getByLabelText("Filter by strength"))).toEqual([
+				["", "All strengths"],
 				["STRONG", "Strong"],
 				["POSSIBLE", "Possible"],
 				["WEAK", "Weak"],
 			]);
-			expect(optionPairs(screen.getByLabelText(/filter by status/i))).toEqual([
+			expect(optionPairs(screen.getByLabelText("Filter by status"))).toEqual([
 				["", "All statuses"],
 				["PENDING", "Needs review"],
 				["TRUE_POSITIVE", "Confirmed match"],

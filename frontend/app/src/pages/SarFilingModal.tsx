@@ -12,7 +12,7 @@ import type {
 	ReviewMatch,
 	SarActivityCategory,
 } from "../lib/api";
-import { dayText } from "../lib/listAge";
+import { dayText, todayHere } from "../lib/listAge";
 import { listName, sarActivityLabel } from "../lib/plainLabels";
 
 const REVIEW_NAMESPACES = ["review", "common"] as const;
@@ -90,9 +90,7 @@ export function SarFilingModal({
 	const [category, setCategory] =
 		useState<SarActivityCategory>("SANCTIONS_HIT");
 	const [amount, setAmount] = useState("");
-	const [startDate, setStartDate] = useState(
-		new Date().toISOString().slice(0, 10),
-	);
+	const [startDate, setStartDate] = useState(todayHere);
 	// Null until the officer types: the suggested text then still follows the
 	// facts, which can arrive after the form has opened.
 	const [editedNarrative, setEditedNarrative] = useState<string | null>(null);

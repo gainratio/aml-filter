@@ -40,7 +40,7 @@ async function onboardSanctionedCustomer(page: Page): Promise<void> {
 	await page.locator("#customer-country").fill("RU");
 	await page.getByRole("button", { name: "Save customer" }).click();
 	await expect(page.locator(".alert-warning")).toContainText(
-		/potential sanctions match/i,
+		/possible match(es)? to review/,
 		{ timeout: 120_000 }, // first run downloads the model
 	);
 }

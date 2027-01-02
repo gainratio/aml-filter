@@ -51,7 +51,7 @@ Success looks like this in the terminal:
 ```
 
 Open http://localhost:5173/screen and type `Vanya Fakovitch`. You should see
-"1 potential match", Ivan Fakovich, score 0.820. The local copy searches a made-up list
+"1 possible match", Ivan Fakovich, score 0.820. The local copy searches a made-up list
 of 8 people that is committed to the repo, so it works without the real lists.
 
 **To search the real lists**, run `dev:live` instead of `dev`. It first copies today's signed

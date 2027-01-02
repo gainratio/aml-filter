@@ -76,6 +76,8 @@ describe("i18n locale parity", () => {
 		["Sanctions list", /watchlist/i],
 		["an entry on a list", /\bentit(y|ies)\b/i],
 		["Strictness", /sensitivity/i],
+		["a possible match", /potential/i],
+		["the strength of a match", /\btier\b/i],
 	])("calls one thing by one name: %s", (_name, others) => {
 		const found = namespaces.flatMap((ns) =>
 			texts(loadNamespace(BASE, ns)).filter((text) => others.test(text)),

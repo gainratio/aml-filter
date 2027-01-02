@@ -64,7 +64,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stays `/screen`) and **Review** instead of "Review Board", and the settings say
   **Strictness** instead of "Sensitivity". The button that adds a customer says **Save
   customer** instead of "Onboard", and the one on a match says **Save decision** instead of
-  "Resolve". The page titles, columns and messages follow.
+  "Resolve". A match is **possible**, no longer "potential" here and "possible" there, and
+  its **strength** is no longer a "tier". The page titles, columns and messages follow.
 - **No more bookkeeping on the search page.** "Watchlist patch applied · 1423 chunks
   updated, 1 cached chunks reused" said nothing to the person who searches. The page says
   how new the lists are.
@@ -77,8 +78,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The way out stands where you need it.** The message after adding a customer offers
   "Search all 4 lists" itself. When a copy is old and there is no newer one, the app links
   to the official search page of that list.
-- **The dates of the lists follow your own clock.** On New Year's Day in California the app
-  said "Lists updated: 2 January". **Reversed contract:** the dates were in UTC.
+- **Dates follow your own clock.** On New Year's Day in California the app said "Lists
+  updated: 2 January", and a new report and an exported file carried tomorrow's date.
+  **Reversed contract:** the dates were in UTC.
 - **A report suggests only what the app knows.** Its text claimed that the match signals
   "exceed institutional escalation thresholds and require regulatory reporting", and gave
   "Local KYC Compliance Workstation" as the place. The app can know neither. It now fills in

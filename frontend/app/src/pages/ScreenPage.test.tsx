@@ -515,7 +515,7 @@ describe("ScreenPage — in-browser search", () => {
 		});
 		fireEvent.change(box, { target: { value: "ivan" } });
 		await waitFor(() =>
-			expect(screen.getByText(/1 potential match/)).toBeTruthy(),
+			expect(screen.getByText(/1 possible match/)).toBeTruthy(),
 		);
 		expect(screen.getByText("0.700")).toBeTruthy();
 		expect(screen.getByText("123 Invented Prospekt")).toBeTruthy();
@@ -669,7 +669,7 @@ describe("ScreenPage — in-browser search", () => {
 		);
 		// No primary match cards: the count line is absent and an honest
 		// nothing-above-the-line headline renders in its place.
-		expect(screen.queryByText(/potential match/)).toBeNull();
+		expect(screen.queryByText(/possible match/)).toBeNull();
 		expect(screen.getByText(/^No close match for/)).toBeTruthy();
 		// Every candidate is KEPT (recall) but sits INSIDE the disclosure,
 		// which starts collapsed.
@@ -703,7 +703,7 @@ describe("ScreenPage — in-browser search", () => {
 		fireEvent.change(box, { target: { value: "nobody ivan" } });
 		// The count line counts ONLY primary matches (1, not 2).
 		await waitFor(() =>
-			expect(screen.getByText(/1 potential match/)).toBeTruthy(),
+			expect(screen.getByText(/1 possible match/)).toBeTruthy(),
 		);
 		const strong = screen.getByText("Ivan Fakovich", {
 			selector: ".match-card__name",
@@ -732,7 +732,7 @@ describe("ScreenPage — in-browser search", () => {
 		// Lenient declares no display line: both fuzz candidates become primary
 		// cards, the disclosure disappears, and the count line counts them all.
 		await waitFor(() =>
-			expect(screen.getByText(/2 potential matches/)).toBeTruthy(),
+			expect(screen.getByText(/2 possible matches/)).toBeTruthy(),
 		);
 		expect(screen.queryByText(/weak result/)).toBeNull();
 		expect(document.querySelector("details.screen-results__low")).toBeNull();
@@ -761,7 +761,7 @@ describe("ScreenPage — in-browser search", () => {
 		fireEvent.change(dobInput, { target: { value: "1971-03-14" } });
 		fireEvent.change(box, { target: { value: "ivan" } });
 		await waitFor(() =>
-			expect(screen.getByText(/1 potential match/)).toBeTruthy(),
+			expect(screen.getByText(/1 possible match/)).toBeTruthy(),
 		);
 		// The page passed the date input's YYYY-MM-DD value straight through.
 		expect(observedDobs).toContain("1971-03-14");
@@ -774,7 +774,7 @@ describe("ScreenPage — in-browser search", () => {
 		fireEvent.change(dobInput, { target: { value: "1971-03-14" } });
 		fireEvent.change(box, { target: { value: "ivan" } });
 		await waitFor(() =>
-			expect(screen.getByText(/1 potential match/)).toBeTruthy(),
+			expect(screen.getByText(/1 possible match/)).toBeTruthy(),
 		);
 		expect(
 			screen.getByText("Date of birth", { selector: "dt" }).nextSibling,
@@ -786,7 +786,7 @@ describe("ScreenPage — in-browser search", () => {
 		const box = await readyBox();
 		fireEvent.change(box, { target: { value: "ivan" } });
 		await waitFor(() =>
-			expect(screen.getByText(/1 potential match/)).toBeTruthy(),
+			expect(screen.getByText(/1 possible match/)).toBeTruthy(),
 		);
 		// Empty date input must not pass an empty string — it is omitted entirely.
 		expect(observedDobs.every((d) => d === undefined)).toBe(true);
@@ -853,11 +853,11 @@ describe("ScreenPage — a capped result list says so", () => {
 		fireEvent.change(box, { target: { value: "jane smith" } });
 
 		const count = await waitFor(() =>
-			screen.getByText(/potential match/i, {
+			screen.getByText(/possible match/i, {
 				selector: ".screen-results__count",
 			}),
 		);
-		expect(count.textContent).toMatch(/^1 potential match /);
+		expect(count.textContent).toMatch(/^1 possible match /);
 		expect(
 			screen.getAllByText(/Jane Smithson/, { selector: ".match-card__name" }),
 		).toHaveLength(1);

@@ -55,9 +55,10 @@
 		},
 		"submit": "Save customer",
 		"result": {
-			"match": "⚠ Saved <strong>{{reference}}</strong> — potential sanctions match ({{matches}}); needs review.",
-			"clear": "✓ Saved <strong>{{reference}}</strong> — no sanctions matches.",
-			"notCleared": "⚠ Saved <strong>{{reference}}</strong> — not cleared yet.",
+			"match_one": "⚠ Saved <strong>{{reference}}</strong>: {{count}} possible match to review.",
+			"match_other": "⚠ Saved <strong>{{reference}}</strong>: {{count}} possible matches to review.",
+			"clear": "✓ Saved <strong>{{reference}}</strong>: no matches found.",
+			"notCleared": "⚠ Saved <strong>{{reference}}</strong>: not cleared yet.",
 			"dismiss": "Dismiss"
 		}
 	},

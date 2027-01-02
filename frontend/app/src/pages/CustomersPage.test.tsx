@@ -323,9 +323,7 @@ describe("CustomersPage", () => {
 		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 
 		await waitFor(() =>
-			expect(
-				screen.getByText(/potential sanctions match/i),
-			).toBeInTheDocument(),
+			expect(screen.getByText(/possible match/)).toBeInTheDocument(),
 		);
 	});
 
@@ -346,7 +344,7 @@ describe("CustomersPage", () => {
 		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 
 		await waitFor(() => expect(mockClient.onboardCustomer).toHaveBeenCalled());
-		expect(screen.queryByText(/potential sanctions match/i)).toBeNull();
+		expect(screen.queryByText(/possible match/)).toBeNull();
 	});
 
 	it("renders an error alert when loading customers fails", async () => {

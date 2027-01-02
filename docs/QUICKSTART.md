@@ -29,7 +29,7 @@ such a search has worked, this device keeps using all four lists, for your custo
 
 | The page says | What it means |
 | --- | --- |
-| "25 potential matches" | These names come close, the closest first. Look at each one. Many are other people with a similar name. |
+| "25 possible matches" | These names come close, the closest first. Look at each one. Many are other people with a similar name. |
 | "No match for … on the US, EU, UN and UK lists." | Nothing close was found. Try another spelling before you move on. |
 | "No close match for …" | Some names are a little alike. Choose **Lenient** to see them. |
 | "Not a full check" | Some lists were not searched. The box names them, and a button adds them. |

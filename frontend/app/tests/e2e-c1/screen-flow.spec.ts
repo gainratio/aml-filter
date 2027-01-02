@@ -244,7 +244,7 @@ test("searches the sanctions list in-browser over the minified build, with full 
 		primaryList.locator(".match-card__name", { hasText: "Olga Notrealova" }),
 	).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
 	await expect(page.locator(".screen-results__count")).toHaveText(
-		/1 potential match/,
+		/1 possible match/,
 	);
 	await expect(
 		disclosure.locator("summary.screen-results__low-summary"),

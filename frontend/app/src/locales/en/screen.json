@@ -67,7 +67,7 @@
 		"noMatch_one": "No match for “{{query}}” on the {{lists}} list.",
 		"noMatch_other": "No match for “{{query}}” on the {{lists}} lists.",
 		"strictHides": "“Strict” hides weaker matches. Choose “Balanced” to see them.",
-		"matchCount": "{{n}} potential match{{suffix}} with the {{level}} setting. Checked in {{ms}} ms, in your browser.",
+		"matchCount": "{{n}} possible match{{suffix}} with the {{level}} setting. Checked in {{ms}} ms, in your browser.",
 		"noCloseMatch_one": "No close match for “{{query}}” on the {{lists}} list. Some names are a little alike. Choose “Lenient” to see them.",
 		"noCloseMatch_other": "No close match for “{{query}}” on the {{lists}} lists. Some names are a little alike. Choose “Lenient” to see them.",
 		"lowConfidenceCount": "{{n}} weak result{{suffix}} (below the {{level}} setting)",

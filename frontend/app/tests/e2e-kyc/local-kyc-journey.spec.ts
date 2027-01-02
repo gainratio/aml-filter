@@ -158,7 +158,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.getByRole("button", { name: "Save customer" }).click();
 
 	const onboardAlert = page.locator(".alert-warning");
-	await expect(onboardAlert).toContainText(/potential sanctions match/i, {
+	await expect(onboardAlert).toContainText(/possible match(es)? to review/, {
 		timeout: 120_000, // first run downloads the model
 	});
 	await expect(onboardAlert).toContainText(CUSTOMER_REF);

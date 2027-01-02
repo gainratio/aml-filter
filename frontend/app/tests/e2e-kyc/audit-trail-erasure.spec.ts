@@ -75,7 +75,7 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 	await page.locator("#customer-country").fill("RU");
 	await page.getByRole("button", { name: "Save customer" }).click();
 	await expect(page.locator(".alert-warning")).toContainText(
-		/potential sanctions match/i,
+		/possible match(es)? to review/,
 		{ timeout: 120_000 }, // first run compiles the ~23 MB model in-tab
 	);
 

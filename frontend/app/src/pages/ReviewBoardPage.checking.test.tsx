@@ -177,7 +177,7 @@ describe("ReviewBoardPage — when a customer is due for a check", () => {
 		device.customers = [customer("C-2", NOW)];
 		openReview();
 		await screen.findByText("C-2");
-		await waitFor(() => expect(tab(/All cases/)).toHaveTextContent("1"));
+		await waitFor(() => expect(tab(/All matches/)).toHaveTextContent("1"));
 		expect(handle.engineBoot).not.toHaveBeenCalled();
 	});
 });
@@ -198,7 +198,7 @@ describe("ReviewBoardPage — numbers", () => {
 		expect(
 			screen.getByText("Only the first 100 are shown here."),
 		).toBeInTheDocument();
-		expect(tab(/All cases/)).toHaveTextContent("250");
+		expect(tab(/All matches/)).toHaveTextContent("250");
 		expect(tab(/Needs review/)).toHaveTextContent("250");
 		expect(tab(/Strong matches/)).toHaveTextContent("120");
 	});
@@ -208,7 +208,7 @@ describe("ReviewBoardPage — numbers", () => {
 		const row = (await screen.findByText("M-0")).closest("tr") as HTMLElement;
 		fireEvent.click(within(row).getByRole("button", { name: "Save decision" }));
 		await waitFor(() => expect(tab(/Needs review/)).toHaveTextContent("249"));
-		expect(tab(/All cases/)).toHaveTextContent("250");
+		expect(tab(/All matches/)).toHaveTextContent("250");
 	});
 
 	it("do not hide that a check found more than it could show", async () => {
@@ -228,7 +228,10 @@ describe("ReviewBoardPage — numbers", () => {
 });
 
 describe("ReviewBoardPage — a listed name with every word of the customer's", () => {
-	const NAMED = { named_as: "FAKOVICH, Ivan Petrovich" };
+	const NAMED = {
+		sanctioned_name: "VYMYSHLENNY, Vanya",
+		named_as: "FAKOVICH, Ivan Petrovich",
+	};
 	const row = async () =>
 		(await screen.findByText("C-1")).closest("tr") as HTMLElement;
 
@@ -253,6 +256,16 @@ describe("ReviewBoardPage — a listed name with every word of the customer's", 
 		);
 		expect(await screen.findByText("Audit trail")).toBeInTheDocument();
 		expect(screen.queryByText(/Weak match/)).toBeNull();
+	});
+
+	it("does not say the same name twice", async () => {
+		const listed = "Ivan Petrovich Fakovich";
+		device.matches = [
+			match("C-1", { sanctioned_name: listed, named_as: listed }),
+		];
+		openReview();
+		expect(await row()).toHaveTextContent("Has every word you typed.");
+		expect(within(await row()).getAllByText(listed)).toHaveLength(1);
 	});
 
 	it("is decided by a person: nothing is chosen beforehand", async () => {

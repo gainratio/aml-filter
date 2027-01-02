@@ -240,7 +240,7 @@ describe("CustomersPage — the message after adding a customer on that device",
 		const message = await addOne();
 		fireEvent.click(searchAllIn(message) as HTMLElement);
 		await waitFor(() => expect(message).toHaveClass("alert-success"));
-		expect(message).toHaveTextContent("Saved NEW-1 — no sanctions matches.");
+		expect(message).toHaveTextContent("Saved NEW-1: no matches found.");
 		expect(searchAllIn(message)).toBeNull();
 	});
 
@@ -251,7 +251,9 @@ describe("CustomersPage — the message after adding a customer on that device",
 		const message = await addOne();
 		fireEvent.click(searchAllIn(message) as HTMLElement);
 		await waitFor(() =>
-			expect(message).toHaveTextContent("potential sanctions match (1)"),
+			expect(message).toHaveTextContent(
+				"Saved NEW-1: 1 possible match to review.",
+			),
 		);
 		expectNotClear(message);
 	});

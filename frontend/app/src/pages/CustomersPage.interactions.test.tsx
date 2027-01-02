@@ -472,13 +472,11 @@ describe("CustomersPage", () => {
 			await renderEmpty();
 
 			submitMinimalOnboardForm("REF-DISMISS");
-			expect(
-				await screen.findByText(/no sanctions matches/i),
-			).toBeInTheDocument();
+			expect(await screen.findByText(/no matches found/)).toBeInTheDocument();
 
 			fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 
-			expect(screen.queryByText(/no sanctions matches/i)).toBeNull();
+			expect(screen.queryByText(/no matches found/)).toBeNull();
 		});
 	});
 });

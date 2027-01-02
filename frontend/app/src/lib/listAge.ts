@@ -43,6 +43,12 @@ export function dayText(instant: string | number | null): string | null {
 		: day.toLocaleDateString("en-GB", { dateStyle: "long" });
 }
 
+/** Today as "2027-01-01" on the reader's own clock, for date fields and file names. */
+export function todayHere(now: Date = new Date()): string {
+	const aheadOfUtc = -now.getTimezoneOffset() * MINUTE;
+	return new Date(now.getTime() + aheadOfUtc).toISOString().slice(0, 10);
+}
+
 /** The coarsest unit that does not exaggerate, plus how many of them elapsed. */
 function bucket(elapsedMs: number): { value: number; unit: AgeUnit } {
 	if (elapsedMs < MINUTE) {

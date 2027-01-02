@@ -114,7 +114,7 @@ test("for an invented name, Customers says that Search also shows similar names"
 	const search = page.getByPlaceholder("Search a name, e.g. Ivan Fakovich");
 	await expect(search).toBeEnabled({ timeout: ENGINE_BOOT_TIMEOUT_MS });
 	await search.fill(INVENTED);
-	await expect(page.getByText(/^1 potential match /)).toBeVisible();
+	await expect(page.getByText(/^1 possible match /)).toBeVisible();
 	await expect(page.locator(".match-card")).toContainText("Vekselberg");
 	await shot(page, "invented-name-search");
 

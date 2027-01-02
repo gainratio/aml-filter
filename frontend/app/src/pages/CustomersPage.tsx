@@ -31,6 +31,7 @@ import {
 	createCustomerExportFile,
 	readCustomerImportFile,
 } from "../lib/customerTransfer";
+import { todayHere } from "../lib/listAge";
 import { screeningWords } from "../lib/screeningWords";
 import {
 	checkForWatchlistUpdates,
@@ -306,7 +307,7 @@ export function CustomersPage() {
 			const url = URL.createObjectURL(file);
 			const anchor = document.createElement("a");
 			anchor.href = url;
-			anchor.download = `aml-filter-customers-${new Date().toISOString().slice(0, 10)}.xlsx`;
+			anchor.download = `aml-filter-customers-${todayHere()}.xlsx`;
 			document.body.appendChild(anchor);
 			anchor.click();
 			anchor.remove();
@@ -437,7 +438,7 @@ export function CustomersPage() {
 					</button>
 				</div>
 			</div>
-			<p className="text-muted">{t("header.lede")}</p>
+			<p className="text-muted mb-md">{t("header.lede")}</p>
 
 			{syncMessage && (
 				<div className="alert card-muted text-sm" role="status">
@@ -779,7 +780,8 @@ function OnboardResultAlert({
 					<Trans
 						i18nKey={`onboard.result.${outcome}`}
 						ns="customers"
-						values={{ reference: result.customer_reference, matches }}
+						count={matches}
+						values={{ reference: result.customer_reference }}
 						components={{ strong: <strong /> }}
 					/>
 				</span>
