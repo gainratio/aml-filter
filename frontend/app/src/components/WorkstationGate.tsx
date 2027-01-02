@@ -26,8 +26,8 @@ import { formatBytes } from "../lib/formatBytes";
 import {
 	checkForWatchlistUpdates,
 	isNews,
+	newsText,
 	onUserSyncReport,
-	syncSummaryText,
 	syncToAnnounce,
 	wasReportedToUser,
 } from "../lib/sync";
@@ -390,7 +390,7 @@ export function EngineStatusStrip({
 				role="status"
 				aria-live="polite"
 			>
-				<span>{syncSummaryText(autoSync)}</span> {children}{" "}
+				<span>{newsText(autoSync)}</span> {children}{" "}
 				<button
 					type="button"
 					className="btn btn-secondary btn-sm"

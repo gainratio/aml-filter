@@ -24,16 +24,22 @@ import {
 	DbClient,
 	LocalMatchTracker,
 	LocalOnboardingService,
+	loadChosenLists,
 	loadScreeningConfig,
 	type NameScreener,
 	RescanService,
 	type RescanSummary,
+	type SettingsStore,
 	saveEnabledLists,
 	toListThresholds,
 	type WorkstationStore,
 } from "@amlfilter/workstation";
 import type { WorkstationServices } from "./localApi";
-import { type EngineResidency, residencyForBrowser } from "./memoryPolicy";
+import {
+	type EngineResidency,
+	residencyForBrowser,
+	US_LIST_ID,
+} from "./memoryPolicy";
 
 /** The engine surface the boot path needs (ScreeningEngine satisfies it). */
 interface EngineHandle {
@@ -193,6 +199,61 @@ export function resetWorkstationForTests(): void {
 	handlePromise = null;
 }
 
+/** One short use of the customers' database, for its settings only. */
+interface SettingsSession extends SettingsStore {
+	open(): Promise<unknown>;
+	terminate(): void;
+}
+
+type OpenSettings = () => SettingsSession;
+
+const openSettings: OpenSettings = () => DbClient.spawn();
+
+/**
+ * Use the settings on a page that needs nothing else from the customers'
+ * database. Only one tab can have that open, so it is closed right after, unless
+ * this tab uses it anyway.
+ */
+async function withSettings<T>(
+	use: (settings: SettingsStore) => Promise<T>,
+	openAnother: OpenSettings,
+): Promise<T> {
+	if (handlePromise !== null) {
+		return use((await handlePromise).store);
+	}
+	const session = openAnother();
+	try {
+		await session.open();
+		return await use(session);
+	} finally {
+		session.terminate();
+	}
+}
+
+/** The lists chosen on this device; null when nobody chose, or when another tab
+ * has the customers' database open and nobody can tell. */
+export async function readChosenLists(
+	openAnother: OpenSettings = openSettings,
+): Promise<ReadonlyArray<string> | null> {
+	try {
+		return await withSettings(loadChosenLists, openAnother);
+	} catch (error) {
+		console.warn("could not read the chosen lists:", String(error));
+		return null;
+	}
+}
+
+/** Choose the lists for the whole app, as the settings page does. */
+export function saveChosenLists(
+	ids: ReadonlyArray<string>,
+	openAnother: OpenSettings = openSettings,
+): Promise<void> {
+	return withSettings(
+		(settings) => saveEnabledLists(settings, ids),
+		openAnother,
+	);
+}
+
 async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 	const store = deps.spawnStore();
 	await store.open();
@@ -207,19 +268,17 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 	const currentSelection = async (
 		enabledOverride?: ReadonlyArray<string>,
 	): Promise<RuntimeSelection> => {
-		const [rawEnabled, config] = await Promise.all([
-			store.getSetting("enabled_watchlists"),
+		const [chosen, config] = await Promise.all([
+			loadChosenLists(store),
 			loadScreeningConfig(store),
 		]);
 		// An explicit set (just-applied by setEnabledLists) wins over the persisted
 		// value, so a re-bootstrap doesn't depend on a read-after-write round-trip.
 		const residency = deps.memoryPolicy?.() ?? residencyForBrowser();
-		const parsedEnabled = parseEnabledLists(rawEnabled);
 		const enabledLists =
 			enabledOverride ??
-			(parsedEnabled === undefined && residency === "streaming"
-				? ["OFAC_SDN"]
-				: parsedEnabled);
+			chosen ??
+			(residency === "streaming" ? [US_LIST_ID] : undefined);
 		// The override map is small; scoping perList to the loaded ids is the
 		// runtime's job (it only applies a floor to a list that loaded). Passing the
 		// override keys is harmless, so the catalog ids aren't needed here.
@@ -340,33 +399,11 @@ async function effectiveEnabledIds(
 	catalogIds: ReadonlyArray<string>,
 	deps: WorkstationDeps,
 ): Promise<ReadonlyArray<string>> {
-	const parsed = parseEnabledLists(
-		await store.getSetting("enabled_watchlists"),
-	);
 	const residency = deps.memoryPolicy?.() ?? residencyForBrowser();
 	const selected =
-		parsed ?? (residency === "streaming" ? ["OFAC_SDN"] : catalogIds);
+		(await loadChosenLists(store)) ??
+		(residency === "streaming" ? [US_LIST_ID] : catalogIds);
 	return catalogIds.filter((id) => selected.includes(id));
-}
-
-/** Parse the persisted `enabled_watchlists` value: a JSON string array, or
- * `undefined` for an unset/malformed value. A persisted empty array is honored
- * as "disable everything"; callers apply the device-specific safe default. */
-function parseEnabledLists(
-	raw: string | null,
-): ReadonlyArray<string> | undefined {
-	if (raw === null) {
-		return undefined;
-	}
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		if (Array.isArray(parsed) && parsed.every((v) => typeof v === "string")) {
-			return parsed as ReadonlyArray<string>;
-		}
-	} catch {
-		// Fall through to the all-lists default.
-	}
-	return undefined;
 }
 
 /** The provider the apiClient singleton is constructed with. */

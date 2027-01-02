@@ -51,12 +51,12 @@ const CASES = [
 		lang: "en",
 		strings: [
 			// common namespace — the public footer.
-			"AML-Filter searches public sanctions data entirely in this browser tab",
+			"The lists come from the US Treasury (OFAC)",
 			// landing namespace — headline marketing copy (exact en/landing.json
 			// values: hero.title via <Trans> + hero.ctaPrimary).
-			"Sanctions screening that runs",
-			"entirely in your browser",
-			"Screen a name now",
+			"Check a name against the",
+			"sanctions lists",
+			"Check a name now",
 		],
 	},
 ];
@@ -74,7 +74,7 @@ const RAW_KEY_FRAGMENTS = [
 	"metrics.title",
 	"whys.",
 	"howitworks.",
-	"workstation.cta",
+	"customers.cta",
 	"common:",
 	"landing:",
 ];
@@ -124,12 +124,9 @@ try {
 
 		await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
 		await page
-			.waitForSelector(
-				"text=AML-Filter searches public sanctions data entirely in this browser tab",
-				{
-					timeout: 15000,
-				},
-			)
+			.waitForSelector("text=The lists come from the US Treasury (OFAC)", {
+				timeout: 15000,
+			})
 			.catch(() => {});
 
 		const bodyText = await page.evaluate(() => document.body.innerText);

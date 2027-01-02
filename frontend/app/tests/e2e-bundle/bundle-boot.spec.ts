@@ -122,8 +122,12 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	await expect(dobCard).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
 	await expect(dobCard).toContainText("1971-03-14");
 	await expect(
-		// The signal is labelled in plain words; the code stays `dob_match`.
-		dobCard.locator(".match-card__signal dt", { hasText: /date of birth/i }),
+		// The signal is labelled in plain words; the code stays `dob_match`. The score
+		// proof lists the same signals again as soon as its key is read: leave it out.
+		dobCard.locator(
+			"details:not(.match-card__receipt) .match-card__signal dt",
+			{ hasText: /date of birth/i },
+		),
 	).toHaveCount(1, { timeout: RESULT_TIMEOUT_MS });
 
 	// --- negative: nonsense yields a clean no-match ---
@@ -138,6 +142,41 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	expect(await page.locator(".match-card").count()).toBe(0);
 
 	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);
+});
+
+test("the example on the front page is what the app answers for that name", async ({
+	page,
+}) => {
+	test.setTimeout(240_000);
+
+	await page.goto("/", { waitUntil: "domcontentloaded" });
+	const example = page.locator(".landing__dossier");
+	const typed = await example
+		.locator(".landing__dossier-query-val")
+		.innerText();
+	const found = await example.locator(".landing__dossier-entity").innerText();
+	await expect(example).toContainText(/on the US list \(OFAC\)/i);
+	await expect(example).toContainText("born 14 March 1971");
+	await expect(example).toContainText("also gives the name “Vanya Fakovich”");
+	await expect(example).toContainText(/spelled almost the same/i);
+	await expect(example).toContainText(/sound alike/i);
+
+	await page.goto("/screen", { waitUntil: "domcontentloaded" });
+	await bootToReady(page);
+	await page.getByPlaceholder("Search a name, e.g. Ivan Fakovich").fill(typed);
+	const card = scoredCard(page);
+	await expect(card.locator(".match-card__name")).toHaveText(found, {
+		timeout: RESULT_TIMEOUT_MS,
+	});
+	await expect(card.locator(".match-card__list")).toHaveText("US OFAC");
+	await expect(card).toContainText("1971-03-14");
+	await expect(card).toContainText("Vanya Fakovich");
+	await expect(card.locator(".match-card__why")).toContainText(
+		/spelling is very close/i,
+	);
+	await expect(card.locator(".match-card__via")).toContainText(
+		/sounds similar/i,
+	);
 });
 
 test("reload re-fetches ZERO chunks (delta reuse from OPFS)", async ({

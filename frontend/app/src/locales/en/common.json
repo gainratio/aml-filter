@@ -7,7 +7,7 @@
 		"review": "Review",
 		"settings": "Settings"
 	},
-	"layoutFooter": "Local-first sanctions screening — all data stays in this browser",
+	"layoutFooter": "Free, open-source software.",
 	"indexFallback": {
 		"notice": "Low-memory mode for {{lists}}: this browser could not use persistent storage for the search index of these lists, so it is held in memory. Screening still works; close other tabs if the page slows down."
 	},
@@ -98,10 +98,11 @@
 		},
 		"notSearched_one": "The {{lists}} list was not searched.",
 		"notSearched_other": "The {{lists}} lists were not searched.",
-		"old_one": "The {{lists}} list is from {{date}} ({{age}} old). Anyone added since then is missing.",
-		"old_other": "The {{lists}} lists are from {{date}} ({{age}} old). Anyone added since then is missing.",
+		"old_one": "The {{lists}} list is from {{date}} ({{age}} old). People put on the list after that day are not in our copy.",
+		"old_other": "The {{lists}} lists are from {{date}} ({{age}} old). People put on the lists after that day are not in our copy.",
 		"ageUnknown_one": "We can't tell how old the {{lists}} list is.",
 		"ageUnknown_other": "We can't tell how old the {{lists}} lists are.",
+		"clockBehind": "The clock on this device seems to be behind: check its date and time.",
 		"none": "No list was searched.",
 		"unknown": "We don't know which lists this was checked against. Check again.",
 		"catalogUnknown": "We could not see whether there are more lists. Reload the page and check again.",
@@ -134,7 +135,8 @@
 		"dismiss": "Dismiss"
 	},
 	"sync": {
-		"alreadyCurrent": "Watchlist already current.",
+		"noneNewer": "No newer lists yet.",
+		"yours": "Yours are from {{date}}.",
 		"newRule": "We now compare names more carefully.",
 		"newLists": "The sanctions lists were updated.",
 		"checkedAgain_one": "We checked {{count}} customer again and found {{found}}.",
@@ -147,8 +149,7 @@
 		"decisionsStay": "Your decisions are still there."
 	},
 	"demoFooter": {
-		"line1": "AML-Filter searches public sanctions data entirely in this browser tab. No name you type ever leaves your device.",
-		"line2": "Data attribution: U.S. Treasury OFAC Specially Designated Nationals (SDN), plus the signed public lists named in the app. Not legal or compliance advice.",
+		"sources": "The lists come from the US Treasury (OFAC), the EU, the UN and the UK government. Not legal or compliance advice.",
 		"openSourceHub": "GainRatio Open Source"
 	},
 	"workstation": {

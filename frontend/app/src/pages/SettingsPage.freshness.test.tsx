@@ -121,6 +121,23 @@ describe("SettingsPage — per-list freshness", () => {
 		).toBeInTheDocument();
 	});
 
+	it("does not report a check in green when every list is off", async () => {
+		const checked = { customersScanned: 3, newHits: 0, clearedHits: 0 };
+		mockSetEnabledLists.mockResolvedValue(checked);
+		mockClient.setScreeningConfig.mockResolvedValue(checked);
+		render(<SettingsPage />);
+		for (const list of await screen.findAllByRole("checkbox")) {
+			fireEvent.click(list);
+		}
+		fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+		const message = await screen.findByText(
+			"All lists are switched off, so nobody was checked.",
+		);
+		expect(message).toHaveClass("alert-warning");
+		expect(document.querySelector(".alert-success")).toBeNull();
+		expect(screen.queryByText(/Re-screened/)).toBeNull();
+	});
+
 	it("does not promise that matches disappear with their list", async () => {
 		render(<SettingsPage />);
 		expect(

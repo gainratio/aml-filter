@@ -1,9 +1,12 @@
+import type { CatalogListInfo } from "@amlfilter/browser";
 import type { SyncResult } from "@amlfilter/workstation";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { publishedList, publishedLists, stampOf } from "../test/lists";
 import { useIsChecking } from "./checking";
 import {
 	checkForWatchlistUpdates,
+	newsText,
 	onRescreen,
 	runWatchlistSync,
 	syncSummaryText,
@@ -174,16 +177,16 @@ describe("onRescreen", () => {
 	});
 });
 
-describe("syncSummaryText", () => {
+describe("newsText", () => {
 	it("says that the lists were updated, and what the check found", () => {
-		expect(syncSummaryText(SUMMARY)).toBe(
+		expect(newsText(SUMMARY)).toBe(
 			"The sanctions lists were updated. We checked 3 customers again and found 1 new possible match. Your decisions are still there.",
 		);
 	});
 
 	it("says that names are compared more carefully now, when that is the reason", () => {
 		expect(
-			syncSummaryText({
+			newsText({
 				...SUMMARY,
 				newRule: true,
 				customersScanned: 252,
@@ -196,7 +199,7 @@ describe("syncSummaryText", () => {
 
 	it("says so when nothing new was found, and when undecided matches are gone", () => {
 		expect(
-			syncSummaryText({
+			newsText({
 				...SUMMARY,
 				customersScanned: 1,
 				newHits: 0,
@@ -208,22 +211,48 @@ describe("syncSummaryText", () => {
 	});
 
 	it("does not talk about a check when there was nobody to check", () => {
-		expect(syncSummaryText({ ...SUMMARY, customersScanned: 0 })).toBe(
+		expect(newsText({ ...SUMMARY, customersScanned: 0 })).toBe(
 			"The sanctions lists were updated.",
 		);
 	});
+});
 
-	it("reports 'already current' when nothing changed", () => {
-		expect(
-			syncSummaryText({
-				changed: false,
-				newRule: false,
-				version: "v1",
-				customersScanned: 0,
-				newHits: 0,
-				clearedHits: 0,
-			}),
-		).toBe("Watchlist already current.");
+describe("syncSummaryText", () => {
+	const nothingNew = (lists: ReadonlyArray<CatalogListInfo>): SyncResult => ({
+		changed: false,
+		newRule: false,
+		version: stampOf(lists),
+		customersScanned: 0,
+		newHits: 0,
+		clearedHits: 0,
+	});
+
+	it("tells somebody who asked what changed", () => {
+		expect(syncSummaryText(SUMMARY, null)).toBe(newsText(SUMMARY));
+	});
+
+	// "Already current" stood right above "197 days old".
+	it("dates the lists when there are no newer ones, and never calls them current", () => {
+		const old = publishedLists("2026-06-19");
+		expect(syncSummaryText(nothingNew(old), old)).toBe(
+			"No newer lists yet. Yours are from 19 June 2026.",
+		);
+	});
+
+	it("gives each list its own date when they differ", () => {
+		const lists = [
+			publishedList("OFAC_SDN", "2027-01-01"),
+			publishedList("EU_CONSOLIDATED", "2026-12-31"),
+		];
+		expect(syncSummaryText(nothingNew(lists), lists)).toBe(
+			"No newer lists yet. Lists updated: US (1 January 2027), EU (31 December 2026)",
+		);
+	});
+
+	it("has no date to give when every list is switched off", () => {
+		expect(syncSummaryText(nothingNew([]), publishedLists("2027-01-01"))).toBe(
+			"No newer lists yet.",
+		);
 	});
 });
 

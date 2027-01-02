@@ -5,6 +5,9 @@ const APP_ROOT = join(import.meta.dirname, "..");
 const PUBLIC_ROOT = join(APP_ROOT, "public");
 const ORIGIN = "https://aml-filter.com";
 const REPO_URL = "https://github.com/gainratio/aml-filter";
+/** What the project is, in the one sentence it uses everywhere. */
+const SENTENCE =
+	"A free web app that checks a customer's name against the US, EU, UN and UK sanctions lists, in your own browser.";
 /** Static acquisition/trust pages. No executable JS, no inline styles: the CSP allows neither. */
 const GUIDE_ROUTES = [
 	"/ofac-check/",
@@ -33,13 +36,49 @@ function metaContent(document: Document, selector: string): string | null {
 	return document.querySelector<HTMLMetaElement>(selector)?.content ?? null;
 }
 
+/** The link preview and the home page, before and after the app has started. */
+function frontPageText(): string {
+	const document = parseHtml("index.html");
+	const { demoFooter, layoutFooter } = JSON.parse(
+		readAppFile("src/locales/en/common.json"),
+	) as { readonly demoFooter: object; readonly layoutFooter: string };
+	return [
+		...[...document.querySelectorAll("title, meta[content]")].map(
+			(node) => node.getAttribute("content") ?? node.textContent,
+		),
+		document.querySelector("#root")?.textContent,
+		readAppFile("src/locales/en/landing.json"),
+		JSON.stringify(demoFooter),
+		layoutFooter,
+	].join("\n");
+}
+
+/** Promises the app can't keep, and words that only an engineer knows. */
+const NEVER_WRITTEN = [
+	[
+		"that it is fine to deal with somebody",
+		/\bsafe(ly)?\b|all clear|\bcleared\b|not sanctioned/i,
+	],
+	[
+		"that no name is missed",
+		/never (a |miss|wrong|show)|(?<!no search )finds every|guarantee|always finds/i,
+	],
+	[
+		"that it works without a connection",
+		/(?<!no )\boffline\b|without an? (internet )?connection/i,
+	],
+	[
+		"what only an engineer understands",
+		/signed bundle|content-addressed|fail-closed|egress|backend|SaaS|delta|in-tab|local-first|KYC tier|MiniLM|SQLite/i,
+	],
+] as const;
+
 describe("static discovery artifacts", () => {
 	test("the root document is crawlable before React boots", () => {
 		const document = parseHtml("index.html");
 
-		expect(document.title).toBe("AML-Filter | In-Browser Sanctions Screening");
-		expect(metaContent(document, 'meta[name="description"]')).toContain(
-			"in-browser sanctions screening",
+		expect(document.title).toBe(
+			"Free Sanctions Screening in Your Browser | AML-Filter",
 		);
 		expect(
 			document.querySelector('link[rel="canonical"]')?.getAttribute("href"),
@@ -48,6 +87,41 @@ describe("static discovery artifacts", () => {
 		expect(
 			document.querySelector("#root")?.textContent?.replace(/\s+/g, " "),
 		).toContain("not a compliance product");
+	});
+
+	test("every description a search engine or assistant reads starts with the same sentence", () => {
+		const document = parseHtml("index.html");
+		const structured = JSON.parse(
+			document.querySelector('script[type="application/ld+json"]')
+				?.textContent ?? "{}",
+		) as { readonly description?: string };
+		const llmsSummary = readPublicFile("llms.txt").match(/^> (.*)$/m)?.[1];
+
+		for (const description of [
+			metaContent(document, 'meta[name="description"]'),
+			metaContent(document, 'meta[property="og:description"]'),
+			metaContent(document, 'meta[name="twitter:description"]'),
+			structured.description,
+			llmsSummary,
+		]) {
+			expect(description?.startsWith(SENTENCE), description ?? "missing").toBe(
+				true,
+			);
+		}
+	});
+
+	test.each(NEVER_WRITTEN)(
+		"the page, its link preview and llms.txt never say %s",
+		(_promise, wording) => {
+			const everything = `${frontPageText()}\n${readPublicFile("llms.txt")}`;
+			expect(everything).not.toMatch(wording);
+		},
+	);
+
+	test("the front page leaves the exact terms to /trust", () => {
+		// The reader is a small-business owner, not an engineer. /trust, llms.txt
+		// and the docs explain these words; the front page does without them.
+		expect(frontPageText()).not.toMatch(/ed25519|sha-?256|chunk/i);
 	});
 
 	test("the crawlable copy describes a live product, never a demo", () => {
@@ -60,16 +134,16 @@ describe("static discovery artifacts", () => {
 	test("the root document publishes Open Graph, Twitter, and JSON-LD metadata", () => {
 		const document = parseHtml("index.html");
 
-		expect(metaContent(document, 'meta[property="og:title"]')).toContain(
-			"AML-Filter",
+		expect(metaContent(document, 'meta[property="og:title"]')).toBe(
+			document.title,
 		);
 		expect(
 			metaContent(document, 'meta[property="og:description"]'),
 		).toBeTruthy();
 		expect(metaContent(document, 'meta[property="og:url"]')).toBe(`${ORIGIN}/`);
 		expect(metaContent(document, 'meta[name="twitter:card"]')).toBe("summary");
-		expect(metaContent(document, 'meta[name="twitter:title"]')).toContain(
-			"AML-Filter",
+		expect(metaContent(document, 'meta[name="twitter:title"]')).toBe(
+			document.title,
 		);
 
 		const schema = document.querySelector(
@@ -184,6 +258,7 @@ describe("static discovery artifacts", () => {
 		expect(llms).toContain("Ed25519");
 		expect(llms).not.toContain("currently private");
 		expect(llms).toContain("not a compliance product");
+		expect(llms).toContain("No search finds every spelling");
 		expect(llms.split("\n").length).toBeLessThan(40);
 	});
 

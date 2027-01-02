@@ -342,8 +342,8 @@ export async function openBundleSource(
 			JSON.parse(DECODER.decode(await client.readFile(CATALOG_PATH))),
 		);
 
-		// `onProgress` threads the cold-sync per-chunk ticks up to the boot banner;
-		// undefined on reload/version-poll paths (no banner to feed).
+		// `onProgress` threads the per-chunk ticks up to the page that waits for
+		// them; undefined for a version poll, which nobody waits for.
 		const wantedPaths = wantedPathsFor(catalog, enabledLists);
 		const progress = forwardChunkProgress(onProgress);
 		const result = await client.sync(baseUrl, pubkeyUrl, {

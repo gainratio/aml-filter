@@ -49,6 +49,9 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 			calls.bootstrap.push(selection);
 			return Promise.resolve();
 		}
+		fetchPublishedVersion() {
+			return Promise.resolve("demo-1");
+		}
 		reload(selection: unknown): Promise<void> {
 			calls.reload.push(selection);
 			return Promise.resolve();

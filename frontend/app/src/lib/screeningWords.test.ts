@@ -76,7 +76,7 @@ describe("screeningWords", () => {
 			badge: "Old lists",
 			details: [
 				"No match on the US, UN, EU and UK lists.",
-				"The US, UN, EU and UK lists are from 19 June 2026 (196 days old). Anyone added since then is missing.",
+				"The US, UN, EU and UK lists are from 19 June 2026 (196 days old). People put on the lists after that day are not in our copy.",
 			],
 		});
 	});

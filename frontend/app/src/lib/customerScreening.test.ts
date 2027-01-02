@@ -157,6 +157,12 @@ describe("screeningStateFor — clear needs proof of a full, current check", () 
 		expect(stateOf(ALL, US_ONLY)).toBe("checkAgain");
 	});
 
+	it("a newer copy of the same lists is in use: check again, never clear", () => {
+		const yesterday = stampOf(publishedLists("2026-12-31"));
+		expect(stateOf(yesterday, ALL)).toBe("checkAgain");
+		expect(stateOf(yesterday, ALL, { summaries: dismissed })).toBe("checkAgain");
+	});
+
 	it("nobody can say which lists there are: partial, never clear", () => {
 		expect(stateOf(ALL, ALL, { catalog: null })).toBe("partial");
 	});

@@ -56,13 +56,18 @@ export function datedNames(
 		.join(", ");
 }
 
+/** The day that all the copies are from; null when they differ or none is known. */
+export function sharedDay(lists: ReadonlyArray<CoveredList>): string | null {
+	const [first, ...others] = new Set(lists.map((l) => dayText(l.fetchedAt)));
+	return others.length === 0 ? (first ?? null) : null;
+}
+
 /** The one date the lists share, or each list with its own. */
 export function listDates(
 	lists: ReadonlyArray<CoveredList>,
 	t: Translate,
 ): string {
-	const [first, ...others] = new Set(lists.map((l) => dayText(l.fetchedAt)));
-	return first != null && others.length === 0 ? first : datedNames(lists, t);
+	return sharedDay(lists) ?? datedNames(lists, t);
 }
 
 function oldListSentences(
@@ -78,9 +83,14 @@ function oldListSentences(
 	return [...byDay].map(([date, group]) => {
 		const names = { count: group.length, lists: listNames(group, t) };
 		const age = listAge(group[0]?.fetchedAt, now)?.duration;
+		if (age !== undefined) {
+			return t("common:coverage.old", { ...names, date, age });
+		}
+		const unknown = t("common:coverage.ageUnknown", names);
+		// A date, and still no age: it lies ahead of this device's clock.
 		return date === null
-			? t("common:coverage.ageUnknown", names)
-			: t("common:coverage.old", { ...names, date, age });
+			? unknown
+			: `${unknown} ${t("common:coverage.clockBehind")}`;
 	});
 }
 

@@ -17,13 +17,19 @@
  * for the tab's lifetime.
  */
 
+import type { CatalogListInfo } from "@amlfilter/browser";
 import {
 	LAST_SYNCED_VERSION_KEY,
 	type SyncResult,
 } from "@amlfilter/workstation";
 import { i18n } from "../i18n";
 import { whileChecking } from "./checking";
+import { datedNames, sharedDay } from "./coverageText";
+import { type CoveredList, checkCoverage } from "./listCoverage";
 import type { WorkstationHandle } from "./workstation";
+
+/** The lists on offer; null when they could not be read. */
+type Catalog = ReadonlyArray<CatalogListInfo> | null;
 
 type RescreenListener = () => void | Promise<void>;
 const rescreenListeners = new Set<RescreenListener>();
@@ -90,7 +96,7 @@ export async function syncToAnnounce(
  * running engine and re-screen every customer against it. Returns null when the
  * engine has not booted yet (nothing loaded to compare against). When the
  * published version matches the loaded one, no reload happens and the
- * (idempotent) sync against the loaded version yields the "already current"
+ * (idempotent) sync against the loaded version yields the "no newer lists"
  * summary.
  */
 export async function checkForWatchlistUpdates(
@@ -122,12 +128,12 @@ const reportedToUser = new WeakSet<SyncResult>();
 const userReportListeners = new Set<(result: SyncResult) => void>();
 
 /** Report a sync the user asked for; returns the summary line to show. */
-export function reportUserSync(result: SyncResult): string {
+export function reportUserSync(result: SyncResult, catalog: Catalog): string {
 	reportedToUser.add(result);
 	for (const listener of userReportListeners) {
 		listener(result);
 	}
-	return syncSummaryText(result);
+	return syncSummaryText(result, catalog);
 }
 
 /** True when the user's own check already reported this exact sync run. */
@@ -145,11 +151,24 @@ export function onUserSyncReport(
 	};
 }
 
-/** What a completed sync did, in plain sentences — shared by every surface. */
-export function syncSummaryText(result: SyncResult): string {
-	const { changed, newRule, customersScanned, newHits, clearedHits } = result;
+/** "Yours are from 1 January 2027.", or each list with its own date. */
+function datesText(lists: ReadonlyArray<CoveredList>): string {
+	const date = sharedDay(lists);
+	return date === null
+		? i18n.t("common:coverage.listDates", { dates: datedNames(lists, i18n.t) })
+		: i18n.t("common:sync.yours", { date });
+}
+
+function noneNewerText(version: string, catalog: Catalog): string {
+	const { searched } = checkCoverage(version, catalog);
+	const dates = searched.length === 0 ? [] : [datesText(searched)];
+	return [i18n.t("common:sync.noneNewer"), ...dates].join(" ");
+}
+
+/** What changed, and what the check after it found, in plain sentences. */
+export function newsText(result: SyncResult): string {
+	const { newRule, customersScanned, newHits, clearedHits } = result;
 	const t = i18n.getFixedT(null, "common", "sync");
-	if (!changed) return t("alreadyCurrent");
 	const why = t(newRule ? "newRule" : "newLists");
 	if (customersScanned === 0) return why;
 	const found = t("found", { count: newHits });
@@ -159,4 +178,11 @@ export function syncSummaryText(result: SyncResult): string {
 		...(clearedHits > 0 ? [t("cleared", { count: clearedHits })] : []),
 		t("decisionsStay"),
 	].join(" ");
+}
+
+/** The answer to somebody who asked for newer lists. */
+export function syncSummaryText(result: SyncResult, catalog: Catalog): string {
+	return result.changed
+		? newsText(result)
+		: noneNewerText(result.version, catalog);
 }

@@ -25,6 +25,7 @@ import { resolutionLabel, tierLabel } from "../lib/plainLabels";
 import { NOTHING_COUNTED, reviewCounts } from "../lib/reviewCounts";
 import { checkedLists, NO_CHECK_ON_RECORD } from "../lib/screeningWords";
 import { onRescreen } from "../lib/sync";
+import { useHourlyRefresh } from "../lib/useHourlyRefresh";
 import {
 	type HistoryEntry,
 	MatchRow,
@@ -99,6 +100,7 @@ function deriveQueueTab(
 
 export function ReviewBoardPage() {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
+	useHourlyRefresh();
 	const [matches, setMatches] = useState<ReviewMatch[]>([]);
 	// How many fit the filters: the table holds only the first ones.
 	const [total, setTotal] = useState(0);

@@ -21,6 +21,7 @@ export {
 } from "./fingerprint";
 export {
 	ENABLED_WATCHLISTS_KEY,
+	loadChosenLists,
 	loadEnabledLists,
 	saveEnabledLists,
 	toListThresholds,

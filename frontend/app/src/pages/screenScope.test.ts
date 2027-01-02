@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isMobileBrowser } from "../lib/memoryPolicy";
-import { initialScreenScope, screenSelection } from "./screenScope";
+import { openingSelection } from "./screenScope";
 
 const IPHONE =
 	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1";
@@ -33,30 +33,33 @@ describe("isMobileBrowser", () => {
 	});
 });
 
-describe("/screen list scope", () => {
-	it("searches every list on a desktop", () => {
-		expect(initialScreenScope({ userAgent: MAC_CHROME })).toBe("all-lists");
-	});
+describe("the lists the search starts with", () => {
+	const onPhone = (chosen: ReadonlyArray<string> | null) =>
+		openingSelection(() => Promise.resolve(chosen), { userAgent: IPHONE });
 
-	it("starts phones on US OFAC only (all four eagerly ran iOS Safari out of memory, PR #71)", () => {
-		expect(initialScreenScope({ userAgent: IPHONE })).toBe("us-only");
-		expect(initialScreenScope({ userAgent: ANDROID })).toBe("us-only");
-	});
-
-	it("loads every catalog list eagerly for the all-lists scope", () => {
+	it("on a computer, every list, whatever was chosen for the customers", async () => {
+		const readChoice = vi.fn().mockResolvedValue(["EU_CONSOLIDATED"]);
 		// No enabledLists = every list in the signed catalog.
-		expect(screenSelection("all-lists")).toEqual({ residency: "eager" });
+		expect(
+			await openingSelection(readChoice, { userAgent: MAC_CHROME }),
+		).toEqual({ residency: "eager" });
+		expect(readChoice).not.toHaveBeenCalled();
 	});
 
-	it("pins OFAC eagerly for the US-only scope", () => {
-		expect(screenSelection("us-only")).toEqual({
-			enabledLists: ["OFAC_SDN"],
+	it("on a phone, US OFAC only (all four eagerly ran iOS Safari out of memory, PR #71)", async () => {
+		const usOnly = { enabledLists: ["OFAC_SDN"], residency: "eager" };
+		expect(await onPhone(null)).toEqual(usOnly);
+		// Somebody who switched every list off still gets a search.
+		expect(await onPhone([])).toEqual(usOnly);
+	});
+
+	it("on a phone with lists chosen, those: one whole, more by turns", async () => {
+		expect(await onPhone(["EU_CONSOLIDATED"])).toEqual({
+			enabledLists: ["EU_CONSOLIDATED"],
 			residency: "eager",
 		});
-	});
-
-	it("streams every list, one resident at a time, when a phone opts in", () => {
-		expect(screenSelection("all-lists-streaming")).toEqual({
+		expect(await onPhone(["OFAC_SDN", "UK_OFSI"])).toEqual({
+			enabledLists: ["OFAC_SDN", "UK_OFSI"],
 			residency: "streaming",
 		});
 	});

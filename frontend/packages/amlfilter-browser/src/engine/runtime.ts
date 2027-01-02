@@ -498,9 +498,9 @@ export class EngineRuntime {
 	// Abort signal for the current boot. Disposal aborts this boundary
 	// synchronously; the queued cleanup still owns final state reset.
 	#bootAbort: AbortController | null = null;
-	// The cold-sync download progress sink for the CURRENT boot only. Set for the
-	// duration of #build so the (memoized, once-called) openBundleSource threads
-	// per-chunk ticks to onStage; undefined on reload/poll opens (no banner).
+	// The download progress sink of the boot or reload that runs right now. Set for
+	// its duration so the (memoized, once-called) openBundleSource threads per-chunk
+	// ticks to whoever asked for it; undefined for version polls.
 	#onSyncProgress: OnSyncProgress | undefined = undefined;
 
 	public constructor(deps: RuntimeDeps = defaultDeps) {
@@ -800,15 +800,17 @@ export class EngineRuntime {
 	 * rejects and leaves no ready engine; the warm embedder remains available for a
 	 * retry. Used by the app's "Check for updates" path once a poll detects a new
 	 * publish. Requires a prior successful bootstrap (the embedder + pinned-key
-	 * config are captured then); calling reload before that throws.
+	 * config are captured then); calling reload before that throws. `onSyncProgress`
+	 * hears how much of the missing list data has arrived.
 	 */
 	public reload(
 		selection?: RuntimeSelection,
+		onSyncProgress?: OnSyncProgress,
 	): Promise<MultiListScreeningEngine> {
 		if (this.#reloadPromise !== null) {
 			return this.#reloadPromise;
 		}
-		const run = this.#enqueue(() => this.#reload(selection));
+		const run = this.#enqueue(() => this.#reload(selection, onSyncProgress));
 		this.#reloadPromise = run;
 		void run.then(
 			() => {
@@ -822,7 +824,8 @@ export class EngineRuntime {
 	}
 
 	async #reload(
-		selection?: RuntimeSelection,
+		selection: RuntimeSelection | undefined,
+		onSyncProgress: OnSyncProgress | undefined,
 	): Promise<MultiListScreeningEngine> {
 		if (this.#embedder === null || this.#config === null) {
 			throw new Error("reload() requires a successful bootstrap first");
@@ -846,6 +849,7 @@ export class EngineRuntime {
 		const previousSource = this.#bundleSource;
 		this.#bundleSource = null;
 		await this.#disposeBundleSource(previousSource);
+		this.#onSyncProgress = onSyncProgress;
 		try {
 			let engine: MultiListScreeningEngine;
 			if (this.#selection.residency === "streaming") {
@@ -876,6 +880,8 @@ export class EngineRuntime {
 			this.#enginePromise = null;
 			await this.#disposeBundleSource(failedSource);
 			throw error;
+		} finally {
+			this.#onSyncProgress = undefined;
 		}
 	}
 

@@ -20,6 +20,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   A customer whose record does not say which lists were used reads "We don't know which
   lists this was checked against. Check again." With every list turned off, a new customer
   reads "No list was searched."
+- **An answer stands only under the question it was given to.** While a search ran, the
+  search page kept the last answer and put the new name in it, so a listed person stood
+  under the last name's green "no match" for up to 2.4 seconds on a phone. The same
+  happened after a change of strictness. The page now says "Searching…" until the answer
+  for this name, birth date and strictness is in.
+- **The green "no match" goes away when the lists get old or the clock is wrong.** A page
+  that stayed open for three days without a connection stayed green; it now looks at the
+  clock every hour and when its tab comes back into view. **Reversed contract:** a list
+  dated after this device's clock used to count as new. Its age is now unknown, which is
+  never green, and the page asks you to check the date and time.
+- Settings no longer report a check in green when every list is switched off. They say
+  that nobody was checked.
 - **A check no longer deletes matches from lists it did not search.** Checking a
   customer again with fewer lists removed the matches found on the others and turned the
   customer green. **Reversed contract:** turning a list off used to remove its matches;
@@ -28,9 +40,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lists are searched.
 - **Changing the lists while offline no longer leaves the workstation unable to start.**
   The new choice is saved only after the lists have loaded.
-- "Check for updates" without a connection says that the website could not be reached,
-  instead of "Watchlist already current". Asking for more lists without one says "Check
-  your connection", instead of "Close another AML-Filter tab".
+- **The answer stays while the other lists are on their way, and one tap counts for the
+  whole app.** On a phone, "Search all 4 lists" took the answer off the page for 7 to 22
+  seconds, and for good when the download failed. The next page knew nothing of the tap.
+  The US answer now stays, with "Getting the EU, UN and UK lists… 40%" under it. A phone
+  that runs out of memory goes back to the US list and says "This device can't search the
+  other lists. Use a computer." Without a connection the page says that, and keeps the
+  button. Once a search through the added lists has worked, they are saved as the choice
+  for the search page and the customers alike.
+- "Check for updates" no longer says "Watchlist already current" above a list that is 197
+  days old. It says "No newer lists yet. Yours are from 19 June 2026.", and without a
+  connection that the website could not be reached.
+- A name with weaker matches only reads "No close match for “…” on the US, EU, UN and UK
+  lists. Some names are a little alike. Choose “Lenient” to see them." It used to read "No
+  match above the Balanced threshold".
 - An open Customers page now shows the result of a check that ran in the background. The
   review history calls a match that is gone "No longer matched", not "Unchanged, kept as
   decided".
@@ -58,6 +81,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   decision is chosen for you. Its counts are about all matches, not the first 100.
 - The Customers page says that it alerts on close names only, while Search also shows
   names that are just similar.
+- **The home page example shows what the app answers on its sample list.** A browser test
+  types the same made-up name into the app and compares. The old card showed a score, a
+  "Tier 1" label and signal values that the app never produced.
+- **The home page says what a check can miss.** A phone or tablet searches the US list
+  only, until you tap once more. The customer page misses names that the search finds, and
+  on a phone, a tablet or a computer with little memory it checks the US list only, until
+  you tap "Search all 4 lists".
 
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
@@ -120,6 +150,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a real iPhone.
 
 ### Changed
+
+- **The home page is written for the owner of a small business.** It says what the app
+  does, what it costs, what it downloads, how recent the lists are and that no search finds
+  every spelling. The description, the link preview and `llms.txt` start with the same
+  sentence, and a test compares them.
 
 - **`@gainratio/errors` bumped to `^0.3.1`** (0.3.1 makes a namespaced key with no
   translation fall back to English, not the raw key).
