@@ -18,10 +18,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Decisions that an earlier version dropped come back.** When a check finds such a
   match again, the last decision returns with its name, note and day. The match is marked
   "CHANGED — needs re-review", because its details may have changed meanwhile.
-- **A second decision no longer carries the first person's name and note.** When a match
-  came up again and the next person left the name or the note empty, the record showed
-  the earlier ones with the new decision. **Reversed contract:** an empty field used to
-  keep what was there. What was decided before, by whom and why stays in the history.
+- **A second decision no longer shows the first person's note.** When a match came up
+  again and was decided without a new note, the record kept the old one. "Not a match"
+  could stand there with the note that had confirmed the match. **Reversed contract:** an
+  empty note used to keep what was there. What was decided before, by whom and why stays
+  in the history.
 - **The Review page shows every match, 50 at a time.** It used to stop after the 100
   strongest: with 294 open matches, 46 customers never appeared. A decision can now be
   changed on the page.
