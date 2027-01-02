@@ -227,6 +227,26 @@ describe("static discovery artifacts", () => {
 		}
 	});
 
+	test("a guide that talks about spelling also says that a search can miss one", () => {
+		const aboutSpelling = GUIDE_ROUTES.map((route) => ({
+			route,
+			text: parseHtml(`public${route}index.html`).body.textContent ?? "",
+		})).filter((page) => /spell/i.test(page.text));
+		expect(aboutSpelling.length).toBeGreaterThan(0);
+		for (const { route, text } of aboutSpelling) {
+			expect(text, route).toMatch(/no search finds every spelling/i);
+		}
+	});
+
+	test("the guide says that only the open Customers page checks customers again", () => {
+		// The Review and Settings pages start no search engine, so a reader who only
+		// opens those would wait for a check that never comes.
+		const guide = parseHtml("public/sanctions-screening/index.html");
+		expect(guide.body.textContent?.replace(/\s+/g, " ")).toContain(
+			"The Customers page also checks your saved customers again when a list has changed, but only while you have it open",
+		);
+	});
+
 	test("llms.txt is concise, factual, linked, and carries the product disclaimer", () => {
 		const llms = readPublicFile("llms.txt");
 
