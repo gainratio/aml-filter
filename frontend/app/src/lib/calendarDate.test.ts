@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	dateInWords,
+	dateOrderOf,
+	firstUnclearDate,
+	readDate,
+	withFullYear,
+} from "./calendarDate";
+
+describe("reading a date somebody wrote in a spreadsheet", () => {
+	it.each([
+		"1980-03-04",
+		"1980-3-4",
+		"1980/03/04",
+		"1980.03.04",
+		"1980-03-04 00:00:00",
+		"1980-03-04T00:00:00.000Z",
+	])("%s starts with the year, so it needs no order", (text) => {
+		expect(readDate(text, null)).toBe("1980-03-04");
+	});
+
+	it.each(["13/03/1980", "03/13/1980", "13.3.1980", "3-13-1980 0:00"])(
+		"%s can only be 13 March, whatever the order of the column",
+		(text) => {
+			expect(readDate(text, null)).toBe("1980-03-13");
+			expect(readDate(text, "dayFirst")).toBe("1980-03-13");
+			expect(readDate(text, "monthFirst")).toBe("1980-03-13");
+		},
+	);
+
+	it("04/03/1980 follows the order it is given and is never guessed without one", () => {
+		expect(readDate("04/03/1980", "dayFirst")).toBe("1980-03-04");
+		expect(readDate("04/03/1980", "monthFirst")).toBe("1980-04-03");
+		expect(readDate("04/03/1980", null)).toBeNull();
+	});
+
+	it("04/04/1980 is the same day either way", () => {
+		expect(readDate("04/04/1980", null)).toBe("1980-04-04");
+	});
+
+	it.each([
+		"1980-02-30",
+		"31/04/1980",
+		"13/13/1980",
+		"1980-03-04 or so",
+		"tomorrow",
+		"1980",
+		"",
+	])("%j is not a date", (text) => {
+		expect(readDate(text, "dayFirst")).toBeNull();
+	});
+});
+
+describe("the order a column of dates was written in", () => {
+	it("is settled by any date that fits only one order", () => {
+		expect(dateOrderOf(["04/03/1980", "13/03/1980"])).toBe("dayFirst");
+		expect(dateOrderOf(["04/03/1980", "03/13/1980"])).toBe("monthFirst");
+	});
+
+	it("stays open when no date settles it, or when two dates disagree", () => {
+		expect(dateOrderOf(["04/03/1980", "1980-03-04", "", "soon"])).toBeNull();
+		expect(dateOrderOf(["13/03/1980", "03/13/1980"])).toBeNull();
+	});
+
+	it("names the first date that could be two different days", () => {
+		expect(
+			firstUnclearDate(["1980-03-04", "05/05/1980", "04/03/1980", "1/2/1990"]),
+		).toEqual({
+			text: "04/03/1980",
+			dayFirst: "1980-03-04",
+			monthFirst: "1980-04-03",
+		});
+		expect(firstUnclearDate(["1980-03-04", "13/03/1980"])).toBeNull();
+	});
+});
+
+describe("a birth date with a two-digit year", () => {
+	const timeZone = process.env.TZ;
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2027-06-15T12:00:00Z"));
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		process.env.TZ = timeZone;
+	});
+
+	it.each([
+		["4/3/80", "4/3/1980"],
+		["1/2/40 0:00", "1/2/1940 0:00"],
+		["13.03.05", "13.03.2005"],
+		["4/3/27", "4/3/2027"],
+		["25/12/27", "25/12/1927"],
+		["12/25/27", "12/25/1927"],
+		["31/02/80", "31/02/1980"],
+	])("%s lies in the last hundred years: %s", (short, full) => {
+		expect(withFullYear(short)).toBe(full);
+	});
+
+	it("can be today, by the calendar on the wall", () => {
+		vi.setSystemTime(new Date("2027-06-15T22:00:00Z"));
+		process.env.TZ = "Australia/Sydney";
+		expect(withFullYear("16/6/27")).toBe("16/6/2027");
+		process.env.TZ = "America/Los_Angeles";
+		expect(withFullYear("16/6/27")).toBe("16/6/1927");
+	});
+
+	it("does not touch a date that has its full year", () => {
+		expect(withFullYear("1980-03-04")).toBe("1980-03-04");
+		expect(withFullYear("04/03/1980")).toBe("04/03/1980");
+	});
+});
+
+describe("a date in words", () => {
+	const timeZone = process.env.TZ;
+	afterEach(() => {
+		process.env.TZ = timeZone;
+	});
+
+	it.each([
+		"Asia/Kolkata",
+		"Europe/Berlin",
+		"Australia/Sydney",
+		"America/Los_Angeles",
+	])("is the same day in %s", (zone) => {
+		process.env.TZ = zone;
+		expect(dateInWords("1980-03-04")).toBe("4 March 1980");
+	});
+});
