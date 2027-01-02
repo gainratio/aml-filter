@@ -72,6 +72,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **No more bookkeeping on the search page.** "Watchlist patch applied · 1423 chunks
   updated, 1 cached chunks reused" said nothing to the person who searches. The page says
   how new the lists are.
+- **One way to show a score.** The search page said 0.952 and the Review page 95.2% for the
+  same match. Both now say 95%, and so does the text of a report. The score proof and the
+  file of a report keep the exact number.
+- **Review fits a narrow screen.** Its table needs 1,135 pixels, so on a phone, a tablet and
+  a small laptop the list, the score and the buttons lay outside the screen, and nothing
+  said so. Below 1,200 pixels each match is now a card with its buttons inside. So is each
+  saved report, and the row of tabs wraps.
 - **What holds for every customer stands once, above the table.** Five customers showed the
   same sentence seven times. **Reversed contract:** each row used to repeat which lists
   were left out and how old they were. A row now says "US list only", and the box above the

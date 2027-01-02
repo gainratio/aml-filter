@@ -510,7 +510,7 @@ export function ReviewBoardPage() {
 							className="table-scroll"
 							aria-label={t("board.heading", { total })}
 						>
-							<table className="table">
+							<table className="table review-table">
 								<thead>
 									<tr>
 										<th scope="col">{t("board.columns.tier")}</th>
@@ -524,7 +524,7 @@ export function ReviewBoardPage() {
 											{t("board.columns.resolve")}
 										</th>
 										<th scope="col" className="table-cell-right">
-											{t("board.columns.history")}
+											{t("board.columns.more")}
 										</th>
 									</tr>
 								</thead>

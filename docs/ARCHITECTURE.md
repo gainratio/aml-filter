@@ -421,8 +421,10 @@ The signed-list trust model covers the engine's *input*. Score receipts extend t
 discipline to its *output*: every scored match carries a signed record a reviewer can
 verify locally, with no server asked — proof that **this exact score was produced and not
 altered afterwards**. An explainable score (the `reasons[]` contract above) tells you *why* the
-number is what it is; the receipt tells you the number on screen is still the number the
-engine computed.
+number is what it is; the receipt tells you it is still the number the engine computed.
+Every page shows that number as a whole percent (`scoreLabel` in
+`frontend/app/src/lib/plainLabels.ts`). "Score proof" shows three decimals, and the receipt
+and the file of a saved report keep the exact number.
 
 **The seal path.** When the screening engine scores a match, it seals it on the spot:
 the engine hands each scored match to a sealer built by `createMatchReceiptSealer`

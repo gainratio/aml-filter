@@ -105,7 +105,7 @@ test("for an invented name, Customers says that Search also shows similar names"
 	});
 	await expect(
 		page.getByText(
-			"Customers alerts on close names only. Search also shows names that are just similar, so search for a name too if you want to be sure.",
+			"This page alerts only on close names. Search also shows names that are just similar, so search for a name too if you want to be sure.",
 		),
 	).toBeVisible();
 	await shot(page, "invented-name-customers");

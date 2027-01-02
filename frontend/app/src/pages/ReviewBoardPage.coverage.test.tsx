@@ -9,6 +9,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -200,7 +201,7 @@ describe("ReviewBoardPage — a report about a match", () => {
 			{
 				match_id: "m-1",
 				tier: "STRONG",
-				match_score: 0.95,
+				match_score: 0.952,
 				match_type: "NAME",
 				resolution_status: "PENDING",
 				reviewer_id: null,
@@ -250,11 +251,30 @@ describe("ReviewBoardPage — a report about a match", () => {
 		expect(narrative).toHaveValue(
 			[
 				"Who: customer Ivan Fakovich, reference REF-1.",
-				"What: a possible match with “Ivan Fakovich” on a sanctions list (US OFAC). ID on the list: OFAC_SDN:0001. Score: 95.0%.",
+				"What: a possible match with “Ivan Fakovich” on a sanctions list (US OFAC). ID on the list: OFAC_SDN:0001. Score: 95%.",
 				"When: the match was found on 1 January 2027. Lists searched in the last check: US (1 January 2027). Lists not searched: UN, EU and UK.",
 				"Where: [Say where this happened.]",
 				"Why: [Say what makes you suspicious.]",
 			].join("\n"),
+		);
+	});
+
+	it("shows the score as a whole percent and saves the exact number", async () => {
+		await openReport();
+		const row = screen.getByRole("row", { name: /REF-1/, hidden: true });
+		expect(row).toHaveTextContent(/95%/);
+		const form = screen.getByRole("dialog");
+		expect(within(form).getByText("95%")).toBeInTheDocument();
+		fireEvent.change(within(form).getByLabelText(/person responsible/i), {
+			target: { value: "Sam Example" },
+		});
+		fireEvent.click(
+			within(form).getByRole("button", { name: "Save final report" }),
+		);
+		await waitFor(() =>
+			expect(mockClient.createSar).toHaveBeenCalledWith(
+				expect.objectContaining({ match_score: 0.952 }),
+			),
 		);
 	});
 

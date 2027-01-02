@@ -230,8 +230,8 @@ test("searches the sanctions list in-browser over the minified build, with full 
 	);
 	expect(
 		groupedScore,
-		"grouped candidate scores below the 0.40 line",
-	).toBeLessThan(0.4);
+		"grouped candidate scores below the 40% line",
+	).toBeLessThan(40);
 	expect(groupedScore, "a real score, never fabricated").toBeGreaterThan(0);
 
 	// --- mixed: a confident hit leads primary while sub-line fuzz stays grouped ---

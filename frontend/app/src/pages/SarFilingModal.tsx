@@ -13,7 +13,7 @@ import type {
 	SarActivityCategory,
 } from "../lib/api";
 import { dayText, todayHere } from "../lib/listAge";
-import { listName, sarActivityLabel } from "../lib/plainLabels";
+import { listName, sarActivityLabel, scoreLabel } from "../lib/plainLabels";
 
 const REVIEW_NAMESPACES = ["review", "common"] as const;
 
@@ -48,7 +48,7 @@ function suggestedNarrative(
 		t("sarModal.draft.what", {
 			...subjectOf(match),
 			list: listName(match.source_list, t),
-			score: (match.match_score * 100).toFixed(1),
+			score: scoreLabel(match.match_score),
 		}),
 		t("sarModal.draft.when", {
 			...lastCheck,
@@ -193,7 +193,7 @@ export function SarFilingModal({
 					</div>
 					<div>
 						<span className="form-label">{t("sarModal.matchStrength")}</span>
-						<strong>{(match.match_score * 100).toFixed(1)}%</strong>
+						<strong>{scoreLabel(match.match_score)}</strong>
 					</div>
 				</div>
 			</fieldset>

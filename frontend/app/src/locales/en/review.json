@@ -67,11 +67,10 @@
 			"status": "Status",
 			"reviewerNotes": "Reviewer / Notes",
 			"resolve": "Decision",
-			"history": "History"
+			"more": "More"
 		}
 	},
 	"card": {
-		"score": "{{score}}%",
 		"named": "Has every word you typed.",
 		"namedAs": "Has every word you typed: {{name}}",
 		"changedBadge": "CHANGED — needs re-review",
@@ -143,7 +142,7 @@
 		"narrativeHint": "The app filled in what it knows. Check it, and replace the parts in [brackets] with your own words.",
 		"draft": {
 			"who": "Who: customer {{subject_name}}, reference {{customer_reference}}.",
-			"what": "What: a possible match with “{{sanctioned_name}}” on a sanctions list ({{list}}). ID on the list: {{ofac_entity_id}}. Score: {{score}}%.",
+			"what": "What: a possible match with “{{sanctioned_name}}” on a sanctions list ({{list}}). ID on the list: {{ofac_entity_id}}. Score: {{score}}.",
 			"when": "When: the match was found on {{date}}. Lists searched in the last check: {{lists_searched}}. Lists not searched: {{lists_not_searched}}.",
 			"where": "Where: [Say where this happened.]",
 			"why": "Why: [Say what makes you suspicious.]"

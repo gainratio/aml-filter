@@ -17,6 +17,7 @@ import {
 	matchEventLabel,
 	reasonLabel,
 	resolutionLabel,
+	scoreLabel,
 	tierLabel,
 } from "../lib/plainLabels";
 import { countedReasons, matchExplanation } from "./plainExplanation";
@@ -97,23 +98,23 @@ export function MatchRow({
 }: MatchRowProps) {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
 	const ref = match.customer_reference ?? match.match_id;
-	const scorePct = (match.match_score * 100).toFixed(1);
+	const score = scoreLabel(match.match_score);
 
 	return (
 		<>
 			<tr>
-				<td>
+				<td data-label={t("board.columns.tier")}>
 					<span className={tierBadgeClass(match.tier)}>
 						{tierLabel(match.tier, t)}
 					</span>
 				</td>
-				<td>
+				<td data-label={t("board.columns.customer")}>
 					<div>
 						<strong>{match.customer_reference}</strong>
 					</div>
 					<div className="text-sm text-muted">{match.customer_name}</div>
 				</td>
-				<td>
+				<td data-label={t("board.columns.matchedEntity")}>
 					<div className="review-entity-name">{match.sanctioned_name}</div>
 					{match.named_as !== null && (
 						<div className="text-sm">
@@ -123,27 +124,23 @@ export function MatchRow({
 						</div>
 					)}
 				</td>
-				<td>
+				<td data-label={t("board.columns.source")}>
 					<span className="badge badge-muted">
 						{listName(match.source_list, t)}
 					</span>
 				</td>
-				<td>
+				<td data-label={t("board.columns.score")}>
 					<div className="review-score-cell">
-						<span className="review-score-value">
-							{t("card.score", { score: scorePct })}
-						</span>
+						<span className="review-score-value">{score}</span>
 						<div className="review-score-bar" aria-hidden="true">
 							<div
 								className={`review-score-fill review-score-fill--${match.tier.toLowerCase()}`}
-								style={{
-									width: `${Math.min(100, Math.round(match.match_score * 100))}%`,
-								}}
+								style={{ width: score }}
 							/>
 						</div>
 					</div>
 				</td>
-				<td>
+				<td data-label={t("board.columns.status")}>
 					<span className={statusBadgeClass(match.resolution_status)}>
 						{resolutionLabel(match.resolution_status, t)}
 					</span>
@@ -170,13 +167,16 @@ export function MatchRow({
 						</div>
 					)}
 				</td>
-				<td className="text-sm">
+				<td data-label={t("board.columns.reviewerNotes")} className="text-sm">
 					<div>{match.reviewer_id ?? t("card.emptyReviewer")}</div>
 					{match.review_notes && (
 						<div className="text-muted">{match.review_notes}</div>
 					)}
 				</td>
-				<td className="table-cell-right">
+				<td
+					data-label={t("board.columns.resolve")}
+					className="table-cell-right"
+				>
 					{needsAction(match) ? (
 						<ResolveControls
 							match={match}
@@ -188,7 +188,7 @@ export function MatchRow({
 						<span className="text-muted text-sm">{t("card.resolved")}</span>
 					)}
 				</td>
-				<td className="table-cell-right">
+				<td data-label={t("board.columns.more")} className="table-cell-right">
 					<div className="review-row-actions">
 						<button
 							type="button"

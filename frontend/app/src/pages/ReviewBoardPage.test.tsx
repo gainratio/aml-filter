@@ -82,6 +82,19 @@ function makeEvent(overrides: Partial<MatchEvent> = {}): MatchEvent {
 	};
 }
 
+function columnTitles(): (string | null)[] {
+	return screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+}
+
+/** The title that each value in the row of this text brings along. */
+function titlesBeside(text: string): (string | null)[] {
+	const row = screen.getByText(text).closest("tr");
+	if (!row) throw new Error("row not found");
+	return within(row)
+		.getAllByRole("cell")
+		.map((cell) => cell.getAttribute("data-label"));
+}
+
 describe("ReviewBoardPage", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -133,6 +146,15 @@ describe("ReviewBoardPage", () => {
 		expect(
 			within(weakRow).getByText("Weak", { selector: "span.badge" }),
 		).toHaveClass("badge-muted");
+	});
+
+	// On a narrow screen the column titles are gone, so each value brings its own.
+	it("names every value of a match after its column", async () => {
+		mockClient.listReviewMatches.mockResolvedValue([makeMatch()]);
+		renderBoard();
+
+		await screen.findByText("REF-001");
+		expect(titlesBeside("REF-001")).toEqual(columnTitles());
 	});
 
 	it("renders the empty state when there are no matches", async () => {
@@ -554,6 +576,7 @@ describe("ReviewBoardPage", () => {
 			screen.getByText(/none of them has been sent to FinCEN/i),
 		).toBeInTheDocument();
 		expect(screen.getByText("Sanctions list hit")).toBeInTheDocument();
+		expect(titlesBeside("SAR-20260606-0001")).toEqual(columnTitles());
 
 		// Expand and collapse narrative dossier in SAR registry
 		const dossierBtn = screen.getByRole("button", {

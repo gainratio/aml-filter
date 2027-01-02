@@ -86,7 +86,8 @@
 			"nationalId": "national ID {{value}}"
 		},
 		"whyScore": "Why this score?",
-		"scoreScale": "The score goes from 0 to 1. The higher it is, the closer the match.",
+		"score": "Score",
+		"scoreScale": "The score goes from 0% to 100%. The higher it is, the closer the match.",
 		"foundVia": {
 			"line": "Found by: {{channels}}",
 			"channels": {

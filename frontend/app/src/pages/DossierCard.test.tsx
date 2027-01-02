@@ -156,6 +156,18 @@ describe("DossierCard receipt verdict", () => {
 		expect(screen.getByText("0.8 × 0.6 = 0.48")).toBeVisible();
 	});
 
+	it("shows a whole percent on the card and the exact number in the proof", async () => {
+		const match = await signedMatch();
+		const signed = match.score_receipt?.payload.score ?? Number.NaN;
+		const { container } = renderCard({ ...match, score: signed });
+		expect(container.querySelector(".match-card__head")).toHaveTextContent(
+			/Score 84%/,
+		);
+
+		fireEvent.click(await screen.findByText("Score proof"));
+		expect(await screen.findByText("0.835 (Strong)")).toBeVisible();
+	});
+
 	// A shop owner can't know what "Score unaltered" means, and on the card's first
 	// line it pushed "Sanctioned" to second place. A good check is one tap away.
 	it("keeps a good check inside Score proof, as an icon and words", async () => {
@@ -183,7 +195,7 @@ describe("DossierCard receipt verdict", () => {
 		expect(
 			container.querySelector(".match-card__head .match-card__score")
 				?.textContent,
-		).toBe("0.914");
+		).toBe("91%");
 	});
 
 	it("renders the distinct tampered failure state when the sealed payload is mutated", async () => {
@@ -389,7 +401,7 @@ describe("DossierCard receipt panel", () => {
 		// Envelope metadata comes from the receipt-ui panel itself.
 		expect(panel?.textContent).toContain("Ed25519");
 		// The sealed subject renders through the card's payload renderer.
-		expect(screen.getByText("Score")).toBeTruthy();
+		expect(panel?.textContent).toContain("Score");
 		expect(panel?.textContent).toContain(
 			String(match.score_receipt?.payload.score),
 		);
@@ -412,7 +424,9 @@ describe("DossierCard retrieval provenance", () => {
 		renderCard(baseMatch());
 		openWhy();
 		expect(
-			screen.getByText(/from 0 to 1\. the higher it is, the closer the match/i),
+			screen.getByText(
+				/from 0% to 100%\. the higher it is, the closer the match/i,
+			),
 		).toBeInTheDocument();
 	});
 

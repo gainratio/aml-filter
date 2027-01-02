@@ -72,7 +72,7 @@ export function SarRegistryPanel({
 				<p className="sar-empty-box">{t("sarRegistry.empty")}</p>
 			) : (
 				<div className="table-scroll">
-					<table className="table">
+					<table className="table review-table">
 						<thead>
 							<tr>
 								<th scope="col">{t("sarRegistry.columns.reference")}</th>
@@ -93,12 +93,12 @@ export function SarRegistryPanel({
 								return (
 									<Fragment key={sar.sar_id}>
 										<tr>
-											<td>
+											<td data-label={t("sarRegistry.columns.reference")}>
 												<strong className="text-mono">
 													{sar.filing_reference}
 												</strong>
 											</td>
-											<td>
+											<td data-label={t("sarRegistry.columns.subject")}>
 												<div>
 													<strong>{sar.customer_reference}</strong>
 												</div>
@@ -106,26 +106,37 @@ export function SarRegistryPanel({
 													{sar.subject_name}
 												</div>
 											</td>
-											<td>
+											<td data-label={t("sarRegistry.columns.matchedEntity")}>
 												<div>{sar.sanctioned_name}</div>
 												<span className="badge badge-muted">
 													{listName(sar.source_list, t)}
 												</span>
 											</td>
-											<td>{sarActivityLabel(sar.activity_category, t)}</td>
-											<td className="text-sm">
+											<td data-label={t("sarRegistry.columns.category")}>
+												{sarActivityLabel(sar.activity_category, t)}
+											</td>
+											<td
+												data-label={t("sarRegistry.columns.officer")}
+												className="text-sm"
+											>
 												<div>{sar.filing_officer}</div>
 												<div className="text-muted">{sar.institution_name}</div>
 											</td>
-											<td>
+											<td data-label={t("sarRegistry.columns.status")}>
 												<span className={sarBadgeClass(sar.status)}>
 													{sarStatusLabel(sar.status, t)}
 												</span>
 											</td>
-											<td className="text-sm">
+											<td
+												data-label={t("sarRegistry.columns.filedAt")}
+												className="text-sm"
+											>
 												{formatSarTime(sar.filed_at ?? sar.updated_at)}
 											</td>
-											<td className="table-cell-right">
+											<td
+												data-label={t("sarRegistry.columns.actions")}
+												className="table-cell-right"
+											>
 												<div className="sar-row-actions">
 													<button
 														type="button"

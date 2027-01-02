@@ -1684,6 +1684,57 @@ form.card.card-muted:has(#customer-reference) .form-grid:has(#customer-dob) {
    Review Board — Institutional Compliance Workstation & FinCEN SAR UI
    ========================================================================== */
 
+/* These tables have too many columns for a narrow screen. There each row is a
+   card: every value under the name of its column, as many as fit side by side. */
+@media (max-width: 1199px) {
+	.review-table,
+	.review-table tbody,
+	.review-table td {
+		display: block;
+		min-width: 0;
+	}
+
+	.review-table thead {
+		display: none;
+	}
+
+	.review-table tbody tr {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(9rem, 45%), 1fr));
+		gap: var(--spacing-md);
+		padding: var(--spacing-md);
+	}
+
+	.review-table td {
+		padding: 0;
+	}
+
+	.review-table td[data-label]::before {
+		content: attr(data-label);
+		display: block;
+		margin-bottom: 0.2rem;
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--color-text-muted);
+	}
+
+	.review-table td[colspan] {
+		grid-column: 1 / -1;
+	}
+
+	.review-table .table-cell-right {
+		grid-column: span 2;
+		text-align: left;
+	}
+
+	.review-table .resolve-controls__top,
+	.review-table .review-row-actions,
+	.review-table .sar-row-actions {
+		flex-wrap: wrap;
+		justify-content: flex-start;
+	}
+}
+
 .review-header {
 	margin-bottom: 1rem;
 }
@@ -1736,9 +1787,8 @@ form.card.card-muted:has(#customer-reference) .form-grid:has(#customer-dob) {
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-md);
 	box-shadow: var(--shadow-sm);
-	overflow-x: auto;
+	flex-wrap: wrap;
 	margin-bottom: 1rem;
-	-webkit-overflow-scrolling: touch;
 }
 
 .review-queue-tab {
@@ -2017,7 +2067,6 @@ dialog.sar-dialog::backdrop {
 	}
 
 	.review-queue-tabs {
-		flex-wrap: wrap;
 		gap: 0.35rem;
 	}
 

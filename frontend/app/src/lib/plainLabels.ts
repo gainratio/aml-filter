@@ -52,6 +52,12 @@ export function tierLabel(code: string, t: Translate): string {
 	return lookup(t, "tier", code, code);
 }
 
+/** A score from 0 to 1 the way every page shows it. The signed proof and the
+ * saved report keep the exact number, because somebody may check it. */
+export function scoreLabel(score: number): string {
+	return `${Math.round(score * 100)}%`;
+}
+
 /** An audit-trail event (`DETECTED`, `CHANGED`, …) in words. */
 export function matchEventLabel(code: string, t: Translate): string {
 	return lookup(t, "event", code, code);

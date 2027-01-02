@@ -26,6 +26,7 @@ import {
 	listName,
 	reasonLabel,
 	riskLabel,
+	scoreLabel,
 	tierLabel,
 } from "../lib/plainLabels";
 import { countedReasons, plainExplanation } from "./plainExplanation";
@@ -453,7 +454,12 @@ export function DossierCard({ dossier }: DossierCardProps) {
 					<span className="match-card__type">{dossier.entity_type}</span>
 				)}
 				{dossier.score !== undefined && (
-					<span className="match-card__score">{dossier.score.toFixed(3)}</span>
+					<span className="match-card__rating">
+						{t("dossier.score")}{" "}
+						<span className="match-card__score">
+							{scoreLabel(dossier.score)}
+						</span>
+					</span>
 				)}
 				{receipt !== undefined && (
 					<ReceiptWarning keyState={keyState} receipt={receipt} t={t} />

@@ -9,7 +9,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
  * stay the data (option values, exports) and never reach the screen. The
  * disposition select must also show its chosen option in full at a laptop and a
  * phone width (it used to clip to "FALSE_POSI"). The name typed is the listed
- * name, so no decision is chosen beforehand.
+ * name, so no decision is chosen beforehand. And nothing of a match may lie
+ * outside the screen: on a phone the list, the score and the buttons used to.
  */
 
 const SANCTIONED_NAME = "Ivan Fakovich";
@@ -68,6 +69,14 @@ async function expectSelectFullyVisible(select: Locator): Promise<void> {
 	expect(fit.rendered).toBeGreaterThanOrEqual(fit.natural - 1);
 }
 
+/** Nobody has to find out that the table can be pushed sideways. */
+async function expectNothingCutOff(page: Page): Promise<void> {
+	const hiddenWidth = await page
+		.locator(".table-scroll")
+		.evaluate((box) => box.scrollWidth - box.clientWidth);
+	expect(hiddenWidth).toBe(0);
+}
+
 test("the Review board shows plain words, never raw codes", async ({
 	page,
 }) => {
@@ -90,6 +99,7 @@ test("the Review board shows plain words, never raw codes", async ({
 	).toBeVisible();
 	const row = page.locator("tbody tr", { hasText: CUSTOMER_REF });
 	await expect(row).toBeVisible();
+	await expectNothingCutOff(page);
 
 	// Plain words on screen: the list's name, the tier, the status.
 	await expect(row.locator(".badge", { hasText: "US OFAC" })).toBeVisible();
@@ -120,6 +130,7 @@ test("the Review board shows plain words, never raw codes", async ({
 	await expectSelectFullyVisible(disposition);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expectSelectFullyVisible(disposition);
+	await expectNothingCutOff(page);
 
 	expect(
 		consoleErrors,

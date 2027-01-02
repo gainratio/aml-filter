@@ -10,6 +10,7 @@ import {
 	reasonLabel,
 	resolutionLabel,
 	riskLabel,
+	scoreLabel,
 	tierLabel,
 } from "./plainLabels";
 
@@ -34,6 +35,17 @@ describe("listName — the four signed lists by plain name", () => {
 
 	it("falls back to the id only when there is no title either", () => {
 		expect(listName("CH_SECO", t)).toBe("CH_SECO");
+	});
+});
+
+describe("scoreLabel — one way to show a score", () => {
+	it.each([
+		[0.952, "95%"],
+		[0.6919, "69%"],
+		[0, "0%"],
+		[1, "100%"],
+	])("%f reads as %s", (score, label) => {
+		expect(scoreLabel(score)).toBe(label);
 	});
 });
 

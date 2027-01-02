@@ -46,7 +46,7 @@ A card shows what the list says about somebody: the name, other names, date of b
 address and ID numbers. Compare that with what you know about your customer.
 
 - **Why this score?** shows what was alike, such as the spelling, another name on the list, or
-  the date of birth. The score goes from 0 to 1. The higher it is, the closer the match.
+  the date of birth. The score goes from 0% to 100%. The higher it is, the closer the match.
 - **Score unaltered** means that nobody changed the score after the app gave it. It says nothing
   about the person. Your browser signs every score and checks that signature when it shows the
   card. If something was changed, the card says "Score altered — don't rely on it". The details are
