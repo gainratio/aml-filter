@@ -8,6 +8,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The home page example shows what the app answers on its sample list.** A browser test
+  types the same made-up name into the app and compares. The old card showed a score, a
+  "Tier 1" label and signal values that the app never produced.
+- **The home page says what a check can miss.** A phone or tablet searches the US list
+  only, until you tap once more. The customer page misses names that the search finds, and
+  on a phone, a tablet or a computer with little memory it checks the US list only, until
+  you turn on the others in Settings.
+
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
   a bot challenge on the custom domain made every PR red on a 403 unrelated to the
@@ -69,6 +77,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a real iPhone.
 
 ### Changed
+
+- **The home page is written for the owner of a small business.** It says what the app
+  does, what it costs, what it downloads, how recent the lists are and that no search finds
+  every spelling. The description, the link preview and `llms.txt` start with the same
+  sentence, and a test compares them.
 
 - **`@gainratio/errors` bumped to `^0.3.1`** (0.3.1 makes a namespaced key with no
   translation fall back to English, not the raw key).
