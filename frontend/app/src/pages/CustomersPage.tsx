@@ -205,18 +205,19 @@ export function CustomersPage() {
 		e.preventDefault();
 		try {
 			setError(null);
-			const result = await apiClient.onboardCustomer({
-				customer_reference: form.customer_reference,
-				name: form.name,
-				...(form.onboarded_by ? { onboarded_by: form.onboarded_by } : {}),
-				...(form.country ? { country: form.country } : {}),
-				...(form.dob ? { dob: form.dob } : {}),
-				id_documents: toIdDocuments(idDocs),
-			});
+			// The message repeats what the new row says, so the row comes first.
+			const result = await checkForAllPages(() =>
+				apiClient.onboardCustomer({
+					customer_reference: form.customer_reference,
+					name: form.name,
+					...(form.onboarded_by ? { onboarded_by: form.onboarded_by } : {}),
+					...(form.country ? { country: form.country } : {}),
+					...(form.dob ? { dob: form.dob } : {}),
+					id_documents: toIdDocuments(idDocs),
+				}),
+			);
 			setForm(EMPTY_FORM);
 			setIdDocs([]);
-			// The message repeats what the new row says, so the row comes first.
-			await loadCustomers();
 			setLastResult(result);
 		} catch (err) {
 			setError(errorMessage(err, t("errors.onboard")));

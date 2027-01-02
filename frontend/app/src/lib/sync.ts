@@ -48,8 +48,8 @@ export function onRescreen(listener: RescreenListener): () => void {
 }
 
 /**
- * Run a check of many customers. It counts as running until every open page has
- * read the results, so no page asks for a check that was just made.
+ * Run a check, of one customer or of many. It counts as running until every open
+ * page has read the results, so no page asks for a check that was just made.
  */
 export function checkForAllPages<T>(check: () => Promise<T>): Promise<T> {
 	return whileChecking(async () => {
