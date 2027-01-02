@@ -81,6 +81,18 @@ function csvText(buffer: ArrayBuffer): { text: string; guessed: boolean } {
 	return { text: isMistaken ? `\uFEFF${text}` : text, guessed };
 }
 
+/**
+ * The sign between the columns, which the titles show. Names are no help: in a
+ * file with semicolons, "García López, José, Dr." stands without quotes.
+ */
+function columnSeparator(text: string): string {
+	const titles = /^.*[,;\t|].*$/m.exec(text)?.[0].replace(/"[^"]*"/g, "") ?? "";
+	const columns = (sign: string) => titles.split(sign).length;
+	return [",", ";", "\t", "|"].reduce((a, b) =>
+		columns(b) > columns(a) ? b : a,
+	);
+}
+
 /** Excel 95 and older write letters in the alphabet of their own computer. */
 function isBeforeExcel97(xlsx: SheetJs, buffer: ArrayBuffer): boolean {
 	const parts = xlsx.CFB.read(new Uint8Array(buffer), { type: "array" });
@@ -149,7 +161,11 @@ export async function readSpreadsheet(
 		const workbook =
 			csv === null
 				? xlsx.read(buffer, { ...options, type: "array" })
-				: xlsx.read(csv.text, { ...options, type: "string" });
+				: xlsx.read(csv.text, {
+						...options,
+						type: "string",
+						FS: columnSeparator(csv.text),
+					});
 		return filledRows(xlsx, onlySheet(workbook));
 	};
 	// One row too many is enough to refuse a file without reading all of it.

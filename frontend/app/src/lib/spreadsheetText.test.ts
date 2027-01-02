@@ -116,6 +116,25 @@ describe("the letters of a CSV file", () => {
 	});
 });
 
+describe("the columns of a CSV file", () => {
+	const name = "García López, José, Dr.";
+
+	it.each([
+		["commas", `Reference,Name\r\n00123,"${name}"`],
+		["the semicolons of Spain or Germany", `Reference;Name\r\n00123;${name}`],
+		["tabs", `Reference\tName\r\n00123\t${name}`],
+		[
+			"the sign that its first line names",
+			`sep=;\r\nReference;Name\r\n00123;${name}`,
+		],
+	])("are separated by %s, whatever the names hold", async (_, file) => {
+		const { rows } = await readSpreadsheet(utf8(file), "csv");
+		expect(rows.map((row) => row.cells)).toEqual([
+			{ Reference: "00123", Name: name },
+		]);
+	});
+});
+
 describe("the letters of an Excel file", () => {
 	it.each(["xlsx", "xls"] as const)(
 		"arrive intact from %s",
