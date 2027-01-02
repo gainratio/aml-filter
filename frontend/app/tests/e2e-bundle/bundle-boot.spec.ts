@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { onADayWithFreshLists } from "../freshLists";
 
 /**
@@ -41,6 +41,13 @@ async function bootToReady(page: Page): Promise<void> {
 /** A scored search card (browse cards carry no score; search cards do). */
 function scoredCard(page: Page) {
 	return page.locator(".match-card:has(.match-card__score)").first();
+}
+
+/** One row under "Why this score?". The score proof lists the same signals as sums. */
+function reasonRow(card: Locator, label: RegExp) {
+	return card.locator("details:not(.match-card__receipt) .match-card__signal", {
+		hasText: label,
+	});
 }
 
 test("boots over the signed bundle and screens the committed demo entity", async ({
@@ -121,10 +128,10 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	const dobCard = scoredCard(page);
 	await expect(dobCard).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
 	await expect(dobCard).toContainText("14 March 1971");
-	await expect(
-		// The signal is labelled in plain words; the code stays `dob_match`.
-		dobCard.locator(".match-card__signal", { hasText: /date of birth/i }),
-	).toContainText("the same", { timeout: RESULT_TIMEOUT_MS });
+	// The signal is labelled in plain words; the code stays `dob_match`.
+	await expect(reasonRow(dobCard, /date of birth/i)).toContainText("the same", {
+		timeout: RESULT_TIMEOUT_MS,
+	});
 
 	// --- negative: nonsense yields a clean no-match ---
 	await page.locator("#screen-dob-input").fill("");
@@ -170,9 +177,7 @@ test("the example on the front page is what the app answers for that name", asyn
 		/spelled almost the same/i,
 	);
 	await card.getByText("Why this score?").click();
-	await expect(
-		card.locator(".match-card__signal", { hasText: /other name/i }),
-	).toContainText("Vanya Fakovich");
+	await expect(reasonRow(card, /other name/i)).toContainText("Vanya Fakovich");
 	await expect(card.locator(".match-card__via")).toContainText(
 		/sounds similar/i,
 	);
