@@ -61,7 +61,8 @@
 		"noMatch_other": "No match for “{{query}}” on the {{lists}} lists.",
 		"strictHides": "“Strict” hides weaker matches. Choose “Balanced” to see them.",
 		"matchCount": "{{n}} potential match{{suffix}} at the {{level}} threshold — screened in {{ms}} ms, in your browser.",
-		"noPrimaryMatch": "No match above the {{level}} threshold for “{{query}}”. Screened in {{ms}} ms.",
+		"noStrongMatch_one": "No match above the {{level}} threshold for “{{query}}” on the {{lists}} list.",
+		"noStrongMatch_other": "No match above the {{level}} threshold for “{{query}}” on the {{lists}} lists.",
 		"lowConfidenceCount": "{{n}} low-confidence candidate{{suffix}} (below {{level}} threshold)",
 		"capped": "The search compared your name with the {{n}} closest names on the lists, so a weaker match further down could be missing. Add a surname or middle name to narrow it."
 	},

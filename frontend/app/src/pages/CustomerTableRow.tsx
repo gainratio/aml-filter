@@ -93,7 +93,7 @@ function ScreeningResult({ view }: { readonly view: ScreeningView }) {
 	const { badge, details } = screeningWords(view, t);
 	const icon = SCREENING_ICON[view.state];
 	return (
-		<>
+		<div className="screening-result">
 			<span className={SCREENING_BADGE[view.state]}>
 				{icon !== undefined && <span aria-hidden="true">{`${icon} `}</span>}
 				{badge}
@@ -103,7 +103,7 @@ function ScreeningResult({ view }: { readonly view: ScreeningView }) {
 					{detail}
 				</p>
 			))}
-		</>
+		</div>
 	);
 }
 
@@ -155,7 +155,10 @@ export function CustomerTableRow({
 	return (
 		<tr>
 			<td data-label={t("list.columns.reference")}>{reference}</td>
-			<td data-label={t("list.columns.screening")}>
+			<td
+				data-label={t("list.columns.screening")}
+				className="customer-screening-cell"
+			>
 				<ScreeningResult view={screening} />
 			</td>
 			<td data-label={t("list.columns.status")}>

@@ -112,10 +112,12 @@ describe("SettingsPage — per-list freshness", () => {
 	it("says what leaving a list out means, and nothing while all are on", async () => {
 		render(<SettingsPage />);
 		const eu = await screen.findByRole("checkbox", { name: /EU Consolidated/ });
-		expect(screen.queryByText(/can't clear anyone/)).toBeNull();
+		expect(screen.queryByText(/nobody will show as clear/)).toBeNull();
 		fireEvent.click(eu);
 		expect(
-			screen.getByText("The EU list is off, so a check can't clear anyone."),
+			screen.getByText(
+				"The EU list is off. Your customers are not checked against it, so nobody will show as clear.",
+			),
 		).toBeInTheDocument();
 	});
 

@@ -881,16 +881,6 @@ function Results({
 		);
 	}
 	const coverage = listCoverage(search.listsSearched, catalog);
-	if (search.matches.length === 0) {
-		return (
-			<NoMatch
-				query={query}
-				level={level}
-				coverage={coverage}
-				{...noteActions}
-			/>
-		);
-	}
 	// Matches at/above the level's display line lead as primary cards. Balanced
 	// discloses a weaker candidate only when an exact published-name token makes
 	// it independently actionable; unqualified nearest-neighbour noise is not
@@ -904,39 +894,36 @@ function Results({
 	const levelLabel = t(`strictness.levels.${level.level}`);
 	return (
 		<section className="screen-results" aria-live="polite">
-			{primary.length > 0 ? (
-				<p className="screen-results__count">
-					{t("results.matchCount", {
-						n: primary.length,
-						suffix: primary.length === 1 ? "" : "es",
-						level: levelLabel,
-						ms: search.ms,
-					})}
-				</p>
+			{primary.length === 0 ? (
+				<NoMatch
+					query={query}
+					level={level}
+					coverage={coverage}
+					weakerFound={search.matches.length > 0}
+					{...noteActions}
+				/>
 			) : (
-				// Nothing clears the primary display line. Keep this neutral rather
-				// than using the green clear treatment: qualified weak candidates may
-				// still be grouped below, and unqualified neighbours may be withheld.
-				<p className="screen-results__none">
-					{t("results.noPrimaryMatch", {
-						query,
-						level: levelLabel,
-						ms: search.ms,
-					})}
-				</p>
-			)}
-			<CoverageNote coverage={coverage}>
-				<CoverageActions coverage={coverage} {...noteActions} />
-			</CoverageNote>
-			{primary.length > 0 && (
-				<ul className="screen-results__list">
-					{primary.map((match) => (
-						<DossierCard
-							key={match.entity_id}
-							dossier={dossierFromMatch(match)}
-						/>
-					))}
-				</ul>
+				<>
+					<p className="screen-results__count">
+						{t("results.matchCount", {
+							n: primary.length,
+							suffix: primary.length === 1 ? "" : "es",
+							level: levelLabel,
+							ms: search.ms,
+						})}
+					</p>
+					<CoverageNote coverage={coverage}>
+						<CoverageActions coverage={coverage} {...noteActions} />
+					</CoverageNote>
+					<ul className="screen-results__list">
+						{primary.map((match) => (
+							<DossierCard
+								key={match.entity_id}
+								dossier={dossierFromMatch(match)}
+							/>
+						))}
+					</ul>
+				</>
 			)}
 			{lowConfidence.length > 0 && (
 				<details className="screen-results__low">
@@ -975,55 +962,53 @@ function Results({
 }
 
 /**
- * The answer when nothing matched. It looks clear only after a search of every
- * list, none of them out of date, and never at Strict, which hides weaker
- * matches. Any other "no match" says what is missing: a reader takes a green box
- * for "this person is on no sanctions list".
+ * The answer when nothing counts as a match. It looks clear only after a search
+ * of every list, none of them out of date, that turned up nothing weaker either.
+ * Strict never looks clear, because it hides weaker matches. Any other "no match"
+ * says what is missing: a reader takes a green box for "this person is on no
+ * sanctions list".
  */
 function NoMatch({
 	query,
-	level,
+	level: { level },
 	coverage,
+	weakerFound,
 	...noteActions
 }: NoteActions & {
 	readonly query: string;
 	readonly level: StrictnessLevel;
 	readonly coverage: ListCoverage;
+	/** True when some names came close, but not close enough to count. */
+	readonly weakerFound: boolean;
 }) {
 	const { t } = useTranslation("screen");
 	const { kind, searched } = coverage;
-	const noMatch = t("results.noMatch", {
+	const strict = level === "strict";
+	const noMatch = t(weakerFound ? "results.noStrongMatch" : "results.noMatch", {
 		query,
+		level: t(`strictness.levels.${level}`),
 		count: searched.length,
 		lists: listNames(searched, t),
 	});
-	const strict = level.level === "strict";
-	if (kind === "full" && !strict) {
+	const answer = strict ? `${noMatch} ${t("results.strictHides")}` : noMatch;
+	if (kind !== "full") {
 		return (
-			<div className="screen-results screen-results--clear" aria-live="polite">
-				<p>
-					<span aria-hidden="true">✓ </span>
-					{noMatch}
-				</p>
-				<p>
-					{t("common:coverage.listDates", { dates: listDates(searched, t) })}
-				</p>
-			</div>
+			<CoverageNote
+				coverage={coverage}
+				lead={searched.length === 0 ? undefined : answer}
+			>
+				<CoverageActions coverage={coverage} {...noteActions} />
+			</CoverageNote>
 		);
 	}
-	const lead = strict ? `${noMatch} ${t("results.strictHides")}` : noMatch;
+	const clear = !strict && !weakerFound;
 	return (
-		<div className="screen-results" aria-live="polite">
-			{kind === "full" ? (
-				<p className="screen-results__none">{lead}</p>
-			) : (
-				<CoverageNote
-					coverage={coverage}
-					lead={searched.length === 0 ? undefined : lead}
-				>
-					<CoverageActions coverage={coverage} {...noteActions} />
-				</CoverageNote>
-			)}
+		<div className={clear ? "screen-results--clear" : "screen-results__none"}>
+			<p>
+				{clear && <span aria-hidden="true">✓ </span>}
+				{answer}
+			</p>
+			<p>{t("common:coverage.listDates", { dates: listDates(searched, t) })}</p>
 		</div>
 	);
 }

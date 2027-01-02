@@ -206,8 +206,7 @@ code {
 .match-card {
 	min-width: 0;
 }
-/* Zero primary matches but grouped candidates below: a neutral (NOT green/clear)
-   headline — the low-confidence candidates underneath are still unreviewed. */
+/* No match that counts, but weaker ones exist or are hidden: neutral, never green. */
 .screen-results__none {
 	background: #f8fafc;
 	border: 1px solid #e2e8f0;

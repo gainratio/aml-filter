@@ -759,8 +759,10 @@ function OnboardResultAlert({
 	const clear = view.state === "clear" && matches === 0;
 	const outcome = matches > 0 ? "match" : clear ? "clear" : "notCleared";
 	return (
-		<div className={`alert ${clear ? "alert-success" : "alert-warning"}`}>
-			<div className="flex-between">
+		<div
+			className={`alert flex-between ${clear ? "alert-success" : "alert-warning"}`}
+		>
+			<div className="screening-result">
 				<span>
 					<Trans
 						i18nKey={`onboard.result.${outcome}`}
@@ -769,19 +771,19 @@ function OnboardResultAlert({
 						components={{ strong: <strong /> }}
 					/>
 				</span>
-				<button
-					type="button"
-					onClick={onDismiss}
-					className="btn btn-secondary btn-sm"
-				>
-					{t("onboard.result.dismiss")}
-				</button>
+				{screeningWords(view, t).details.map((detail) => (
+					<p key={detail} className="screening-detail">
+						{detail}
+					</p>
+				))}
 			</div>
-			{screeningWords(view, t).details.map((detail) => (
-				<p key={detail} className="screening-detail">
-					{detail}
-				</p>
-			))}
+			<button
+				type="button"
+				onClick={onDismiss}
+				className="btn btn-secondary btn-sm"
+			>
+				{t("onboard.result.dismiss")}
+			</button>
 		</div>
 	);
 }
