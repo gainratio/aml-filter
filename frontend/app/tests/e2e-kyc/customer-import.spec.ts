@@ -7,6 +7,7 @@ import {
 	test,
 } from "@playwright/test";
 import * as XLSX from "xlsx";
+import { CHECK_TIMEOUT_MS, importToFinish } from "./customers";
 
 /**
  * What a person sees in a customer file is what AML-Filter keeps and checks:
@@ -18,11 +19,9 @@ import * as XLSX from "xlsx";
  */
 
 const PREVIEW = "Review customer import";
-const RESULT = "Import finished";
 const CHOOSE_FILE = "Import CSV/XLS/XLSX";
 /** "Ivan Fakovich" is a made-up person on the committed demo OFAC list. */
 const LISTED = "Iván Fakovich";
-const CHECK_TIMEOUT_MS = 120_000;
 const PHONE = { width: 390, height: 844 };
 
 const ZONES = [
@@ -84,19 +83,7 @@ async function choose(page: Page, file: CustomerFile) {
 /** Presses "Import" and waits until everybody in the preview is checked. */
 async function importAll(page: Page, customers: number) {
 	await page.getByRole("button", { name: /^Import \d+ customer/ }).click();
-	return finished(page, customers);
-}
-
-async function finished(page: Page, customers: number) {
-	const result = page.getByRole("region", { name: RESULT });
-	const sentence =
-		customers === 1
-			? "1 customer is saved and checked."
-			: `${customers} customers are saved and checked.`;
-	await expect(result.getByRole("status")).toContainText(sentence, {
-		timeout: CHECK_TIMEOUT_MS,
-	});
-	return result;
+	return importToFinish(page, customers);
 }
 
 /** The row of a stored customer. */
@@ -179,7 +166,7 @@ test("whoever is left out stays listed, and comes in with the corrected file", a
 
 	await preview.getByRole("button", { name: "Import 1 customer" }).click();
 	await expect(page.getByRole("button", { name: CHOOSE_FILE })).toBeDisabled();
-	const result = await finished(page, 1);
+	const result = await importToFinish(page, 1);
 	await expect(page.getByRole("button", { name: CHOOSE_FILE })).toBeEnabled();
 	await expect(customerRow(page, "00002")).toContainText("1 to review");
 
