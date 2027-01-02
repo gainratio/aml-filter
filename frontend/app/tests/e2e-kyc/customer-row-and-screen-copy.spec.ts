@@ -56,13 +56,13 @@ test("a clean customer row reads in plain words with one compact action group", 
 	await page.locator("#analyst-name").fill("E2E Analyst");
 	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 
 	// Onboarded with no analyst name typed, so the store stamps `local`.
 	await page.locator("#customer-reference").fill(CLEAN_REF);
 	await page.locator("#customer-name").fill(CLEAN_NAME);
-	await page.getByRole("button", { name: "Onboard" }).click();
+	await page.getByRole("button", { name: "Save customer" }).click();
 	await expect(page.locator(".alert-success")).toContainText(
 		/no sanctions matches/i,
 		{ timeout: 120_000 },

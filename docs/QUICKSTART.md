@@ -110,19 +110,21 @@ Go to **`/settings`** to configure the screening run. It persists to the local S
 - **Clear cached lists** — drops the durable signed-bundle cache; the next load
   re-fetches and re-verifies fail-closed.
 
-## 4. Onboard a customer and work a match (`/customers` → `/review`)
+## 4. Add a customer and decide about a match (`/customers` → `/review`)
 
 The app is a small **local-first KYC workstation** on top of screening. Its store is a
 SQLite-WASM database persisted in your browser's OPFS — local to the tab, no server.
 
-1. Go to **`/customers`** and onboard a customer (name, and optionally country / DOB).
+1. Go to **`/customers`**, fill in a customer (name, and optionally country / DOB), and click
+   **Save customer**.
    The customer is **auto-screened on the spot** across all enabled lists; any hits are
    saved with the customer.
 2. Go to **`/review`** to work the resulting matches. They are tiered
    (STRONG / POSSIBLE / WEAK) and carry a **Source** column naming the list. Use the
    **View filter** (All / Needs review / Changed only) to focus; open the per-match
-   **History drawer** to read the audit trail; open a match, read its reasons, and
-   **resolve** it with a reviewer note (e.g. true positive / false positive).
+   **History drawer** to read the audit trail; read a match's reasons, choose
+   **Confirmed match**, **Not a match** or **Closed**, add a note, and click **Save
+   decision**.
 3. **Re-screen behavior.** When a list version advances (or you edit the customer), the
    match is re-screened. If nothing material changed, the match keeps your prior
    disposition and stays suppressed — you don't re-review it. If the matched entity's
@@ -134,7 +136,7 @@ SQLite-WASM database persisted in your browser's OPFS — local to the tab, no s
    disables reusable WAL journaling; browser/OS forensic remnants remain outside the
    app's guarantee, so clear this origin's site data for the device-level reset.
 
-Everything — onboarding, screening, and the review decision — happens in the browser
+Everything — adding customers, screening, and the review decision — happens in the browser
 against the in-tab database and the signed lists.
 
 ### Move customer tables between devices
@@ -187,7 +189,7 @@ demo bundle** in real Chromium (from `frontend/app`):
 ```bash
 cd frontend/app
 pnpm test:e2e:c1     # the in-tab C1 screening lane (boot → verify → screen)
-pnpm test:e2e:kyc    # the backend-free KYC journey: onboard → auto-screen → review → resolve
+pnpm test:e2e:kyc    # the backend-free KYC journey: add a customer → auto-screen → review → decide
 pnpm test:e2e:bundle # signed-bundle delta sync: verify → durable cache → offline reload
 pnpm test:e2e:mobile:ci # iPhone WebKit + Android/desktop cold boot and reload
 ```

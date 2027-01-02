@@ -261,6 +261,14 @@ describe("static discovery artifacts", () => {
 		);
 	});
 
+	test("whoever comes for an OFAC check learns that OFAC has lists we don't search", () => {
+		const guide = parseHtml("public/ofac-check/index.html").body.textContent;
+		expect(guide).toContain("OFAC's other lists");
+		expect(readPublicFile("llms.txt")).toContain(
+			"Not covered: OFAC's lists other than the SDN list",
+		);
+	});
+
 	test("llms.txt is concise, factual, linked, and carries the product disclaimer", () => {
 		const llms = readPublicFile("llms.txt");
 

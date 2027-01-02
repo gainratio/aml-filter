@@ -181,7 +181,7 @@ describe("CustomersPage", () => {
 		fireEvent.change(screen.getByLabelText(/^name/i), {
 			target: { value: "Jon Q. Fakename" },
 		});
-		fireEvent.submit(screen.getByRole("form", { name: /onboard a customer/i }));
+		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 
 		await waitFor(() =>
 			expect(mockClient.onboardCustomer).toHaveBeenCalledWith(
@@ -256,7 +256,7 @@ describe("CustomersPage", () => {
 		fireEvent.change(screen.getByLabelText(/date of birth/i), {
 			target: { value: "1971-03-14" },
 		});
-		fireEvent.submit(screen.getByRole("form", { name: /onboard a customer/i }));
+		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 
 		await waitFor(() =>
 			expect(mockClient.onboardCustomer).toHaveBeenCalledWith(
@@ -281,7 +281,7 @@ describe("CustomersPage", () => {
 		fireEvent.change(screen.getByLabelText(/^name/i), {
 			target: { value: "Jon Q. Fakename" },
 		});
-		fireEvent.submit(screen.getByRole("form", { name: /onboard a customer/i }));
+		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 
 		await waitFor(() => expect(mockClient.onboardCustomer).toHaveBeenCalled());
 		const arg = mockClient.onboardCustomer.mock.calls[0]?.[0];
@@ -302,7 +302,7 @@ describe("CustomersPage", () => {
 		fireEvent.change(screen.getByLabelText(/^name/i), {
 			target: { value: "Sanctioned Person" },
 		});
-		fireEvent.submit(screen.getByRole("form", { name: /onboard a customer/i }));
+		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 
 		await waitFor(() =>
 			expect(
@@ -325,7 +325,7 @@ describe("CustomersPage", () => {
 		fireEvent.change(screen.getByLabelText(/^name/i), {
 			target: { value: "Clean Person" },
 		});
-		fireEvent.submit(screen.getByRole("form", { name: /onboard a customer/i }));
+		fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 
 		await waitFor(() => expect(mockClient.onboardCustomer).toHaveBeenCalled());
 		expect(screen.queryByText(/potential sanctions match/i)).toBeNull();

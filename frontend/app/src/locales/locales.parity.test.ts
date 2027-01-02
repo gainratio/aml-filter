@@ -38,6 +38,13 @@ function keys(value: unknown, prefix = ""): string[] {
 	return [prefix];
 }
 
+/** Every text a visitor can read in a catalog. */
+function texts(value: unknown): string[] {
+	return value !== null && typeof value === "object"
+		? Object.values(value).flatMap(texts)
+		: [String(value)];
+}
+
 const localeDirs = readdirSync(LOCALES_DIR, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => entry.name);
@@ -57,6 +64,17 @@ describe("i18n locale parity", () => {
 		for (const ns of namespaces) {
 			expect(keys(loadNamespace(BASE, ns)).length).toBeGreaterThan(0);
 		}
+	});
+
+	// The buttons say "Save customer" and "Save decision". A second word for the same
+	// thing makes a newcomer wonder whether it is something else.
+	it("calls saving a customer and saving a decision by one name each", () => {
+		const others = namespaces.flatMap((ns) =>
+			texts(loadNamespace(BASE, ns)).filter((text) =>
+				/onboard|resolve|disposition/i.test(text),
+			),
+		);
+		expect(others).toEqual([]);
 	});
 
 	for (const locale of localeDirs.filter((dir) => dir !== BASE)) {

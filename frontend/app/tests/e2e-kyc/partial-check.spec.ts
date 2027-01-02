@@ -44,7 +44,7 @@ async function startReviewing(page: Page): Promise<void> {
 async function onboard(page: Page, name: string): Promise<void> {
 	await page.locator("#customer-reference").fill(REFERENCE);
 	await page.locator("#customer-name").fill(name);
-	await page.getByRole("button", { name: "Onboard" }).click();
+	await page.getByRole("button", { name: "Save customer" }).click();
 }
 
 test("a name that is only on the EU list never looks clear on the search page", async ({

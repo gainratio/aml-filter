@@ -15,7 +15,7 @@ UN and UK sanctions lists, looks for names that are spelled or sound similar, an
 why each result came up. It runs entirely in your browser. The names you type and your
 customer list stay on your computer.
 
-![Live walkthrough of AML-Filter in the browser: searching four sanctions lists, opening the signed score proof, onboarding a customer, and reviewing matches](docs/assets/live-demo.gif)
+![Live walkthrough of AML-Filter in the browser: searching four sanctions lists, opening the signed score proof, adding a customer, and reviewing matches](docs/assets/live-demo.gif)
 
 **[Watch the 1080p walkthrough](https://open-source.gainratio.com/aml-filter/)** · **[Open the screener](https://aml-filter.com/screen)**
 
@@ -42,7 +42,7 @@ To screen your own customers and keep a record of your decisions:
 4. Open **Customers**. The first time, it asks for your name, which is stamped on your
    decisions.
 5. Add a customer with reference `CUST-001` and name `Vladimir Putin`, then click
-   **Onboard**. It is screened right away. You can also import customers from a CSV or
+   **Save customer**. It is screened right away. You can also import customers from a CSV or
    Excel file.
 6. Open **Review**. Each possible match shows its list, score and strength (strong,
    possible or weak). Mark each one as a true match or a false positive and add a note.

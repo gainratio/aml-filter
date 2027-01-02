@@ -1,6 +1,6 @@
 {
 	"header": {
-		"title": "KYC Customer Onboarding",
+		"title": "Your customers",
 		"checkUpdates": "Check for updates",
 		"checking": "Checking…"
 	},
@@ -27,12 +27,12 @@
 		"error": "Error: {{error}}"
 	},
 	"onboard": {
-		"formLabel": "Onboard a customer",
-		"heading": "Onboard a Customer",
+		"formLabel": "Add a customer",
+		"heading": "Add a customer",
 		"fields": {
 			"reference": "Customer Reference *",
 			"name": "Name *",
-			"onboardedBy": "Onboarded By",
+			"onboardedBy": "Added by",
 			"country": "Country Code",
 			"dob": "Date of Birth"
 		},
@@ -49,24 +49,24 @@
 			"expiryAria": "Expiry {{index}}",
 			"remove": "Remove"
 		},
-		"submit": "Onboard",
+		"submit": "Save customer",
 		"result": {
-			"match": "⚠ Onboarded <strong>{{reference}}</strong> — potential sanctions match ({{matches}}); needs review.",
-			"clear": "✓ Onboarded <strong>{{reference}}</strong> — no sanctions matches.",
-			"notCleared": "⚠ Onboarded <strong>{{reference}}</strong> — not cleared yet.",
+			"match": "⚠ Saved <strong>{{reference}}</strong> — potential sanctions match ({{matches}}); needs review.",
+			"clear": "✓ Saved <strong>{{reference}}</strong> — no sanctions matches.",
+			"notCleared": "⚠ Saved <strong>{{reference}}</strong> — not cleared yet.",
 			"dismiss": "Dismiss"
 		}
 	},
 	"list": {
 		"title": "Customers ({{total}})",
 		"loading": "Loading...",
-		"empty": "No customers onboarded yet. Onboard one to get started.",
+		"empty": "You have no customers here yet. Add one to get started.",
 		"columns": {
 			"reference": "Reference",
 			"screening": "Screening",
-			"status": "Onboarding",
+			"status": "Approval",
 			"risk": "Risk",
-			"onboardedBy": "Onboarded By",
+			"onboardedBy": "Added by",
 			"created": "Created",
 			"actions": "Actions"
 		},
@@ -120,7 +120,7 @@
 	},
 	"errors": {
 		"load": "Failed to load customers",
-		"onboard": "Failed to onboard customer",
+		"onboard": "Could not save the customer",
 		"delete": "Failed to delete customer",
 		"checkUpdates": "Failed to check for updates",
 		"save": "Failed to save customer",

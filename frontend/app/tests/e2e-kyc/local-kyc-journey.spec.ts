@@ -137,7 +137,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.locator("#analyst-name").fill(ANALYST);
 	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 
 	// =======================================================================
@@ -147,7 +147,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.locator("#customer-reference").fill(CUSTOMER_REF);
 	await page.locator("#customer-name").fill(SANCTIONED_NAME);
 	await page.locator("#customer-country").fill("RU");
-	await page.getByRole("button", { name: "Onboard" }).click();
+	await page.getByRole("button", { name: "Save customer" }).click();
 
 	const onboardAlert = page.locator(".alert-warning");
 	await expect(onboardAlert).toContainText(/potential sanctions match/i, {
@@ -185,13 +185,13 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// =======================================================================
 	await row
 		.getByRole("combobox", {
-			name: new RegExp(`Disposition for ${CUSTOMER_REF}`),
+			name: new RegExp(`Decision for ${CUSTOMER_REF}`),
 		})
 		.selectOption("FALSE_POSITIVE");
 	await row
 		.getByRole("textbox", { name: new RegExp(`Notes for ${CUSTOMER_REF}`) })
 		.fill(REVIEW_NOTES);
-	await row.getByRole("button", { name: "Resolve" }).click();
+	await row.getByRole("button", { name: "Save decision" }).click();
 	await expect(row.locator(".badge", { hasText: "Not a match" })).toBeVisible();
 	await expect(row).toContainText(ANALYST);
 
@@ -218,7 +218,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// The analyst name persisted too: no re-prompt on the customers page.
 	await page.goto("/customers");
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("cell", { name: CUSTOMER_REF, exact: true }),
@@ -281,7 +281,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// Back to /customers for the dup-rejection step.
 	await page.goto("/customers");
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 
 	// =======================================================================
@@ -289,7 +289,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// =======================================================================
 	await page.locator("#customer-reference").fill(CUSTOMER_REF);
 	await page.locator("#customer-name").fill(SANCTIONED_NAME);
-	await page.getByRole("button", { name: "Onboard" }).click();
+	await page.getByRole("button", { name: "Save customer" }).click();
 	await expect(page.locator(".alert-error")).toContainText(/already exists/i);
 
 	// =======================================================================
@@ -370,7 +370,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	const CHANGED_NAME = "Ivan A. Fakovich";
 	await page.goto("/customers");
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 	await page.getByRole("button", { name: `Edit ${CUSTOMER_REF}` }).click();
 	await page
@@ -428,20 +428,20 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// renders the inline Resolve controls when `needsAction(match)` is true —
 	// `resolution_status === "PENDING" OR review_state === "CHANGED"` — so the
 	// CHANGED row exposes the SAME controls a PENDING row does: the Disposition
-	// select, Reviewer / Notes inputs, and the "Resolve" button. Re-confirm it
+	// select, Reviewer / Notes inputs, and the "Save decision" button. Re-confirm it
 	// as FALSE_POSITIVE (the analyst re-reviewed the changed profile and stands
 	// by the prior call). `resolveReviewMatch` writes a fresh DISPOSITIONED
 	// event and resets `review_state` to CURRENT, so the CHANGED flag clears.
 	const RE_REVIEW_NOTES = "Re-reviewed after profile edit; still noise.";
 	await needsReviewRow
 		.getByRole("combobox", {
-			name: new RegExp(`Disposition for ${CUSTOMER_REF}`),
+			name: new RegExp(`Decision for ${CUSTOMER_REF}`),
 		})
 		.selectOption("FALSE_POSITIVE");
 	await needsReviewRow
 		.getByRole("textbox", { name: new RegExp(`Notes for ${CUSTOMER_REF}`) })
 		.fill(RE_REVIEW_NOTES);
-	await needsReviewRow.getByRole("button", { name: "Resolve" }).click();
+	await needsReviewRow.getByRole("button", { name: "Save decision" }).click();
 	// It returns to CURRENT: the "CHANGED — needs re-review" badge disappears.
 	await expect(
 		needsReviewRow.getByText("CHANGED — needs re-review"),
@@ -627,7 +627,7 @@ test("customer spreadsheet transfer previews, imports, persists, and exports loc
 	await page.locator("#analyst-name").fill("Spreadsheet Analyst");
 	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 
 	await page.getByLabel("Customer spreadsheet").setInputFiles({

@@ -32,12 +32,12 @@ async function onboardSanctionedCustomer(page: Page): Promise<void> {
 	await page.locator("#analyst-name").fill(ANALYST);
 	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 	await page.locator("#customer-reference").fill(CUSTOMER_REF);
 	await page.locator("#customer-name").fill(SANCTIONED_NAME);
 	await page.locator("#customer-country").fill("RU");
-	await page.getByRole("button", { name: "Onboard" }).click();
+	await page.getByRole("button", { name: "Save customer" }).click();
 	await expect(page.locator(".alert-warning")).toContainText(
 		/potential sanctions match/i,
 		{ timeout: 120_000 }, // first run downloads the model
@@ -105,7 +105,7 @@ test("the Review board shows plain words, never raw codes", async ({
 
 	// The codes are still the data behind the words.
 	const disposition = row.getByRole("combobox", {
-		name: new RegExp(`Disposition for ${CUSTOMER_REF}`),
+		name: new RegExp(`Decision for ${CUSTOMER_REF}`),
 	});
 	await expect(disposition).toHaveValue("FALSE_POSITIVE");
 	await expect(disposition.locator("option:checked")).toHaveText("Not a match");

@@ -6,7 +6,7 @@
 	"status": {
 		"error": "Error: {{error}}",
 		"loadFailed": "Failed to load matches",
-		"resolveFailed": "Failed to resolve match",
+		"resolveFailed": "Could not save the decision",
 		"historyFailed": "Failed to load history",
 		"sarFailed": "Failed to save suspicious activity report"
 	},
@@ -61,7 +61,7 @@
 			"score": "Score",
 			"status": "Status",
 			"reviewerNotes": "Reviewer / Notes",
-			"resolve": "Resolve",
+			"resolve": "Decision",
 			"history": "History"
 		}
 	},
@@ -69,7 +69,7 @@
 		"score": "{{score}}%",
 		"changedBadge": "CHANGED — needs re-review",
 		"emptyReviewer": "-",
-		"resolved": "Resolved",
+		"resolved": "Decided",
 		"fileSar": "Write SAR",
 		"fileSarAria": "Write SAR for {{ref}}",
 		"sarFiledBadge": "SAR saved, not sent ({{ref}})",
@@ -109,12 +109,12 @@
 		"meta": " · "
 	},
 	"resolve": {
-		"disposition": "Disposition for {{ref}}",
+		"disposition": "Decision for {{ref}}",
 		"reviewer": "Reviewer for {{ref}}",
 		"notes": "Notes for {{ref}}",
-		"reviewerPlaceholder": "Reviewer ID",
+		"reviewerPlaceholder": "Your name",
 		"notesPlaceholder": "Notes",
-		"submit": "Resolve"
+		"submit": "Save decision"
 	},
 	"sarModal": {
 		"title": "Write a suspicious activity report (SAR)",

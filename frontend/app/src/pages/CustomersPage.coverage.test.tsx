@@ -223,7 +223,7 @@ function submitNewCustomer(): void {
 	fireEvent.change(screen.getByLabelText(/^name/i), {
 		target: { value: "Quillon Obbledorf" },
 	});
-	fireEvent.submit(screen.getByRole("form", { name: /onboard a customer/i }));
+	fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 }
 
 async function onboardMessage(reference: string): Promise<HTMLElement> {

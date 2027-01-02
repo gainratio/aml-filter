@@ -196,7 +196,7 @@ describe("ReviewBoardPage", () => {
 		const row = screen.getByText("REF-RES").closest("tr");
 		if (!row) throw new Error("row not found");
 
-		fireEvent.change(within(row).getByLabelText(/disposition/i), {
+		fireEvent.change(within(row).getByLabelText(/decision for/i), {
 			target: { value: "FALSE_POSITIVE" },
 		});
 		fireEvent.change(within(row).getByLabelText(/reviewer/i), {
@@ -205,7 +205,7 @@ describe("ReviewBoardPage", () => {
 		fireEvent.change(within(row).getByLabelText(/notes/i), {
 			target: { value: "known good" },
 		});
-		fireEvent.click(within(row).getByRole("button", { name: /resolve/i }));
+		fireEvent.click(within(row).getByRole("button", { name: "Save decision" }));
 
 		await waitFor(() =>
 			expect(mockClient.resolveReviewMatch).toHaveBeenCalledWith(
@@ -300,7 +300,7 @@ describe("ReviewBoardPage", () => {
 		).toBeNull();
 	});
 
-	it("renders the Resolve controls for a CHANGED row that already has a disposition", async () => {
+	it("shows the decision form for a CHANGED row that already has a disposition", async () => {
 		mockClient.listReviewMatches.mockResolvedValue([
 			makeMatch({
 				match_id: "m-changed-resolved",
@@ -321,13 +321,13 @@ describe("ReviewBoardPage", () => {
 		if (!row) throw new Error("row not found");
 
 		expect(
-			within(row).getByRole("button", { name: /resolve/i }),
+			within(row).getByRole("button", { name: "Save decision" }),
 		).toBeInTheDocument();
-		expect(within(row).getByLabelText(/disposition/i)).toBeInTheDocument();
-		expect(within(row).queryByText("Resolved")).toBeNull();
+		expect(within(row).getByLabelText(/decision for/i)).toBeInTheDocument();
+		expect(within(row).queryByText("Decided")).toBeNull();
 	});
 
-	it("does not render the Resolve controls for a CURRENT row that already has a disposition", async () => {
+	it("shows no decision form for a CURRENT row that already has a disposition", async () => {
 		mockClient.listReviewMatches.mockResolvedValue([
 			makeMatch({
 				match_id: "m-current-resolved",
@@ -347,9 +347,11 @@ describe("ReviewBoardPage", () => {
 		const row = screen.getByText("R-CURRENT-RES").closest("tr");
 		if (!row) throw new Error("row not found");
 
-		expect(within(row).queryByRole("button", { name: /resolve/i })).toBeNull();
-		expect(within(row).queryByLabelText(/disposition/i)).toBeNull();
-		expect(within(row).getByText("Resolved")).toBeInTheDocument();
+		expect(
+			within(row).queryByRole("button", { name: "Save decision" }),
+		).toBeNull();
+		expect(within(row).queryByLabelText(/decision for/i)).toBeNull();
+		expect(within(row).getByText("Decided")).toBeInTheDocument();
 	});
 
 	it("renders the source_list as a plain-named Source badge for a row", async () => {
@@ -874,7 +876,7 @@ describe("ReviewBoardPage", () => {
 			renderBoard();
 			await waitFor(() => expect(screen.getByText("R-D")).toBeInTheDocument());
 
-			const select = screen.getByLabelText("Disposition for R-D");
+			const select = screen.getByLabelText("Decision for R-D");
 			expect(select).toHaveClass("review-resolve-select");
 			expect(select).toHaveValue("FALSE_POSITIVE");
 			expect(optionPairs(select)).toEqual([

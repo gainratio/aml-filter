@@ -48,7 +48,7 @@ test("full-page hops across /customers → /review → /settings → /customers 
 	await page.locator("#analyst-name").fill(ANALYST);
 	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 
 	// ------------------------------------------------------------------
@@ -78,7 +78,7 @@ test("full-page hops across /customers → /review → /settings → /customers 
 	// ------------------------------------------------------------------
 	await page.goto("/customers");
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("heading", { name: /what's your name/i }),
@@ -103,7 +103,7 @@ test("a second tab boots into REAL pool contention and takes over once the first
 	await pageA.locator("#analyst-name").fill(ANALYST);
 	await pageA.getByRole("button", { name: /continue/i }).click();
 	await expect(
-		pageA.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		pageA.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 
 	const pageB = await context.newPage();

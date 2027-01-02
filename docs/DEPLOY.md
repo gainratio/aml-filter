@@ -272,7 +272,7 @@ for returning visitors because nothing opened the live site after a deploy.
   carry ceiling. Per-list counts are printed on green runs as well as red ones.
 - **Browser, fresh profile:** `/screen` boots (the signed bundle verified in-tab,
   fail-closed), an OFAC name matches with a verified signed receipt, then `/settings`
-  enables every list and one known designation per list is onboarded and shows on the
+  enables every list and one known designation per list is saved as a customer and shows on the
   Review Board tagged with *its* list. The console must be clean the whole way.
 - **Browser, returning profile:** before the upload, a profile is primed against the
   release that is live *then*. After the upload the same profile reloads and repeats the

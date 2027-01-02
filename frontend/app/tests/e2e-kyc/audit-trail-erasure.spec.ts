@@ -66,14 +66,14 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 	await page.locator("#analyst-name").fill(ANALYST);
 	await page.getByRole("button", { name: /continue/i }).click();
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 
 	// --- Onboard a sanctioned name: this writes a DETECTED event. -----------
 	await page.locator("#customer-reference").fill(CUSTOMER_REF);
 	await page.locator("#customer-name").fill(SANCTIONED_NAME);
 	await page.locator("#customer-country").fill("RU");
-	await page.getByRole("button", { name: "Onboard" }).click();
+	await page.getByRole("button", { name: "Save customer" }).click();
 	await expect(page.locator(".alert-warning")).toContainText(
 		/potential sanctions match/i,
 		{ timeout: 120_000 }, // first run compiles the ~23 MB model in-tab
@@ -89,13 +89,13 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 	await expect(row).toBeVisible();
 	await row
 		.getByRole("combobox", {
-			name: new RegExp(`Disposition for ${CUSTOMER_REF}`),
+			name: new RegExp(`Decision for ${CUSTOMER_REF}`),
 		})
 		.selectOption("FALSE_POSITIVE");
 	await row
 		.getByRole("textbox", { name: new RegExp(`Notes for ${CUSTOMER_REF}`) })
 		.fill(REVIEW_NOTES);
-	await row.getByRole("button", { name: "Resolve" }).click();
+	await row.getByRole("button", { name: "Save decision" }).click();
 	await expect(row.locator(".badge", { hasText: "Not a match" })).toBeVisible();
 
 	// The History drawer reads match_events directly — seeing both entries is the
@@ -122,7 +122,7 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 	//     which is the cascade working under the new statement order. -----------
 	await page.reload();
 	await expect(
-		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+		page.getByRole("heading", { name: "Your customers" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("cell", { name: CUSTOMER_REF, exact: true }),

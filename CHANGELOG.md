@@ -37,6 +37,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The app no longer suggests that it files suspicious activity reports.** "Submit SAR",
   "SARs filed" and "File SAR" only ever saved a report in this browser. The form, the
   list and the status now say that nothing is sent to FinCEN or any other authority.
+- **One word for each thing on the customer and review pages.** The button that adds a
+  customer says **Save customer** instead of "Onboard", and the one on a match says **Save
+  decision** instead of "Resolve". The page titles, columns and messages follow.
 - **Guide pages corrected against the code and the live site.** Names are not converted
   between alphabets; no search finds every spelling; a phone starts with the US list
   only; only the Customers page checks customers again when a list changes; the UK list

@@ -131,7 +131,7 @@ function submitMinimalOnboardForm(reference: string): void {
 	fireEvent.change(screen.getByLabelText(/^name/i), {
 		target: { value: "Jon Q. Fakename" },
 	});
-	fireEvent.submit(screen.getByRole("form", { name: /onboard a customer/i }));
+	fireEvent.submit(screen.getByRole("form", { name: /add a customer/i }));
 }
 
 describe("CustomersPage", () => {
@@ -296,7 +296,7 @@ describe("CustomersPage", () => {
 			submitMinimalOnboardForm("REF-ERR2");
 
 			expect(
-				await screen.findByText(/failed to onboard customer/i),
+				await screen.findByText(/could not save the customer/i),
 			).toBeInTheDocument();
 		});
 
@@ -443,7 +443,7 @@ describe("CustomersPage", () => {
 			mockClient.onboardCustomer.mockResolvedValue(makeOnboardResponse());
 			await renderEmpty();
 
-			fireEvent.change(screen.getByLabelText(/onboarded by/i), {
+			fireEvent.change(screen.getByLabelText(/added by/i), {
 				target: { value: "carol" },
 			});
 			fireEvent.change(screen.getByLabelText(/country code/i), {

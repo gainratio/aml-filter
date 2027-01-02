@@ -19,7 +19,7 @@ It is made for small businesses that have to check their customers (KYC) and hav
 - Price: free. No account and no fee per check.
 - First visit: a large download; the home page says how large. Later visits reuse it. There is no offline mode.
 - Lists: rebuilt daily. The UK list covers asset-freeze entries only.
-- Not covered: politically exposed persons (PEPs), news searches, company ownership, and other countries' lists.
+- Not covered: OFAC's lists other than the SDN list, politically exposed persons (PEPs), news searches, company ownership, and other countries' lists.
 - Customer records and decisions are saved only in the browser where they were made. There is no server copy.
 
 ## Technical details

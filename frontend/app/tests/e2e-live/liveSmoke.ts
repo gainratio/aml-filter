@@ -41,6 +41,9 @@ async function fillProbeIdentifiers(
 export const BOOT_TIMEOUT_MS = 180_000;
 const RESULT_TIMEOUT_MS = 45_000;
 const SEARCH_PLACEHOLDER = "Search a name, e.g. Ivan Fakovich";
+/** Each also matches the words it replaced: @prime runs on the release before. */
+const CUSTOMERS_HEADING = /^(Your customers|KYC Customer Onboarding)$/;
+const SAVE_CUSTOMER = /^(Save customer|Onboard)$/;
 
 /** Everything the console said that a clean run must not contain. */
 export interface ConsoleWatch {
@@ -263,12 +266,12 @@ export async function onboardEveryProbe(
 		const ref = `smoke-${pass}-${probe.list}-${stamp}`;
 		await page.goto("/customers", { waitUntil: "domcontentloaded" });
 		await expect(
-			page.getByRole("heading", { name: "KYC Customer Onboarding" }),
+			page.getByRole("heading", { name: CUSTOMERS_HEADING }),
 		).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
 		await page.locator("#customer-reference").fill(ref);
 		await page.locator("#customer-name").fill(probe.query);
 		await fillProbeIdentifiers(page, probe);
-		await page.getByRole("button", { name: "Onboard" }).click();
+		await page.getByRole("button", { name: SAVE_CUSTOMER }).click();
 		// Wait for EITHER outcome, then require the match: a "no sanctions
 		// matches" result fails in seconds with its own words, not a timeout.
 		const outcome = page
