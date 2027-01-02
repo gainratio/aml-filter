@@ -23,6 +23,7 @@ vi.mock("../lib/api", () => ({
 	apiClient: {
 		listCustomers: vi.fn(),
 		importCustomers: vi.fn(),
+		undoImport: vi.fn(),
 		listReviewMatches: vi.fn(),
 	},
 }));
@@ -108,6 +109,11 @@ async function imported(region: HTMLElement, button: string) {
 	press(region, button);
 	await result();
 	return mockClient.importCustomers.mock.calls[0]?.[0];
+}
+
+async function importFile(lines: string[], button: string) {
+	chooseCsv(lines);
+	press(await preview(), button);
 }
 
 describe("the preview of a customer import", () => {
@@ -451,11 +457,6 @@ describe("the result of an import", () => {
 	const LEFT_OUT =
 		"These 12 were left out and are not checked. Correct them in your file and import it again.";
 
-	async function importFile(lines: string[], button: string) {
-		chooseCsv(lines);
-		press(await preview(), button);
-	}
-
 	it("counts who is saved and checked, and lists everybody who is not", async () => {
 		await renderPage(TAMSIN);
 		await importFile(MIXED, "Import 1 customer");
@@ -539,7 +540,7 @@ describe("the result of an import", () => {
 		).toBeInTheDocument();
 		expect(
 			within(region).getByText(
-				"This list stays until you close or reload the page, or import another file. The file keeps it.",
+				"This result stays until you dismiss it, close or reload the page, or import another file. After that, the import can't be undone.",
 			),
 		).toBeInTheDocument();
 		press(region, "Save this row as a file");
@@ -647,6 +648,136 @@ describe("the result of an import", () => {
 		finish();
 		await result();
 		expect(button()).toBeEnabled();
+		expect(fileInput()).toBeEnabled();
+	});
+});
+
+describe("undoing an import", () => {
+	const ZOE = importedCustomer({
+		customer_id: "c-1",
+		customer_reference: "1",
+		name: "Zoë Müller",
+	});
+	const JOSE = importedCustomer({
+		customer_id: "c-2",
+		customer_reference: "2",
+		name: "José García",
+	});
+	const sure = vi.spyOn(window, "confirm");
+
+	beforeEach(() => {
+		sure.mockReturnValue(true);
+	});
+
+	/** Zoë and José came in from a file, and the result is on the page. */
+	async function afterImport(): Promise<HTMLElement> {
+		await renderPage();
+		mockClient.importCustomers.mockResolvedValue({
+			customers: [ZOE, JOSE],
+			screening: { customersScanned: 2, newHits: 0, clearedHits: 0 },
+		});
+		mockClient.listCustomers.mockResolvedValue([ZOE, JOSE]);
+		await importFile(
+			["Reference,Name", "1,Zoë Müller", "2,José García"],
+			"Import 2 customers",
+		);
+		return result();
+	}
+
+	const undone = () => screen.findByRole("region", { name: "Import undone" });
+
+	it("takes out the customers of that import, once the person is sure", async () => {
+		mockClient.undoImport.mockResolvedValue({ takenOut: 2, staying: [] });
+		const region = await afterImport();
+		mockClient.listCustomers.mockResolvedValue([]);
+		press(region, "Undo this import");
+
+		expect(within(await undone()).getByRole("status")).toHaveTextContent(
+			/^2 customers were taken out\. You can import the file again\.$/,
+		);
+		expect(sure).toHaveBeenCalledWith(
+			"Take the 2 customers of this import out again? Anyone you have changed or decided about since then stays.",
+		);
+		expect(mockClient.undoImport).toHaveBeenCalledWith(["c-1", "c-2"]);
+		expect(await screen.findByText("Customers (0)")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("region", { name: "Import finished" }),
+		).toBeNull();
+	});
+
+	it("names whoever stays, because somebody has worked on them", async () => {
+		mockClient.undoImport.mockResolvedValue({ takenOut: 1, staying: [JOSE] });
+		press(await afterImport(), "Undo this import");
+
+		const region = await undone();
+		expect(within(region).getByRole("status")).toHaveTextContent(
+			/^1 customer was taken out\. You can import the file again\.$/,
+		);
+		expect(
+			within(region).getByText(
+				"This customer stays, because somebody has changed them or decided something about them since the import:",
+			),
+		).toBeInTheDocument();
+		expect(
+			within(within(region).getByRole("list", { name: "Staying" }))
+				.getAllByRole("listitem")
+				.map((item) => item.textContent),
+		).toEqual(["2 · José García"]);
+	});
+
+	it("says so when somebody has worked on all of them", async () => {
+		mockClient.undoImport.mockResolvedValue({
+			takenOut: 0,
+			staying: [ZOE, JOSE],
+		});
+		press(await afterImport(), "Undo this import");
+
+		const region = await undone();
+		expect(within(region).getByRole("status")).toHaveTextContent(
+			/^Nobody was taken out\.$/,
+		);
+		expect(
+			within(region).getByText(
+				"These 2 stay, because somebody has changed them or decided something about them since the import:",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("leaves everything as it is when the person thinks better of it", async () => {
+		sure.mockReturnValue(false);
+		press(await afterImport(), "Undo this import");
+
+		expect(mockClient.undoImport).not.toHaveBeenCalled();
+		expect(await result()).toBeInTheDocument();
+	});
+
+	it("keeps the result, and the button, when it does not work", async () => {
+		mockClient.undoImport.mockRejectedValue(new Error("the disk is full"));
+		press(await afterImport(), "Undo this import");
+
+		expect(await screen.findByText("Error: the disk is full")).toBeVisible();
+		expect(
+			within(await result()).getByRole("button", { name: "Undo this import" }),
+		).toBeEnabled();
+	});
+
+	it("is over before the next file can be chosen, also on another page", async () => {
+		let finish = () => {};
+		mockClient.undoImport.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () => resolve({ takenOut: 2, staying: [] });
+			}),
+		);
+		const region = await afterImport();
+		press(region, "Undo this import");
+
+		await vi.waitFor(() => expect(fileInput()).toBeDisabled());
+		expect(
+			within(region).getByRole("button", { name: "Undo this import" }),
+		).toBeDisabled();
+
+		finish();
+		await undone();
 		expect(fileInput()).toBeEnabled();
 	});
 });

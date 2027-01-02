@@ -47,7 +47,20 @@
 			"leftOut_other": "These {{count}} were left out and are not checked. Correct them in your file and import it again.",
 			"save_one": "Save this row as a file",
 			"save_other": "Save these {{count}} rows as a file",
-			"goesAway": "This list stays until you close or reload the page, or import another file. The file keeps it."
+			"undo": "Undo this import",
+			"undoConfirm_one": "Take the customer of this import out again? If you have changed them or decided about them since then, they stay.",
+			"undoConfirm_other": "Take the {{count}} customers of this import out again? Anyone you have changed or decided about since then stays.",
+			"goesAway": "This result stays until you dismiss it, close or reload the page, or import another file. After that, the import can't be undone."
+		},
+		"undone": {
+			"title": "Import undone",
+			"takenOut_zero": "Nobody was taken out.",
+			"takenOut_one": "{{count}} customer was taken out. You can import the file again.",
+			"takenOut_other": "{{count}} customers were taken out. You can import the file again.",
+			"staying_one": "This customer stays, because somebody has changed them or decided something about them since the import:",
+			"staying_other": "These {{count}} stay, because somebody has changed them or decided something about them since the import:",
+			"stayingTitle": "Staying",
+			"customer": "{{reference}} · {{name}}"
 		},
 		"exported": "Exported {{total}} customer(s) locally."
 	},
@@ -169,6 +182,7 @@
 		"save": "Failed to save customer",
 		"screen": "Failed to screen customers",
 		"import": "Failed to read customer spreadsheet",
+		"undo": "Failed to undo the import",
 		"export": "Failed to export customers"
 	}
 }

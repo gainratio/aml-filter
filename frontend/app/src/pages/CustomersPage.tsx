@@ -46,6 +46,7 @@ import {
 } from "./CustomerTableRow";
 import { type ImportDraft, ImportPreview } from "./ImportPreview";
 import { ImportResult } from "./ImportResult";
+import { ImportUndone } from "./ImportUndone";
 
 interface IdDocumentRow {
 	/** Stable React key for this form row (never submitted). */
@@ -347,11 +348,18 @@ export function CustomersPage() {
 				...(row.dob ? { dob: row.dob } : {}),
 				id_documents: [...row.id_documents],
 			}));
-			const { screening: check } = await checkForAllPages(() =>
+			const saved = await checkForAllPages(() =>
 				apiClient.importCustomers(newCustomers),
 			);
 			setImportDraft(null);
-			setLastImport({ fileName, sheet, plan, isChecked: check !== null });
+			setLastImport({
+				fileName,
+				sheet,
+				plan,
+				isChecked: saved.screening !== null,
+				customerIds: saved.customers.map(({ customer_id }) => customer_id),
+				undone: null,
+			});
 		} catch (err) {
 			setError(errorMessage(err, t("errors.import")));
 		} finally {
@@ -370,6 +378,23 @@ export function CustomersPage() {
 			saveFile(file, leftOutFileName(fileName));
 		} catch (err) {
 			setError(errorMessage(err, t("errors.export")));
+		}
+	};
+
+	const handleUndoImport = async (finished: FinishedImport) => {
+		const { customerIds } = finished;
+		const count = customerIds.length;
+		if (!confirm(t("transfer.result.undoConfirm", { count }))) return;
+		setIsImporting(true);
+		setError(null);
+		try {
+			const undone = await apiClient.undoImport(customerIds);
+			await loadCustomers();
+			setLastImport({ ...finished, undone });
+		} catch (err) {
+			setError(errorMessage(err, t("errors.undo")));
+		} finally {
+			setIsImporting(false);
 		}
 	};
 
@@ -471,12 +496,20 @@ export function CustomersPage() {
 					onImport={(plan) => handleImportConfirm(importDraft, plan)}
 					onCancel={() => setImportDraft(null)}
 				/>
+			) : lastImport?.undone ? (
+				<ImportUndone
+					fileName={lastImport.fileName}
+					undone={lastImport.undone}
+					onDismiss={() => setLastImport(null)}
+				/>
 			) : (
 				lastImport && (
 					<ImportResult
 						finished={lastImport}
 						lists={lists}
+						busy={isImporting}
 						onSaveLeftOut={() => handleSaveLeftOut(lastImport)}
+						onUndo={() => handleUndoImport(lastImport)}
 						onDismiss={() => setLastImport(null)}
 					/>
 				)

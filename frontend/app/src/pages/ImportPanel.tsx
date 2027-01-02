@@ -46,24 +46,40 @@ export function ImportPanel({
 	);
 }
 
-/** Every row that stays out, in a box that scrolls when there are many. */
-export function LeftOutRows({ rows }: { rows: ReadonlyArray<LeftOutRow> }) {
-	const { t } = useTranslation("customers");
+interface PanelRowsProps {
+	readonly label: string;
+	readonly rows: ReadonlyArray<{ readonly key: string; readonly text: string }>;
+}
+
+/** A list in a box that scrolls when it is long. */
+export function PanelRows({ label, rows }: PanelRowsProps) {
 	return (
 		<ul
 			className="transfer-rows text-sm"
-			aria-label={t("transfer.leftOutTitle")}
+			aria-label={label}
 			aria-live="off"
 			// biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must be in reach of the keyboard
 			tabIndex={0}
 		>
-			{rows.map((row) => (
-				<li key={row.rowNumber}>
-					{t(row.name ? "transfer.issue" : "transfer.issueWithoutName", {
-						...row,
-					})}
-				</li>
+			{rows.map(({ key, text }) => (
+				<li key={key}>{text}</li>
 			))}
 		</ul>
+	);
+}
+
+/** Every row that stays out, with the reason. */
+export function LeftOutRows({ rows }: { rows: ReadonlyArray<LeftOutRow> }) {
+	const { t } = useTranslation("customers");
+	return (
+		<PanelRows
+			label={t("transfer.leftOutTitle")}
+			rows={rows.map((row) => ({
+				key: String(row.rowNumber),
+				text: t(row.name ? "transfer.issue" : "transfer.issueWithoutName", {
+					...row,
+				}),
+			}))}
+		/>
 	);
 }

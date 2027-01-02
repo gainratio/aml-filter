@@ -1,6 +1,7 @@
 /**
  * What an import did. Whoever was left out stays listed here and can be saved as
- * a file, so that nobody takes them for checked.
+ * a file, so that nobody takes them for checked. And the way back: after a wrong
+ * answer about the letters or the dates, the import can be undone.
  */
 import { useTranslation } from "react-i18next";
 import { coverageSentences } from "../lib/coverageText";
@@ -13,14 +14,19 @@ interface ImportResultProps {
 	readonly finished: FinishedImport;
 	/** What customers are checked against now. */
 	readonly lists: ListsInUse;
+	/** True while it is being undone. */
+	readonly busy: boolean;
 	readonly onSaveLeftOut: () => void;
+	readonly onUndo: () => void;
 	readonly onDismiss: () => void;
 }
 
 export function ImportResult({
 	finished: { fileName, plan, isChecked },
 	lists,
+	busy,
 	onSaveLeftOut,
+	onUndo,
 	onDismiss,
 }: ImportResultProps) {
 	const { t } = useTranslation("customers");
@@ -37,6 +43,7 @@ export function ImportResult({
 			title={t("transfer.result.title")}
 			fileName={fileName}
 			closeLabel={t("transfer.result.dismiss")}
+			closeDisabled={busy}
 			onClose={onDismiss}
 		>
 			<p
@@ -60,6 +67,10 @@ export function ImportResult({
 						{t("transfer.result.leftOut", { count: leftOut.length })}
 					</p>
 					<LeftOutRows rows={leftOut} />
+				</>
+			)}
+			<div className="transfer-answers">
+				{leftOut.length > 0 && (
 					<button
 						type="button"
 						onClick={onSaveLeftOut}
@@ -67,9 +78,17 @@ export function ImportResult({
 					>
 						{t("transfer.result.save", { count: leftOut.length })}
 					</button>
-					<p className="text-muted text-sm">{t("transfer.result.goesAway")}</p>
-				</>
-			)}
+				)}
+				<button
+					type="button"
+					onClick={onUndo}
+					disabled={busy}
+					className="btn btn-secondary"
+				>
+					{t("transfer.result.undo")}
+				</button>
+			</div>
+			<p className="text-muted text-sm">{t("transfer.result.goesAway")}</p>
 		</ImportPanel>
 	);
 }
