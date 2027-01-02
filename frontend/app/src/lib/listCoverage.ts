@@ -12,9 +12,9 @@ import {
 import { listAge } from "./listAge";
 
 /**
- * From this age a list counts as out of date. The website rebuilds the lists
- * every day at 06:00 UTC, so a copy this old has missed at least one refresh and
- * the people added since then are not on it.
+ * From this age a list counts as out of date. Our website fetches every list
+ * once a day, weekends and holidays included. One missed run stays under this
+ * limit; a copy this old lacks the people added since then.
  */
 export const OLD_LIST_AFTER_DAYS = 2;
 
@@ -50,19 +50,16 @@ export interface ListCoverage {
 }
 
 /**
- * True when a copy of a list is too old to clear anyone: past the limit, marked
- * by the website as not refreshed, or of an age nobody can read.
+ * True when a copy of a list is too old to clear anyone: past the limit, or of
+ * an age nobody can read.
  */
 export function isOutOfDate(
 	fetchedAt: string | null,
-	notRefreshed: boolean,
 	now: Date = new Date(),
 ): boolean {
 	const age = listAge(fetchedAt, now);
 	return (
-		notRefreshed ||
-		age === null ||
-		(age.unit === "day" && age.value >= OLD_LIST_AFTER_DAYS)
+		age === null || (age.unit === "day" && age.value >= OLD_LIST_AFTER_DAYS)
 	);
 }
 
@@ -75,18 +72,18 @@ function coveredList(
 	entry: CatalogListInfo | undefined,
 	now: Date,
 ): CoveredList {
-	const sameCopy = entry?.version === version;
-	const fetchedAt = sameCopy
-		? entry.fetchedAt
-		: DAY_VERSION.test(version)
-			? version
-			: null;
+	const fetchedAt =
+		entry?.version === version
+			? entry.fetchedAt
+			: DAY_VERSION.test(version)
+				? version
+				: null;
 	return {
 		id,
 		title: entry?.title,
 		version,
 		fetchedAt,
-		outOfDate: isOutOfDate(fetchedAt, sameCopy && entry.stale, now),
+		outOfDate: isOutOfDate(fetchedAt, now),
 	};
 }
 

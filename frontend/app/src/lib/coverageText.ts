@@ -128,12 +128,11 @@ export function listAgeText(
 		return { text: say("common:listAge.unknown"), outOfDate: true };
 	}
 	const date = dayText(list.fetchedAt);
-	if (!isOutOfDate(list.fetchedAt, list.stale, now)) {
+	const outOfDate = isOutOfDate(list.fetchedAt, now);
+	if (!outOfDate && !list.stale) {
 		const key = list.agedFrom === "generatedAt" ? "freshFromBundle" : "fresh";
-		return {
-			text: say(`common:listAge.${key}`, { age: age.phrase, date }),
-			outOfDate: false,
-		};
+		const text = say(`common:listAge.${key}`, { age: age.phrase, date });
+		return { text, outOfDate };
 	}
 	const key = list.staleReason === null ? "old" : "oldWithReason";
 	return {
@@ -142,6 +141,6 @@ export function listAgeText(
 			date,
 			reason: list.staleReason,
 		}),
-		outOfDate: true,
+		outOfDate,
 	};
 }

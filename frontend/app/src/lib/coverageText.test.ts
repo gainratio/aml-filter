@@ -17,7 +17,7 @@ const t = i18n.getFixedT("en", "common");
 const NOW = new Date("2027-01-01T18:00:00Z");
 const TODAY = "2027-01-01T06:10:00Z";
 
-function entry(id: string, fetchedAt = TODAY, stale = false): CatalogListInfo {
+function entry(id: string, fetchedAt = TODAY): CatalogListInfo {
 	return {
 		id,
 		title: id,
@@ -26,7 +26,7 @@ function entry(id: string, fetchedAt = TODAY, stale = false): CatalogListInfo {
 		fetchedAt,
 		agedFrom: "fetchedAt",
 		sourceUpdatedAt: null,
-		stale,
+		stale: false,
 		staleReason: null,
 	};
 }
@@ -87,10 +87,10 @@ describe("coverageSentences — what a check did not cover", () => {
 	});
 
 	it("says both when a list was left out and another is old", () => {
-		const lists = [entry("OFAC_SDN", TODAY, true), EU];
+		const lists = [entry("OFAC_SDN", "2026-06-19T00:00:00Z"), EU];
 		expect(sentences(["OFAC_SDN"], lists)).toEqual([
 			"The EU list was not searched.",
-			"The US list is from 1 January 2027 (11 hours old). Anyone added since then is missing.",
+			"The US list is from 19 June 2026 (196 days old). Anyone added since then is missing.",
 		]);
 	});
 
@@ -170,10 +170,14 @@ describe("listAgeText — how old a list on offer is", () => {
 		});
 	});
 
-	it("warns at any age when the website could not refresh it, and says why", () => {
-		const list = { ...US, stale: true, staleReason: "the feed was down" };
-		expect(listAgeText(list, t, NOW)).toEqual({
+	it("says why our website could not refresh it, and warns once it is old", () => {
+		const missed = { stale: true, staleReason: "the feed was down" };
+		expect(listAgeText({ ...US, ...missed }, t, NOW)).toEqual({
 			text: "Not updated for 11 hours (last update 1 January 2027) — the feed was down",
+			outOfDate: false,
+		});
+		expect(listAgeText({ ...old, ...missed }, t, NOW)).toEqual({
+			text: "Not updated for 196 days (last update 19 June 2026) — the feed was down",
 			outOfDate: true,
 		});
 	});

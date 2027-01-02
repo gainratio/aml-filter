@@ -91,8 +91,9 @@ describe("listCoverage — an old copy of a list", () => {
 		expect(kindAt("2026-06-19T00:00:00Z")).toBe("outOfDate");
 	});
 
-	it("is out of date at any age when the website could not refresh it", () => {
-		expect(kindAt(TODAY, true)).toBe("outOfDate");
+	it("goes by its age alone: one refresh our website missed changes nothing", () => {
+		expect(kindAt("2026-12-31T06:10:00Z", true)).toBe("full");
+		expect(kindAt("2026-12-30T06:10:00Z", true)).toBe("outOfDate");
 	});
 
 	it("is out of date when its age cannot be read", () => {
@@ -100,7 +101,10 @@ describe("listCoverage — an old copy of a list", () => {
 	});
 
 	it("left-out lists weigh more than old ones, so the kind stays partial", () => {
-		const old = [entry("OFAC_SDN", { stale: true }), entry("UK_OFSI")];
+		const old = [
+			entry("OFAC_SDN", { fetchedAt: "2026-06-19T00:00:00Z" }),
+			entry("UK_OFSI"),
+		];
 		expect(listCoverage({ OFAC_SDN: "2027-01-01" }, old, NOW).kind).toBe(
 			"partial",
 		);
