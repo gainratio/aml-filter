@@ -1,0 +1,87 @@
+/**
+ * The words for a customer's last check: a short badge, and what the badge
+ * leaves out. The customers table and every file made from it use these, so a
+ * file can never claim more than the screen does.
+ */
+import type { CatalogListInfo } from "@amlfilter/browser";
+import type { TFunction } from "i18next";
+import type { CheckedLists, CustomerResponse } from "./api";
+import { coverageSentences, datedNames, listNames } from "./coverageText";
+import type { ScreeningView } from "./customerScreening";
+import { checkCoverage, type ListCoverage } from "./listCoverage";
+
+export interface ScreeningWords {
+	readonly badge: string;
+	/** Which lists the check went through and which it left out. */
+	readonly details: ReadonlyArray<string>;
+}
+
+const KEY = "customers:list.screening";
+
+function searchedLists({ searched }: ListCoverage, t: TFunction) {
+	return { count: searched.length, lists: listNames(searched, t) };
+}
+
+function badgeText({ state, open, coverage }: ScreeningView, t: TFunction) {
+	const shortOfClear = state === "partial" || state === "partialCleared";
+	return shortOfClear && coverage !== null
+		? t(`${KEY}.shortOfClear.${coverage.kind}`, searchedLists(coverage, t))
+		: t(`${KEY}.${state}`, { count: open });
+}
+
+/** What the check did find out, before the sentences on what it left out. */
+function resultSentences(
+	state: ScreeningView["state"],
+	coverage: ListCoverage,
+	t: TFunction,
+): string[] {
+	if (state === "partialCleared") return [t(`${KEY}.allDismissed`)];
+	return state === "partial" && coverage.searched.length > 0
+		? [t(`${KEY}.noMatchOn`, searchedLists(coverage, t))]
+		: [];
+}
+
+export function screeningWords(
+	view: ScreeningView,
+	t: TFunction,
+	now?: Date,
+): ScreeningWords {
+	const { state, coverage } = view;
+	const badge = badgeText(view, t);
+	if (coverage === null) return { badge, details: [] };
+	if (state === "checkAgain" && coverage.searched.length > 0) {
+		const lists = datedNames(coverage.searched, t);
+		return { badge, details: [t(`${KEY}.lastChecked`, { lists })] };
+	}
+	return {
+		badge,
+		details: [
+			...resultSentences(state, coverage, t),
+			...coverageSentences(coverage, t, now),
+		],
+	};
+}
+
+/** A check nobody recorded anything about. */
+export const NO_CHECK_ON_RECORD = {
+	screened_at: null,
+	screened_list_version: null,
+};
+
+/** What a check went through, for a file someone else reads. */
+export function checkedLists(
+	check: Pick<CustomerResponse, "screened_at" | "screened_list_version">,
+	catalog: ReadonlyArray<CatalogListInfo> | null,
+	t: TFunction,
+): CheckedLists {
+	const stamp = check.screened_list_version;
+	const { kind, searched, notSearched } = checkCoverage(stamp, catalog);
+	const notKnown = t("common:coverage.listsNotKnown");
+	const orNone = (names: string) => names || t("common:coverage.noLists");
+	return {
+		screened_at: check.screened_at ?? "",
+		lists_searched: stamp === null ? notKnown : orNone(datedNames(searched, t)),
+		lists_not_searched:
+			kind === "unknown" ? notKnown : orNone(listNames(notSearched, t)),
+	};
+}

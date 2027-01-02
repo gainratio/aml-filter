@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { onADayWithFreshLists } from "../freshLists";
 
 /**
  * bundle-boot — the headline SIGNED-BUNDLE delta-sync flow, proven END-TO-END in
@@ -68,6 +69,7 @@ test("boots over the signed bundle and screens the committed demo entity", async
 		}
 	});
 
+	await onADayWithFreshLists(page); // the no-match at the end is an all-clear
 	// --- cold boot: the banner walks loading-model → downloading → verified ---
 	await page.goto("/screen", { waitUntil: "domcontentloaded" });
 	// The model is built FIRST (iOS memory order). The demo bundle is tiny, so its
@@ -130,7 +132,9 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	await search.fill("zxqwqx vbnmlk");
 	const clear = page.locator(".screen-results--clear");
 	await expect(clear).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(clear).toContainText(/no sanctions match/i);
+	await expect(clear).toContainText(
+		"No match for “zxqwqx vbnmlk” on the US, EU, UN and UK lists.",
+	);
 	expect(await page.locator(".match-card").count()).toBe(0);
 
 	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);

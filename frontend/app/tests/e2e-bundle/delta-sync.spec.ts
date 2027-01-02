@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { onADayWithFreshLists } from "../freshLists";
 
 /**
  * delta-sync — the headline EDGE-PROC VALUE PROOF, end-to-end in a REAL headless
@@ -159,6 +160,7 @@ test("a new bundle version fetches ONLY the changed chunks, reusing the rest fro
 		}
 	});
 
+	await onADayWithFreshLists(page); // the no-match in step 1 is an all-clear
 	// --- 1. cold boot on the committed v1 bundle: warm OPFS with the v1 chunks ---
 	await page.goto("/screen", { waitUntil: "domcontentloaded" });
 	await bootToReady(page);
@@ -177,7 +179,9 @@ test("a new bundle version fetches ONLY the changed chunks, reusing the rest fro
 	await search.fill(NEW_V2_NAME);
 	const preClear = page.locator(".screen-results--clear");
 	await expect(preClear).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(preClear).toContainText(/no sanctions match/i);
+	await expect(preClear).toContainText(
+		`No match for “${NEW_V2_NAME}” on the US, EU, UN and UK lists.`,
+	);
 	expect(
 		await page.locator(".match-card").count(),
 		`"${NEW_V2_NAME}" must NOT match before the v2 publish`,

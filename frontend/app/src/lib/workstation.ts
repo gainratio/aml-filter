@@ -8,6 +8,7 @@
  */
 
 import {
+	type BundleSyncStats,
 	type CatalogListInfo,
 	configFromEnv,
 	EngineRuntime,
@@ -47,6 +48,8 @@ interface RuntimePort {
 	): Promise<EngineHandle>;
 	/** The loaded watchlist version; null before the first successful boot. */
 	version(): string | null;
+	/** How the last look for newer lists went; null before the first one. */
+	syncStats?(): BundleSyncStats | null;
 	/** Cheap signed-manifest poll: the currently PUBLISHED watchlist version. */
 	fetchPublishedVersion(): Promise<string>;
 	/** Re-fetch + re-verify the watchlist, swap it in over the warm embedder. An
@@ -55,6 +58,10 @@ interface RuntimePort {
 	/** Every list in the signed catalog — the selectable set, each entry carrying
 	 * its own version, entity count and per-list freshness. */
 	catalogLists(config?: RuntimeConfig): Promise<ReadonlyArray<CatalogListInfo>>;
+	/** The same, reading the catalog alone: no list is downloaded for it. */
+	catalogOnlyLists(
+		config: RuntimeConfig,
+	): Promise<ReadonlyArray<CatalogListInfo>>;
 	/** Just the ids of every catalog list. */
 	catalogListIds(config?: RuntimeConfig): Promise<ReadonlyArray<string>>;
 	/** Drop every durably-cached list blob; the next load re-fetches + re-verifies. */
@@ -78,6 +85,9 @@ export interface WorkstationHandle extends WorkstationServices {
 	readonly rescan: RescanService;
 	/** The loaded watchlist version; null until the engine has bootstrapped. */
 	readonly watchlistVersion: () => string | null;
+	/** False when the lists in use are the saved ones because the website gave no
+	 * answer, so nobody can say that there is no newer copy. */
+	readonly reachedWebsite: () => boolean;
 	/** Cheap signed-manifest poll for the currently PUBLISHED watchlist version
 	 * — what "Check for updates" compares against the loaded version. */
 	readonly fetchPublishedVersion: () => Promise<string>;
@@ -88,13 +98,17 @@ export interface WorkstationHandle extends WorkstationServices {
 	 * settings section renders a toggle for. Each entry carries its own version,
 	 * entity count and freshness, so the toggle can state how old the list is. */
 	readonly catalogLists: () => Promise<ReadonlyArray<CatalogListInfo>>;
+	/** Every list the website offers, without loading any: for a page that only
+	 * says which lists there are and never starts the engine. */
+	readonly publishedLists: () => Promise<ReadonlyArray<CatalogListInfo>>;
 	/** The currently enabled watchlist ids (stored selection ∩ live catalog;
 	 * constrained/mobile browsers default to OFAC only; desktop keeps all lists). */
 	readonly getEnabledLists: () => Promise<ReadonlyArray<string>>;
-	/** Persist a new enabled-watchlist set, re-bootstrap the engine over it (reuses
-	 * the warm embedder), and re-screen every customer when the set actually changed
-	 * (a disabled list's matches drop out → logged SUPPRESSED by the rescan). Returns
-	 * the rescan summary; an unchanged set is a clean no-op (all-zero summary). */
+	/** Re-bootstrap the engine over a new enabled-watchlist set (reuses the warm
+	 * embedder), save the set once that worked, and re-screen every customer. The
+	 * matches of a list that was switched off stay: nobody searched that list, so
+	 * nothing about them was disproved. Returns the rescan summary; an unchanged
+	 * set is a clean no-op (all-zero summary). */
 	readonly setEnabledLists: (
 		ids: ReadonlyArray<string>,
 	) => Promise<RescanSummary>;
@@ -208,8 +222,15 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 			: { enabledLists, thresholds, residency };
 	};
 
-	const bootEngine = async (onStage?: OnStage): Promise<EngineHandle> =>
-		deps.runtime.bootstrap(runtimeConfig, onStage, await currentSelection());
+	const bootEngine = async (
+		onStage?: OnStage,
+		enabledOverride?: ReadonlyArray<string>,
+	): Promise<EngineHandle> =>
+		deps.runtime.bootstrap(
+			runtimeConfig,
+			onStage,
+			await currentSelection(enabledOverride),
+		);
 	let operationTail: Promise<void> = Promise.resolve();
 	const serial = <T>(operation: () => Promise<T>): Promise<T> => {
 		const run = operationTail.then(operation);
@@ -219,14 +240,9 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 		);
 		return run;
 	};
-	const loadedVersion = (): string | null => deps.runtime.version();
 	const screener: NameScreener = {
 		screen: async (query: ScreenQuery): Promise<ScreenResponse> =>
 			(await bootEngine()).screen(query),
-		// The stamp of the lists that screen just ran against — the SAME accessor
-		// as the handle's watchlistVersion, so the proof a screen records and the
-		// version the Customers page compares it to can never diverge.
-		listVersion: loadedVersion,
 	};
 	const rescan = new RescanService(store, screener);
 	return {
@@ -234,7 +250,8 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 		tracker: new LocalMatchTracker(store),
 		onboarding: new LocalOnboardingService(store, screener),
 		rescan,
-		watchlistVersion: loadedVersion,
+		watchlistVersion: () => deps.runtime.version(),
+		reachedWebsite: () => deps.runtime.syncStats?.()?.reachedServer !== false,
 		engineBoot: (onStage?: OnStage): Promise<void> =>
 			serial(async () => {
 				await bootEngine(onStage);
@@ -248,6 +265,8 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 			}),
 		catalogLists: (): Promise<ReadonlyArray<CatalogListInfo>> =>
 			serial(() => deps.runtime.catalogLists(runtimeConfig)),
+		publishedLists: (): Promise<ReadonlyArray<CatalogListInfo>> =>
+			serial(() => deps.runtime.catalogOnlyLists(runtimeConfig)),
 		getEnabledLists: (): Promise<ReadonlyArray<string>> =>
 			serial(async () => {
 				const catalogIds = await deps.runtime.catalogListIds(runtimeConfig);
@@ -263,15 +282,17 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 				if (sameIdSet(before, after)) {
 					return { customersScanned: 0, newHits: 0, clearedHits: 0 };
 				}
-				await saveEnabledLists(store, after);
 				// A settings-only visit has no model yet: first boot over the new set.
 				// Existing workstation routes already have a warm engine, so reload it
 				// over the new set and reuse its embedder.
 				if (deps.runtime.version() === null) {
-					await bootEngine();
+					await bootEngine(undefined, after);
 				} else {
 					await deps.runtime.reload(await currentSelection(after));
 				}
+				// Saved only now: a failed download must leave the choice that still
+				// works, or every later start would ask for lists it cannot get.
+				await saveEnabledLists(store, after);
 				return rescan.rescanAll();
 			}),
 		clearListCache: (): Promise<void> =>

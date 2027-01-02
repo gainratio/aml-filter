@@ -1,0 +1,191 @@
+// The review board lists matches, so a customer without one is simply not on
+// it. An empty board must never pass for "nobody is on any list" when some
+// customers were checked against a few lists only, or against old ones.
+
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CustomerResponse, ReviewMatch } from "../lib/api";
+import { apiClient } from "../lib/api";
+import { publishedList, publishedLists, stampOf } from "../test/lists";
+import { ReviewBoardPage } from "./ReviewBoardPage";
+
+const TODAY = "2027-01-01";
+const US_ONLY = stampOf([publishedList("OFAC_SDN", TODAY)]);
+const ALL = stampOf(publishedLists(TODAY));
+
+const publishedListsNow = vi.fn();
+vi.mock("../lib/workstation", () => ({
+	workstation: vi.fn(async () => ({ publishedLists: publishedListsNow })),
+}));
+vi.mock("../lib/api", () => ({
+	apiClient: {
+		listReviewMatches: vi.fn(),
+		listCustomers: vi.fn(),
+		listSars: vi.fn(async () => []),
+		createSar: vi.fn(async (report) => ({
+			...report,
+			sar_id: "sar-1",
+			filing_reference: "SAR-1",
+		})),
+	},
+}));
+const mockClient = vi.mocked(apiClient);
+
+function checkedAgainst(
+	stamps: ReadonlyArray<string | null>,
+): CustomerResponse[] {
+	return stamps.map(
+		(screened_list_version, index) =>
+			({
+				customer_id: `cust-${index + 1}`,
+				customer_reference: `REF-${index + 1}`,
+				screened_at: "2027-01-01T10:00:00.000Z",
+				screened_list_version,
+			}) as CustomerResponse,
+	);
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
+	publishedListsNow.mockResolvedValue(publishedLists(TODAY));
+	mockClient.listReviewMatches.mockResolvedValue([]);
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.clearAllMocks();
+});
+
+async function openBoard(): Promise<void> {
+	render(
+		<MemoryRouter>
+			<ReviewBoardPage />
+		</MemoryRouter>,
+	);
+	await screen.findByText("No matches for the current filters.");
+}
+
+const note = () => document.querySelector<HTMLElement>(".coverage-note");
+
+describe("ReviewBoardPage — what an empty board is worth", () => {
+	it("says how many customers had no full check, why, and where to fix it", async () => {
+		mockClient.listCustomers.mockResolvedValue(
+			checkedAgainst([US_ONLY, US_ONLY, ALL]),
+		);
+		await openBoard();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(note()).toHaveTextContent("Not a full check");
+		expect(note()).toHaveTextContent(
+			"No full check for 2 of 3 customers, so a match may be missing here.",
+		);
+		expect(note()).toHaveTextContent(
+			"The UN, EU and UK lists were not searched.",
+		);
+		expect(
+			screen.getByRole("link", { name: "See your customers" }),
+		).toHaveAttribute("href", "/customers");
+	});
+
+	it("gives each reason once when customers were checked differently", async () => {
+		const old = stampOf(publishedLists("2026-06-19"));
+		mockClient.listCustomers.mockResolvedValue(
+			checkedAgainst([US_ONLY, null, old]),
+		);
+		await openBoard();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(note()).toHaveTextContent("3 of 3 customers");
+		expect(note()).toHaveTextContent("were not searched");
+		expect(note()).toHaveTextContent("We don't know which lists");
+		expect(note()).toHaveTextContent("from 19 June 2026");
+	});
+
+	it("says nothing when every customer was checked against every list", async () => {
+		mockClient.listCustomers.mockResolvedValue(checkedAgainst([ALL, ALL]));
+		await openBoard();
+		await waitFor(() => expect(publishedListsNow).toHaveBeenCalled());
+		expect(note()).toBeNull();
+	});
+
+	it("does not vouch for a check when it cannot see which lists there are", async () => {
+		publishedListsNow.mockRejectedValue(new Error("offline"));
+		mockClient.listCustomers.mockResolvedValue(checkedAgainst([ALL]));
+		await openBoard();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(note()).toHaveTextContent(
+			"We could not see whether there are more lists.",
+		);
+	});
+});
+
+describe("ReviewBoardPage — a report about a match", () => {
+	beforeEach(() => {
+		mockClient.listCustomers.mockResolvedValue(checkedAgainst([US_ONLY]));
+		mockClient.listReviewMatches.mockResolvedValue([
+			{
+				match_id: "m-1",
+				tier: "STRONG",
+				match_score: 0.95,
+				match_type: "NAME",
+				resolution_status: "PENDING",
+				reviewer_id: null,
+				review_notes: null,
+				detected_at: "2027-01-01T10:00:00Z",
+				customer_id: "cust-1",
+				customer_reference: "REF-1",
+				customer_name: "Ivan Fakovich",
+				sanctioned_name: "Ivan Fakovich",
+				source_list: "OFAC_SDN",
+				review_state: "CURRENT",
+			} satisfies ReviewMatch,
+		]);
+	});
+
+	async function openReport(): Promise<HTMLElement> {
+		render(
+			<MemoryRouter>
+				<ReviewBoardPage />
+			</MemoryRouter>,
+		);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "File SAR for REF-1" }),
+		);
+		return screen.getByLabelText("Suspicious activity narrative");
+	}
+
+	it("keeps what the officer typed when the lists arrive late", async () => {
+		let arrive: (lists: unknown) => void = () => {};
+		publishedListsNow.mockReturnValue(
+			new Promise((resolve) => {
+				arrive = resolve;
+			}),
+		);
+		const narrative = await openReport();
+		fireEvent.change(narrative, { target: { value: "Typed by the officer." } });
+		arrive(publishedLists(TODAY));
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(narrative).toHaveValue("Typed by the officer.");
+	});
+
+	it("takes along which lists the customer was checked against", async () => {
+		const narrative = await openReport();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(narrative).toHaveTextContent(
+			"Lists searched in the last check: US (1 January 2027). Lists not searched: UN, EU and UK.",
+		);
+		fireEvent.change(screen.getByLabelText("Compliance officer"), {
+			target: { value: "Avery Analyst" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+		await waitFor(() =>
+			expect(mockClient.createSar).toHaveBeenCalledWith(
+				expect.objectContaining({
+					last_check: {
+						screened_at: "2027-01-01T10:00:00.000Z",
+						lists_searched: "US (1 January 2027)",
+						lists_not_searched: "UN, EU and UK",
+					},
+				}),
+			),
+		);
+	});
+});

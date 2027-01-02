@@ -99,7 +99,9 @@ export async function checkForWatchlistUpdates(
 		// (fail-closed verify) so the re-screen runs against the new entities.
 		await handle.reloadWatchlist();
 	}
-	return handle.rescan.syncWatchlist(published);
+	// Recorded is what was loaded, never what was announced: a check may only
+	// speak for the lists it really went through.
+	return runWatchlistSync(handle);
 }
 
 /**

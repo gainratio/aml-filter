@@ -300,6 +300,25 @@ ways**:
 So neither side drifts: edit a customer and only that customer is re-checked; publish a
 new list and everyone is re-checked against it.
 
+#### What a check may claim
+
+Only a check of **every list the website offers, with no copy out of date**, may look
+clear (green, "No matches"). `listCoverage.ts` in the app decides this in one place for
+the search page, the customer rows, the review board and every exported file:
+
+| The check | What the reader sees |
+|---|---|
+| searched every list, all up to date | "No matches", with the date of the lists |
+| left lists out | the lists that were and were not searched, and a button to search all |
+| used a copy from two or more days ago (`OLD_LIST_AFTER_DAYS`) | the date of that copy, and a button to look for a newer one |
+| had no list to search, because all are turned off | "No list was searched." |
+| did not record its lists (older records) | "We don't know which lists this was checked against. Check again." |
+
+Each check stamps the customer with the lists it went through and their versions
+(`screened_list_version`), so the app can still tell later. The website fetches every
+list once a day, weekends and holidays included. One missed run stays under the two-day
+limit, so it does not turn every row yellow.
+
 #### Review once, re-review on material change — the review workflow
 
 A rescan should not force a reviewer to re-clear matches that haven't actually changed.
@@ -318,8 +337,11 @@ On a rescan (`replaceMatches` → `planReplacement`, `db/operations.ts`):
   **`CHANGED`** while **keeping the prior disposition**, and a `CHANGED` event is
   appended. It then shows up under the review board's "Needs review" / "Changed only"
   views.
-- **Dropped** (entity no longer in the new set, e.g. a list was disabled) → a
+- **Dropped** (a list that was searched no longer matches) → the match is removed and a
   `SUPPRESSED` event is appended.
+- **Not searched** (the match is on a list this check left out, because it is turned off
+  or the device loads fewer lists) → the match stays exactly as it was. A check speaks
+  only for the lists it searched.
 
 Every transition is written to the append-only-during-lifecycle **`match_events`** audit
 trail (`appendEvent` is INSERT-only; explicit customer deletion removes that customer's

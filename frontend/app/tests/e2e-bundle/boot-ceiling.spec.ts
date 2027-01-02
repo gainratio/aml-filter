@@ -62,8 +62,6 @@ test("a slow-but-moving sync is still bounded by the boot ceiling", async ({
 
 	await page.clock.install();
 	await page.goto("/screen");
-	// Real time for the Worker to spawn and get the signed pointer + manifest.
-	await new Promise((resolve) => setTimeout(resolve, 2_000));
 
 	const alert = page.locator("[role='alert']");
 	let firedAtMs = -1;
@@ -77,6 +75,8 @@ test("a slow-but-moving sync is still bounded by the boot ceiling", async ({
 	for (let tick = 0; tick < maxTicks; tick += 1) {
 		// Proof of life: one more verified chunk lands, re-arming the 30s watchdog.
 		if (released < releasable) {
+			// Real time for the Worker to spawn and to ask for the next chunk.
+			await expect.poll(() => held.length).toBeGreaterThan(0);
 			held.shift()?.();
 		}
 		await new Promise((resolve) => setTimeout(resolve, 700));

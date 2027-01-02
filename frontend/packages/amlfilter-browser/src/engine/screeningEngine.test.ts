@@ -110,6 +110,8 @@ describe("ScreeningEngine — in-browser OFAC screen", () => {
 	it("returns no matches for a random unrelated name", async () => {
 		const res = await makeEngine().screen({ name: "Jane Q Public" });
 		expect(res.matches).toHaveLength(0);
+		// "No match" means nothing without saying where the search looked.
+		expect(res.lists_searched).toEqual({ OFAC_SDN: "2026-05-30" });
 	});
 
 	it("boosts the score when country corroborates", async () => {

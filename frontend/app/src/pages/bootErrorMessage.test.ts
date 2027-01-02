@@ -1,6 +1,7 @@
 import {
 	DeviceUnsupportedError,
 	EngineOperationError,
+	ListsUnreachableError,
 	QuotaError,
 } from "@amlfilter/browser";
 import { IntegrityError } from "@amlfilter/browser/engine";
@@ -40,6 +41,28 @@ describe("bootErrorMessage", () => {
 		expect(result.recovery).toMatch(/reload/i);
 		expect(result.recovery).toMatch(/desktop/i);
 		expect(result.technicalDetail).toContain("WebAssembly.Memory.grow");
+	});
+
+	it.each([
+		["the website did not answer", new ListsUnreachableError()],
+		[
+			"the file that loads lists could not be fetched",
+			named("WorkerCrashError", "engine worker crashed: undefined"),
+		],
+		[
+			"the saved copy does not have the list",
+			named("EngineOperationError", "chunk c1099bf88ec1 not in store"),
+		],
+	])("tells a visitor without a connection to check it: %s", (_, error) => {
+		expect(userFacingBootError(error)).toMatchObject({
+			title: "Screening list could not be loaded",
+			recovery: "Check your connection, then retry the local download.",
+		});
+	});
+
+	it("still blames the worker, not the connection, for a crash with a cause", () => {
+		const crash = named("WorkerCrashError", "engine worker crashed: boom");
+		expect(classifyBundleError(crash)).toBe("unknown");
 	});
 
 	it("keeps unrelated unknown failures on the generic recovery path", () => {

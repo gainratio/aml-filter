@@ -55,6 +55,7 @@ vi.mock("@amlfilter/browser", () => {
 				screen: () =>
 					Promise.resolve({
 						request_id: "t",
+						lists_searched: {},
 						list_versions_used: {},
 						execution_time_ms: 1,
 						matches: [],

@@ -2,12 +2,13 @@
 // bundle advances to a new version, every existing customer is re-screened
 // against it: brand-new hits surface as PENDING, hits that no longer match are
 // cleared, and a still-matching hit keeps whatever disposition a reviewer
-// already gave it (replaceMatches carries the audit trail forward). The screen
-// + tiering path is the SAME one onboarding uses (tierMatch), so a re-screen and
-// an onboard tier identically.
+// already gave it (replaceMatches carries the audit trail forward). A re-screen
+// speaks only for the lists it searched: a hit from any other list stays. The
+// screen + tiering path is the SAME one onboarding uses (tierMatch), so a
+// re-screen and an onboard tier identically.
 
 import { NotFoundError } from "./errors";
-import { markScreenedWith, type NameScreener } from "./onboarding";
+import { type NameScreener, recordProof } from "./onboarding";
 import { loadScreeningConfig, resolveThreshold } from "./screening_config";
 import { canonicalProfile, tierMatch } from "./tier_match";
 import type { CustomerRow, ReviewRow, WorkstationStore } from "./types";
@@ -44,7 +45,7 @@ export class RescanService {
 		this.#screener = screener;
 	}
 
-	/** Re-screen one customer and replace their complete match set. */
+	/** Re-screen one customer and replace their matches on the searched lists. */
 	public async screenCustomer(
 		customerId: string,
 	): Promise<ReadonlyArray<ReviewRow>> {
@@ -147,13 +148,16 @@ export class RescanService {
 			dob: customer.dob,
 			threshold,
 		});
-		const listVersion = this.#screener.listVersion();
 		const profile = canonicalProfile(customer.name, customer.country);
 		const tiered = response.matches.map((match) =>
 			tierMatch(match, profile, threshold),
 		);
-		const rows = await this.#store.replaceMatches(customer.customer_id, tiered);
-		await markScreenedWith(this.#store, customer.customer_id, listVersion);
+		const rows = await this.#store.replaceMatches(
+			customer.customer_id,
+			tiered,
+			Object.keys(response.lists_searched),
+		);
+		await recordProof(this.#store, customer, response);
 		return rows;
 	}
 

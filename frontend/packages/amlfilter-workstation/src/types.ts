@@ -191,9 +191,12 @@ export interface WorkstationStore {
 		customerId: string,
 		matches: ReadonlyArray<TieredMatch>,
 	): Promise<ReadonlyArray<ReviewRow>>;
+	/** Replace the customer's matches on `searchedLists`; matches on any other
+	 * list are left alone, because this check did not look there. */
 	replaceMatches(
 		customerId: string,
 		matches: ReadonlyArray<TieredMatch>,
+		searchedLists: ReadonlyArray<string>,
 	): Promise<ReadonlyArray<ReviewRow>>;
 	/** Record a completed screen against the lists stamped `listVersion`. */
 	markScreened(customerId: string, listVersion: string): Promise<CustomerRow>;

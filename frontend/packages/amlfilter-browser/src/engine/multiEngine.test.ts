@@ -162,6 +162,43 @@ describe("MultiListScreeningEngine — cross-list aggregation", () => {
 	});
 });
 
+describe("MultiListScreeningEngine — lists_searched", () => {
+	const lists = () => [
+		buildLoadedWatchlist(oneEntityList("A", "va", "A:1", "ivan fako")),
+		buildLoadedWatchlist(oneEntityList("B", "vb", "B:1", "ivan fako")),
+	];
+	const engines = {
+		eager: () =>
+			createMultiListScreeningEngine(lists(), axisZeroEmbedder(), DEFAULT),
+		streaming: () =>
+			createStreamingMultiListScreeningEngine(
+				lists().map((loaded) => ({
+					listId: loaded.listId,
+					version: loaded.version,
+					entities: loaded.entities,
+					load: () => Promise.resolve(loaded),
+				})),
+				axisZeroEmbedder(),
+				DEFAULT,
+			),
+	};
+
+	it.each(["eager", "streaming"] as const)(
+		"names every list the %s search went through, also when nothing matched",
+		async (residency) => {
+			const res = await engines[residency]().screen({
+				name: "someone else",
+				threshold: 1,
+			});
+			expect(res.matches).toEqual([]);
+			// `list_versions_used` names only lists with a hit, so it cannot tell
+			// "searched, nothing found" from "never searched".
+			expect(res.list_versions_used).toEqual({});
+			expect(res.lists_searched).toEqual({ A: "va", B: "vb" });
+		},
+	);
+});
+
 describe("MultiListScreeningEngine — per-list thresholds", () => {
 	it("a strict per-list bar hides that list's lookalikes, never a name as listed", async () => {
 		const a = buildLoadedWatchlist(

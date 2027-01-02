@@ -200,6 +200,7 @@ export class ScreeningEngine {
 			request_id: crypto.randomUUID(),
 			...closest,
 			list_versions_used: versionsOf(closest.matches),
+			lists_searched: { [this.#meta.list_id]: this.#meta.version },
 			execution_time_ms: Date.now() - start,
 		};
 	}

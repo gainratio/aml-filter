@@ -120,6 +120,30 @@ describe("checkForWatchlistUpdates", () => {
 		expect(m.syncWatchlist).toHaveBeenCalledWith("demo-1");
 		expect(result).toEqual(unchanged);
 	});
+
+	it("records the lists that were loaded, not the ones that were announced", async () => {
+		// A device that checks one list must never be recorded as having checked
+		// four, which is how a US-only check once passed for a full one.
+		const m = makeUpdateHandle("US@1", "EU@2|US@2");
+		m.reloadWatchlist.mockImplementation(async () => {
+			vi.spyOn(m.handle, "watchlistVersion").mockReturnValue("US@2");
+		});
+		await checkForWatchlistUpdates(m.handle);
+		expect(m.syncWatchlist).toHaveBeenCalledWith("US@2");
+	});
+});
+
+describe("onRescreen", () => {
+	it("tells an open page that the customers were checked again, until it leaves", async () => {
+		const { handle } = makeHandle("v2");
+		const listener = vi.fn();
+		const stop = onRescreen(listener);
+		await runWatchlistSync(handle);
+		expect(listener).toHaveBeenCalledTimes(1);
+		stop();
+		await runWatchlistSync(handle);
+		expect(listener).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("onRescreen", () => {

@@ -7,3 +7,14 @@ export class QuotaError extends Error {
 		this.name = "QuotaError";
 	}
 }
+
+/** The website with the lists did not answer, so "is there a newer list?" has no
+ * answer either. The copy saved on this device still works for searching. */
+export class ListsUnreachableError extends Error {
+	readonly code = "lists.unreachable" as const;
+
+	public constructor() {
+		super("The website with the sanctions lists could not be reached.");
+		this.name = "ListsUnreachableError";
+	}
+}

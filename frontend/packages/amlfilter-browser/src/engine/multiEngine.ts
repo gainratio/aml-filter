@@ -186,6 +186,7 @@ export class MultiListScreeningEngine {
 		const matches: Match[] = [];
 		let leftOut = 0;
 		const versions: Record<string, string> = {};
+		const searched: Record<string, string> = {};
 		if (this.#lists.every((list) => list.engine !== undefined)) {
 			const responses = await Promise.all(
 				this.#lists.map((list) => {
@@ -204,6 +205,7 @@ export class MultiListScreeningEngine {
 				matches.push(...res.matches);
 				leftOut += res.left_out;
 				Object.assign(versions, res.list_versions_used);
+				Object.assign(searched, res.lists_searched);
 			}
 		} else {
 			for (const list of this.#lists) {
@@ -251,6 +253,7 @@ export class MultiListScreeningEngine {
 					matches.push(...res.matches);
 					leftOut += res.left_out;
 					Object.assign(versions, res.list_versions_used);
+					Object.assign(searched, res.lists_searched);
 				} catch (error) {
 					if (streamed && this.#resident?.listId === list.listId) {
 						this.#resident.engine.dispose();
@@ -279,6 +282,7 @@ export class MultiListScreeningEngine {
 			matches: sealed,
 			left_out: leftOut + closest.left_out,
 			list_versions_used: versions,
+			lists_searched: searched,
 			execution_time_ms: Date.now() - start,
 		};
 	}

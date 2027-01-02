@@ -20,6 +20,7 @@ import {
 	type IndexManifest,
 	MemoryCacheStore,
 	materializeFile,
+	NetworkError,
 	RollbackError,
 	type SyncResult,
 	syncIndex,
@@ -100,9 +101,16 @@ function memoryClient(): {
 	store: MemoryCacheStore;
 	chunkRequests: () => ReadonlyArray<string>;
 	readPaths: () => ReadonlyArray<string>;
+	/** Cut the network; the synced store stays, as in a real offline tab. */
+	goOffline: () => void;
 } {
 	const store = new MemoryCacheStore();
-	const { fetchBytes, chunkRequests } = originFetch();
+	const { fetchBytes: fetchOnline, chunkRequests } = originFetch();
+	let online = true;
+	const fetchBytes: FetchBytes = (url, options) =>
+		online
+			? fetchOnline(url, options)
+			: Promise.reject(new NetworkError(`offline: ${url}`));
 	let manifest: IndexManifest | null = null;
 	const paths: string[] = [];
 	const client: BundleEngineClient = {
@@ -147,6 +155,9 @@ function memoryClient(): {
 		store,
 		chunkRequests,
 		readPaths: () => paths,
+		goOffline: () => {
+			online = false;
+		},
 	};
 }
 
@@ -665,5 +676,17 @@ describe("openBundleSource — syncStats delta accounting", () => {
 		const deltaStats = delta.syncStats?.();
 		expect(deltaStats?.chunksFetched).toBeGreaterThan(0);
 		expect(deltaStats?.chunksReused).toBe(coldStats?.chunksFetched);
+	});
+
+	it("says whether the website answered, or the lists are only the copy saved here", async () => {
+		const { deps, goOffline } = memoryClient();
+		const online = await openBundleSource("/o", PUBKEY_URL, deps);
+		expect(online.syncStats?.().reachedServer).toBe(true);
+
+		goOffline();
+		// Offline the sync still succeeds, from the saved copy. That is what keeps
+		// the app usable, and it must not pass for "checked with the website".
+		const offline = await openBundleSource("/o", PUBKEY_URL, deps);
+		expect(offline.syncStats?.().reachedServer).toBe(false);
 	});
 });

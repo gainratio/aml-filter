@@ -3,7 +3,11 @@
 // customer row goes to SQLite via the store; the screen runs on the existing
 // signed-bundle engine; tiered matches are persisted back to SQLite.
 
-import type { ScreenQuery, ScreenResponse } from "@amlfilter/browser";
+import {
+	compositeVersion,
+	type ScreenQuery,
+	type ScreenResponse,
+} from "@amlfilter/browser";
 import { loadScreeningConfig, resolveThreshold } from "./screening_config";
 import { canonicalProfile, tierMatch } from "./tier_match";
 import type {
@@ -21,26 +25,22 @@ export const ONBOARDING_THRESHOLD = 0.65;
 /** The screen surface the service needs — ScreeningEngine satisfies it. */
 export interface NameScreener {
 	screen(query: ScreenQuery): Promise<ScreenResponse>;
-	/**
-	 * The composite stamp of the lists the engine has loaded, read right after a
-	 * screen. It is what a customer's screening proof records; null means the
-	 * screen proves nothing about which lists it ran against (stale, not current).
-	 */
-	listVersion(): string | null;
 }
 
 /**
- * Record positive proof of a completed screen. Call only AFTER the screen's
- * matches are stored, so any failure on the way leaves the customer unproven.
+ * Record which lists a finished screen went through. Call only AFTER its matches
+ * are stored, so any failure on the way leaves the customer unproven. A screen
+ * that searched no list proves nothing, so it never replaces an earlier check.
  */
-export async function markScreenedWith(
+export async function recordProof(
 	store: WorkstationStore,
-	customerId: string,
-	listVersion: string | null,
-): Promise<void> {
-	if (listVersion !== null) {
-		await store.markScreened(customerId, listVersion);
-	}
+	customer: CustomerRow,
+	{ lists_searched }: ScreenResponse,
+): Promise<CustomerRow> {
+	const stamp = compositeVersion(lists_searched);
+	return stamp === "" && customer.screened_list_version !== null
+		? customer
+		: store.markScreened(customer.customer_id, stamp);
 }
 
 export interface OnboardRequest {
@@ -54,6 +54,7 @@ export interface OnboardRequest {
 }
 
 export interface OnboardResult {
+	/** As stored after the screen, so it names the lists that were searched. */
 	readonly customer: CustomerRow;
 	readonly matches: ReadonlyArray<ReviewRow>;
 }
@@ -71,7 +72,7 @@ export class LocalOnboardingService {
 	public async onboard(request: OnboardRequest): Promise<OnboardResult> {
 		// Duplicate check happens BEFORE any screening work — the same
 		// fail-closed ordering as customers/service.py:59.
-		const customer = await this.#store.createCustomer({
+		const created = await this.#store.createCustomer({
 			customer_reference: request.customer_reference,
 			name: request.name,
 			country: request.country ?? null,
@@ -92,7 +93,6 @@ export class LocalOnboardingService {
 			dob,
 			threshold,
 		});
-		const listVersion = this.#screener.listVersion();
 		const profile = canonicalProfile(request.name, country);
 		const tiered = response.matches.map((match) =>
 			tierMatch(match, profile, threshold),
@@ -100,8 +100,8 @@ export class LocalOnboardingService {
 		const matches =
 			tiered.length === 0
 				? []
-				: await this.#store.recordMatches(customer.customer_id, tiered);
-		await markScreenedWith(this.#store, customer.customer_id, listVersion);
+				: await this.#store.recordMatches(created.customer_id, tiered);
+		const customer = await recordProof(this.#store, created, response);
 		return { customer, matches };
 	}
 }
