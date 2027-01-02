@@ -41,6 +41,7 @@ describe("a name whose letters were read in the wrong alphabet", () => {
 		"דוד בדיוני",
 		"נחלה",
 		"REȚEAUA INVENTATA",
+		"ΕΠΙΝΟΗΜΕΝΟ ΚΟΜΜΑ",
 		"王虚构",
 		"Trần Hư Cấu",
 		"Zoë O’Imaginary",
@@ -75,6 +76,10 @@ describe("a name whose letters were read in the wrong alphabet", () => {
 	it("is turned back all the way when it was misread twice", () => {
 		const twice = misread(misread("Iván", "windows-1252"), "windows-1252");
 		expect(rereadName(twice)).toBe("Iván");
+	});
+
+	it("is turned back when only one of its words was misread", () => {
+		expect(rereadName("JosÃ© García")).toBe("José García");
 	});
 
 	it("is not turned back to a name that has a hole in it", () => {

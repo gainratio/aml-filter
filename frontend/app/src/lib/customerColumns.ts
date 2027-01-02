@@ -69,9 +69,13 @@ export function columnsOf({ titles, rows }: SheetText): CustomerColumns {
 			"We can't find the customer numbers or names. In the first row of your file, call those columns “Reference” and “Name”.",
 		);
 	const used = new Set<number>(Object.values(at));
+	const shownTitle = (title: string, column: number) => {
+		if (title === "") return "a column without a title";
+		return titles.indexOf(title) < column ? `a second “${title}”` : title;
+	};
 	const unused = titles.flatMap((title, column) =>
 		!used.has(column) && rows.some(({ cells }) => cells[column])
-			? [title || "a column without a title"]
+			? [shownTitle(title, column)]
 			: [],
 	);
 	return { at, unused };

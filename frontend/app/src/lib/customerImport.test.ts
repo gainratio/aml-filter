@@ -151,13 +151,15 @@ describe("the rows of a customer file", () => {
 			]);
 		});
 
-		it("stay out when a name goes on in the next line, where another customer may be", async () => {
+		it("stay out when the next line went into the name, and another customer with it", async () => {
 			const plan = await planOf([
 				"Reference,Name",
 				'2,"Red Dragon Ltd',
 				'3,Ivan Fakovich"',
+				'4,"Iván',
+				'Élanvoix"',
 			]);
-			expect(plan.accepted).toEqual([]);
+			expect(named(plan.accepted)).toEqual(["Iván\nÉlanvoix"]);
 			expect(plan.leftOut.map((row) => row.message)).toEqual([
 				"This name goes on in the next line. Write one customer in each row, and the whole name in one line.",
 			]);

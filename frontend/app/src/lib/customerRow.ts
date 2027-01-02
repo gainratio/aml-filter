@@ -32,6 +32,9 @@ const SHORTENED_NUMBER = /^\d(?:[.,]\d+)?E\+\d+$/;
 /** What a spreadsheet shows in place of a value: #VALUE!, #N/A, #¡REF!, #NV or ####. */
 const SPREADSHEET_ERROR = /^#(?:#+|\S+[!?]|\p{Lu}+\/\p{Lu}+|NV)$/u;
 
+/** A line break and then a separator: the next row of the file went into this cell. */
+const NEXT_ROW = /[\r\n].*[,;\t|]/;
+
 /** What a row says about a customer. */
 export type CustomerFields = Readonly<Record<CustomerField, string>>;
 
@@ -139,7 +142,7 @@ function nameFindings(written: string): ReadonlyArray<Finding> {
 		name === "" && "The name is missing.",
 		name.length > MAX_NAME_CHARS &&
 			`The name is longer than ${MAX_NAME_CHARS} characters.`,
-		/[\r\n]/.test(name) &&
+		NEXT_ROW.test(name) &&
 			"This name goes on in the next line. Write one customer in each row, and the whole name in one line.",
 		original !== null &&
 			`The letters in this name were mixed up before the file got here. It should read ${original}. Correct the name in the file, or add this customer by hand.`,

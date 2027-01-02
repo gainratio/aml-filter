@@ -74,7 +74,7 @@ describe("the columns of a customer file", () => {
 			"Name",
 		);
 		expect([at.customer_reference, at.name]).toEqual([3, 2]);
-		expect(unused).toEqual(["Customer ID", "Customer name", "Name"]);
+		expect(unused).toEqual(["Customer ID", "Customer name", "a second “Name”"]);
 	});
 
 	it("are named as unused without a title too, as in a file that counts its rows", async () => {

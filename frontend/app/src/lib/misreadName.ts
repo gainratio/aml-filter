@@ -66,21 +66,33 @@ export function hasOddWord(text: string): boolean {
 	return ODD_WORD.test(text.normalize("NFC"));
 }
 
-/** The name as it was first written, or null unless it can be turned back exactly. */
-export function rereadName(name: string): string | null {
-	const looksMisread = MISREAD_SIGN.test(name.replace(SIGN_OF_ITS_OWN, "$1"));
-	const bytes = Array.from(name, byteOf);
+/** The text as it was first written, or null unless all of it can be turned back exactly. */
+function reread(text: string): string | null {
+	const looksMisread = MISREAD_SIGN.test(text.replace(SIGN_OF_ITS_OWN, "$1"));
+	const bytes = Array.from(text, byteOf);
 	if (!looksMisread || bytes.includes(-1)) return null;
 	try {
 		const original = new TextDecoder("utf-8", { fatal: true }).decode(
 			Uint8Array.from(bytes),
 		);
 		// Some names went through this twice.
-		const first = rereadName(original) ?? original;
+		const first = reread(original) ?? original;
 		return hasLostLetter(first) ? null : first;
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * The name as it was first written, or null when nothing in it was misread. In
+ * "JosÃ© García", which two programs wrote, only the first word is turned back.
+ */
+export function rereadName(name: string): string | null {
+	const whole = reread(name);
+	if (whole !== null) return whole;
+	const words = name.split(" ").map((word) => reread(word) ?? word);
+	const original = words.join(" ");
+	return original === name ? null : original;
 }
 
 /**
