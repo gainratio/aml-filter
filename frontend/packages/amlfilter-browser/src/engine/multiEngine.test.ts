@@ -123,6 +123,28 @@ describe("MultiListScreeningEngine — cross-list aggregation", () => {
 		expect(res.matches).toHaveLength(1);
 	});
 
+	it("puts a full-name match of any list before a lookalike, and counts what the limit left out", async () => {
+		const engine = createMultiListScreeningEngine(
+			[
+				buildLoadedWatchlist(oneEntityList("A", "v1", "A:1", "ivan fakov")),
+				buildLoadedWatchlist(
+					oneEntityList("B", "v1", "B:1", "ivan petrovich fako"),
+				),
+				buildLoadedWatchlist(oneEntityList("C", "v1", "C:1", "ivan fakos")),
+			],
+			axisZeroEmbedder(),
+			DEFAULT,
+		);
+		const all = await engine.screen({ name: "ivan fako" });
+		expect(all.matches.map((m) => m.entity_id)[0]).toBe("B:1");
+		expect(all.matches[1]?.score).toBeGreaterThan(all.matches[0]?.score ?? 1);
+		expect(all.left_out).toBe(0);
+
+		const first = await engine.screen({ name: "ivan fako", k: 1 });
+		expect(first.matches.map((m) => m.entity_id)).toEqual(["B:1"]);
+		expect(first.left_out).toBe(2);
+	});
+
 	it("aggregates list_versions_used across every list that hit", async () => {
 		const a = buildLoadedWatchlist(
 			oneEntityList("A", "va", "A:1", "ivan fako"),

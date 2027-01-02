@@ -399,6 +399,78 @@ describe("ScreeningEngine — a listed name that holds every typed word", () => 
 		expect(res.matches[0]?.score).toBeLessThan(STRICTEST_FLOOR);
 	});
 
+	it("comes first, so the limit never drops it for lookalikes that score higher", async () => {
+		const res = await engineOver([
+			"ali khamene",
+			"ali khameini",
+			"ali khamena",
+			"khamenei ali husseini",
+		]).screen({ name: "Ali Khamenei", threshold: 0.1, k: 2 });
+
+		const [listed, lookalike] = res.matches;
+		expect(listed?.primary_name).toBe("Khamenei Ali Husseini");
+		expect(lookalike?.score).toBeGreaterThan(listed?.score ?? 1);
+		expect(res.matches).toHaveLength(2);
+		expect(res.left_out).toBe(2);
+	});
+
+	it("leaves nothing out when everything fits the limit", async () => {
+		const res = await engineOver(["ali khamene", "ali khameini"]).screen({
+			name: "Ali Khamenei",
+			threshold: 0.1,
+			k: 2,
+		});
+		expect(res.matches).toHaveLength(2);
+		expect(res.left_out).toBe(0);
+	});
+
+	it("moves the next ones up once a person decided about the first, and keeps the decided ones that fit", async () => {
+		const res = await engineOver([
+			"ali khamene",
+			"ali khameini",
+			"ali khamena",
+			"sergei petrov",
+		]).screen({
+			name: "Ali Khamenei",
+			threshold: 0.1,
+			k: 1,
+			decided: ["e_0", "e_3", "e_taken_off_the_list"],
+		});
+
+		const ids = res.matches.map((m) => m.entity_id);
+		expect(ids).toHaveLength(2);
+		expect(ids).toContain("e_0");
+		expect(ids).not.toContain("e_3");
+		expect(res.left_out).toBe(1);
+	});
+
+	it("looks past the nearest names when a person decided about all of them", async () => {
+		// k=1 makes the vector scan two rows deep: exactly the two decided ones.
+		const res = await engineOver([
+			"ada brook",
+			"cleo dane",
+			"enid frost",
+		]).screen({
+			name: "Ivan Petrov",
+			threshold: 0,
+			k: 1,
+			decided: ["e_0", "e_1"],
+		});
+		expect(res.matches.map((m) => m.entity_id)).toContain("e_2");
+	});
+
+	it("says which listed name it was, and says nothing for a lookalike", async () => {
+		const res = await engineOver([
+			"maduro moros nicolas",
+			"nicolas madura",
+		]).screen({ name: "Nicolas Maduro", threshold: 0.1 });
+
+		expect(res.matches.map((m) => m.named_as)).toEqual([
+			"Maduro Moros Nicolas",
+			undefined,
+		]);
+	});
+
 	it("is found by an alias too", async () => {
 		const engine = createScreeningEngine(
 			buildLoadedWatchlist({
@@ -416,6 +488,7 @@ describe("ScreeningEngine — a listed name that holds every typed word", () => 
 			threshold: STRICTEST_FLOOR,
 		});
 		expect(res.matches.map((m) => m.entity_id)).toEqual(["e_petrov"]);
+		expect(res.matches[0]?.named_as).toBe("SALIM, Ahmad Fuad");
 	});
 
 	it("is found when its words are too common for the lexical index", async () => {
