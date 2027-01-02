@@ -2,6 +2,7 @@ import type { Match, ScreenQuery, ScreenResponse } from "@amlfilter/browser";
 import { EMPTY_IDENTIFIERS } from "@amlfilter/browser";
 import { describe, expect, it, vi } from "vitest";
 import type { NameScreener } from "./onboarding";
+import { sealProof } from "./proof";
 import { LAST_SYNCED_VERSION_KEY, RescanService } from "./rescan";
 import { tierMatch } from "./tier_match";
 import type {
@@ -38,7 +39,8 @@ function makeMatch(overrides: Partial<Match> = {}): Match {
 
 // A faithful in-memory WorkstationStore: it really stores customers, matches
 // (keyed per customer by ofac_entity_id), and settings, and its replaceMatches
-// mirrors the operations.ts semantics (delete-then-insert, disposition carry).
+// mirrors the operations.ts semantics (only the searched lists, and whatever a
+// person decided stays).
 class FakeStore implements WorkstationStore {
 	readonly customers: CustomerRow[] = [];
 	readonly matches = new Map<string, Map<string, ReviewRow>>();
@@ -94,7 +96,11 @@ class FakeStore implements WorkstationStore {
 	): Promise<ReadonlyArray<ReviewRow>> {
 		const prior = this.#bucket(customerId);
 		const next = new Map(
-			[...prior].filter(([, row]) => !searchedLists.includes(row.source_list)),
+			[...prior].filter(
+				([, row]) =>
+					row.resolution_status !== "PENDING" ||
+					!searchedLists.includes(row.source_list),
+			),
 		);
 		for (const m of matches) {
 			const before = prior.get(m.ofac_entity_id);
@@ -110,7 +116,11 @@ class FakeStore implements WorkstationStore {
 		return Promise.resolve([...next.values()]);
 	}
 
-	markScreened(customerId: string, listVersion: string): Promise<CustomerRow> {
+	markScreened(
+		customerId: string,
+		listVersion: string,
+		leftOut: number,
+	): Promise<CustomerRow> {
 		const index = this.customers.findIndex((c) => c.customer_id === customerId);
 		const before = this.customers[index];
 		if (before === undefined)
@@ -119,19 +129,39 @@ class FakeStore implements WorkstationStore {
 			...before,
 			screened_at: "2026-06-19T00:00:01.000Z",
 			screened_list_version: listVersion,
+			matches_left_out: leftOut,
 		};
 		this.customers[index] = after;
 		return Promise.resolve(after);
 	}
 
-	listReviewMatches(
-		_filters: ReviewFilters,
-	): Promise<ReadonlyArray<ReviewRow>> {
-		const all: ReviewRow[] = [];
-		for (const bucket of this.matches.values()) {
-			all.push(...bucket.values());
-		}
-		return Promise.resolve(all);
+	listReviewMatches({
+		customerId,
+	}: ReviewFilters): Promise<ReadonlyArray<ReviewRow>> {
+		const all = [...this.matches.values()].flatMap((rows) => [
+			...rows.values(),
+		]);
+		return Promise.resolve(
+			all.filter(
+				(r) => customerId === undefined || r.customer_id === customerId,
+			),
+		);
+	}
+
+	countReviewMatches(): Promise<number> {
+		throw new Error("not used");
+	}
+
+	/** Seed a match that a person already looked at. */
+	decide(
+		customerId: string,
+		match: TieredMatch,
+		status: ReviewRow["resolution_status"],
+	): void {
+		this.#bucket(customerId).set(
+			match.ofac_entity_id,
+			this.#toRow(customerId, match, status),
+		);
 	}
 
 	resolveMatch(): Promise<ReviewRow> {
@@ -184,6 +214,7 @@ class FakeStore implements WorkstationStore {
 			reasons: m.reasons,
 			explanation: m.explanation,
 			review_state: "CURRENT",
+			named_as: m.named_as,
 		};
 	}
 }
@@ -206,6 +237,7 @@ function customerRow(
 		onboarded_by: "local",
 		screened_at: screenedListVersion === null ? null : "2026-06-19T00:00:01Z",
 		screened_list_version: screenedListVersion,
+		matches_left_out: 0,
 		created_at: "2026-06-19T00:00:00.000Z",
 		updated_at: "2026-06-19T00:00:00.000Z",
 	};
@@ -214,12 +246,14 @@ function customerRow(
 function screenerFor(
 	byName: Record<string, ReadonlyArray<Match>>,
 	listsSearched: ScreenResponse["lists_searched"] = { DEMO_SDN: "v1" },
+	leftOut = 0,
 ): NameScreener {
 	return {
 		screen: vi.fn(
 			async (query: ScreenQuery): Promise<ScreenResponse> => ({
 				request_id: "req",
 				matches: [...(byName[query.name] ?? [])],
+				left_out: leftOut,
 				list_versions_used: {},
 				lists_searched: listsSearched,
 				execution_time_ms: 1,
@@ -245,6 +279,7 @@ function gatedScreenerFor(byName: Record<string, ReadonlyArray<Match>>): {
 			return {
 				request_id: "req",
 				matches: [...(byName[query.name] ?? [])],
+				left_out: 0,
 				list_versions_used: {},
 				lists_searched: { DEMO_SDN: "v1" },
 				execution_time_ms: 1,
@@ -259,7 +294,7 @@ describe("RescanService.syncWatchlist", () => {
 		const store = new FakeStore();
 		// Proven against v1: an unchanged version has nothing to re-screen.
 		store.seedCustomer(customerRow("c-1", "Ivan Fakovich", null, "v1"));
-		await store.setSetting(LAST_SYNCED_VERSION_KEY, "v1");
+		await store.setSetting(LAST_SYNCED_VERSION_KEY, sealProof("v1"));
 		const screener = screenerFor({ "Ivan Fakovich": [makeMatch()] });
 		const service = new RescanService(store, screener);
 
@@ -276,7 +311,7 @@ describe("RescanService.syncWatchlist", () => {
 		store.seedCustomer(customerRow("never", "Never Screened", null, null));
 		store.seedCustomer(customerRow("old", "Old Lists", null, "DEMO_SDN@v0"));
 		store.seedCustomer(customerRow("ok", "Proven Now", null, "DEMO_SDN@v1"));
-		await store.setSetting(LAST_SYNCED_VERSION_KEY, "DEMO_SDN@v1");
+		await store.setSetting(LAST_SYNCED_VERSION_KEY, sealProof("DEMO_SDN@v1"));
 		const screener = screenerFor({});
 		const service = new RescanService(store, screener);
 
@@ -298,7 +333,7 @@ describe("RescanService.syncWatchlist", () => {
 		const store = new FakeStore();
 		store.seedCustomer(customerRow("c-1", "Ivan Fakovich"));
 		store.seedCustomer(customerRow("c-2", "Anna Other"));
-		await store.setSetting(LAST_SYNCED_VERSION_KEY, "v1");
+		await store.setSetting(LAST_SYNCED_VERSION_KEY, sealProof("v1"));
 		const screener = screenerFor({ "Ivan Fakovich": [makeMatch()] });
 		const service = new RescanService(store, screener);
 
@@ -308,14 +343,16 @@ describe("RescanService.syncWatchlist", () => {
 		expect(result.version).toBe("v2");
 		expect(result.customersScanned).toBe(2);
 		expect(screener.screen).toHaveBeenCalledTimes(2);
-		expect(await store.getSetting(LAST_SYNCED_VERSION_KEY)).toBe("v2");
+		expect(await store.getSetting(LAST_SYNCED_VERSION_KEY)).toBe(
+			sealProof("v2"),
+		);
 	});
 
 	it("two concurrent syncWatchlist calls run rescanAll only once", async () => {
 		const store = new FakeStore();
 		store.seedCustomer(customerRow("c-1", "Ivan Fakovich"));
 		store.seedCustomer(customerRow("c-2", "Anna Other"));
-		await store.setSetting(LAST_SYNCED_VERSION_KEY, "v1");
+		await store.setSetting(LAST_SYNCED_VERSION_KEY, sealProof("v1"));
 		const { screener, release } = gatedScreenerFor({
 			"Ivan Fakovich": [makeMatch()],
 		});
@@ -333,7 +370,9 @@ describe("RescanService.syncWatchlist", () => {
 		expect(b.changed).toBe(true);
 		expect(a.customersScanned).toBe(2);
 		expect(b.customersScanned).toBe(2);
-		expect(await store.getSetting(LAST_SYNCED_VERSION_KEY)).toBe("v2");
+		expect(await store.getSetting(LAST_SYNCED_VERSION_KEY)).toBe(
+			sealProof("v2"),
+		);
 	});
 
 	it("counts a newly-appearing match as a new hit", async () => {
@@ -449,6 +488,125 @@ describe("RescanService — positive proof of screening", () => {
 		expect((await store.getCustomer("c-1"))?.screened_list_version).toBe(
 			"OFAC_SDN@v9",
 		);
+	});
+});
+
+describe("RescanService.syncWatchlist — when a check counts", () => {
+	const LISTS = "DEMO_SDN@v1";
+
+	it("goes on where an interrupted check stopped, instead of starting over", async () => {
+		const store = new FakeStore();
+		store.seedCustomer(customerRow("c-1", "Ivan Fakovich"));
+		store.seedCustomer(customerRow("c-2", "Anna Other"));
+		const whole = screenerFor({});
+		const interrupted: NameScreener = {
+			screen: (query) =>
+				query.name === "Anna Other"
+					? Promise.reject(new Error("tab closed"))
+					: whole.screen(query),
+		};
+		await expect(
+			new RescanService(store, interrupted).syncWatchlist(LISTS),
+		).rejects.toThrow("tab closed");
+
+		const rest = await new RescanService(store, whole).syncWatchlist(LISTS);
+
+		expect(rest).toMatchObject({ changed: true, customersScanned: 1 });
+	});
+
+	it("checks everybody again after an older rule for names, says so, and does it once", async () => {
+		const store = new FakeStore();
+		store.seedCustomer(customerRow("c-1", "Nicolas Maduro"));
+		// An older version of the app wrote down the lists and no rule.
+		await store.setSetting(LAST_SYNCED_VERSION_KEY, LISTS);
+		const service = new RescanService(store, screenerFor({}));
+
+		expect(await service.syncWatchlist(LISTS)).toMatchObject({
+			changed: true,
+			newRule: true,
+			customersScanned: 1,
+		});
+		expect(await service.syncWatchlist(LISTS)).toMatchObject({
+			changed: false,
+			newRule: false,
+			customersScanned: 0,
+		});
+	});
+
+	it("does not speak of a new rule when only the lists changed, or on a first start", async () => {
+		const store = new FakeStore();
+		const service = new RescanService(store, screenerFor({}));
+
+		const first = await service.syncWatchlist(LISTS);
+		const newLists = await service.syncWatchlist("DEMO_SDN@v2");
+
+		expect([first, newLists]).toMatchObject([
+			{ changed: true, newRule: false },
+			{ changed: true, newRule: false },
+		]);
+	});
+});
+
+describe("RescanService — more matches than one check shows", () => {
+	const PROFILE = { name_canonical: "mohammad ali", country: "RU" };
+
+	function seeded(
+		statuses: Readonly<Record<string, ReviewRow["resolution_status"]>>,
+	): FakeStore {
+		const store = new FakeStore();
+		store.seedCustomer(customerRow("c-1", "Mohammad Ali"));
+		for (const [entity_id, status] of Object.entries(statuses)) {
+			store.decide(
+				"c-1",
+				tierMatch(makeMatch({ entity_id }), PROFILE, 0.65),
+				status,
+			);
+		}
+		return store;
+	}
+
+	it("tells the engine what a person already decided, so the next ones move up", async () => {
+		const store = seeded({
+			confirmed: "TRUE_POSITIVE",
+			dismissed: "FALSE_POSITIVE",
+			closed: "RESOLVED",
+			undecided: "PENDING",
+		});
+		const screener = screenerFor({});
+
+		await new RescanService(store, screener).screenCustomer("c-1");
+
+		expect(vi.mocked(screener.screen).mock.calls[0]?.[0].decided).toEqual([
+			"confirmed",
+			"dismissed",
+			"closed",
+		]);
+	});
+
+	it("keeps on record how many matches the check left out", async () => {
+		const store = seeded({});
+		const screener = screenerFor(
+			{ "Mohammad Ali": [makeMatch()] },
+			{ DEMO_SDN: "v1" },
+			25,
+		);
+
+		await new RescanService(store, screener).screenCustomer("c-1");
+
+		expect((await store.getCustomer("c-1"))?.matches_left_out).toBe(25);
+	});
+
+	it("does not call a match cleared that only made room for a closer one", async () => {
+		const store = seeded({ "made-room": "PENDING", "off-the-list": "PENDING" });
+		const screener = screenerFor(
+			{ "Mohammad Ali": [makeMatch({ entity_id: "closer" })] },
+			{ DEMO_SDN: "v1" },
+			1,
+		);
+
+		const summary = await new RescanService(store, screener).rescanAll();
+
+		expect(summary).toMatchObject({ newHits: 1, clearedHits: 1 });
 	});
 });
 

@@ -28,19 +28,20 @@ export interface NameScreener {
 }
 
 /**
- * Record which lists a finished screen went through. Call only AFTER its matches
- * are stored, so any failure on the way leaves the customer unproven. A screen
- * that searched no list proves nothing, so it never replaces an earlier check.
+ * Record which lists a finished screen went through, and how many matches it left
+ * out. Call only AFTER its matches are stored, so any failure on the way leaves the
+ * customer unproven. A screen that searched no list proves nothing, so it never
+ * replaces an earlier check.
  */
 export async function recordProof(
 	store: WorkstationStore,
 	customer: CustomerRow,
-	{ lists_searched }: ScreenResponse,
+	{ lists_searched, left_out }: ScreenResponse,
 ): Promise<CustomerRow> {
 	const stamp = compositeVersion(lists_searched);
 	return stamp === "" && customer.screened_list_version !== null
 		? customer
-		: store.markScreened(customer.customer_id, stamp);
+		: store.markScreened(customer.customer_id, stamp, left_out);
 }
 
 export interface OnboardRequest {

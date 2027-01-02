@@ -85,8 +85,13 @@ export interface ScreenQuery {
 	readonly entityType?: EntityType | null;
 	/** Score floor a match must clear (defaults to the preset threshold). */
 	readonly threshold?: number;
-	/** Max matches to return. */
+	/** Max matches to return, beside the decided ones. */
 	readonly k?: number;
+	/**
+	 * Entities a person already decided about for this name. They don't count
+	 * toward `k`, so the next undecided ones move up.
+	 */
+	readonly decided?: ReadonlyArray<string>;
 }
 
 /** One explanation reason for a match (mirrors backend MatchReason). */
@@ -137,6 +142,12 @@ export interface Match {
 	 */
 	readonly retrieved_via?: ReadonlyArray<RetrievalChannel>;
 	/**
+	 * Browser-tier ONLY: the published name that holds every typed word, when one
+	 * does (see ./typedWords). Such a match is shown before any other, whatever it
+	 * scores. Like the provenance above, never an input to the score or receipt.
+	 */
+	readonly named_as?: string;
+	/**
 	 * Browser-tier ONLY (no backend twin): the signed Avow receipt sealing this
 	 * match's score, tier, and screening context. Optional because it depends on
 	 * a usable install key — see matchReceipts.ts. Never an input to scoring.
@@ -148,6 +159,11 @@ export interface Match {
 export interface ScreenResponse {
 	readonly request_id: string;
 	readonly matches: ReadonlyArray<Match>;
+	/**
+	 * Browser-tier ONLY: how many more matches there were than `k`. While it is
+	 * not 0, dismissing every match shown says nothing about the rest.
+	 */
+	readonly left_out: number;
 	/** Only the lists with a hit: empty when nothing matched. */
 	readonly list_versions_used: Readonly<Record<string, string>>;
 	/** Browser-tier ONLY: every list this search went through, id to version,

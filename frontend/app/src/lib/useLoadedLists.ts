@@ -5,6 +5,7 @@
  * (shared and memoized with the workstation gate) and then reads them.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useIsChecking } from "./checking";
 import type { ListsInUse } from "./customerScreening";
 import { workstation } from "./workstation";
 
@@ -15,7 +16,7 @@ export interface LoadedLists extends ListsInUse {
 	readonly refresh: () => Promise<void>;
 }
 
-const NOT_LOADED: Omit<LoadedLists, "refresh"> = {
+const NOT_LOADED: Omit<LoadedLists, "refresh" | "checking"> = {
 	version: null,
 	catalog: null,
 	failed: false,
@@ -24,6 +25,7 @@ const NOT_LOADED: Omit<LoadedLists, "refresh"> = {
 
 export function useLoadedLists(): LoadedLists {
 	const [lists, setLists] = useState(NOT_LOADED);
+	const checking = useIsChecking();
 
 	const refresh = useCallback(async () => {
 		try {
@@ -49,5 +51,10 @@ export function useLoadedLists(): LoadedLists {
 			.catch(() => setLists({ ...NOT_LOADED, failed: true }));
 	}, [refresh]);
 
-	return { ...lists, refresh };
+	// Newer lists may have been loaded just before this check.
+	useEffect(() => {
+		if (checking) void refresh();
+	}, [checking, refresh]);
+
+	return { ...lists, checking, refresh };
 }

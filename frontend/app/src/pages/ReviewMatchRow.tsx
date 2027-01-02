@@ -19,7 +19,7 @@ import {
 	resolutionLabel,
 	tierLabel,
 } from "../lib/plainLabels";
-import { plainExplanation } from "./plainExplanation";
+import { matchExplanation } from "./plainExplanation";
 
 const REVIEW_NAMESPACES = ["review", "common"] as const;
 
@@ -32,7 +32,8 @@ const DISPOSITIONS: ReviewDisposition[] = [
 export const TABLE_COLUMN_COUNT = 9;
 
 export interface ResolveDraft {
-	disposition: ReviewDisposition;
+	/** Empty until somebody chooses, where nothing is suggested. */
+	disposition: ReviewDisposition | "";
 	reviewer_id: string;
 	review_notes: string;
 }
@@ -114,6 +115,11 @@ export function MatchRow({
 				</td>
 				<td>
 					<div className="review-entity-name">{match.sanctioned_name}</div>
+					{match.named_as !== null && (
+						<div className="text-sm">
+							{t("card.namedAs", { name: match.named_as })}
+						</div>
+					)}
 				</td>
 				<td>
 					<span className="badge badge-muted">
@@ -145,6 +151,9 @@ export function MatchRow({
 								{t("card.changedBadge")}
 							</span>
 						</div>
+					)}
+					{match.review_state === "NOT_FOUND" && (
+						<div className="mt-sm text-sm">{t("card.notFound")}</div>
 					)}
 					{filedSar && (
 						<div className="mt-sm">
@@ -221,7 +230,8 @@ function HistoryDrawer({
 }) {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
 	const reasons = match.reasons ?? [];
-	const hasEvidence = reasons.length > 0 || Boolean(match.explanation);
+	const explanation = matchExplanation(match, t);
+	const hasEvidence = reasons.length > 0 || explanation !== null;
 
 	return (
 		<div className="review-drawer-grid">
@@ -230,10 +240,8 @@ function HistoryDrawer({
 					<h4 className="review-drawer-title">
 						{t("evidence.signalsHeading")}
 					</h4>
-					{match.explanation && (
-						<p className="text-sm mb-sm">
-							{plainExplanation(match.explanation, t)}
-						</p>
+					{explanation !== null && (
+						<p className="text-sm mb-sm">{explanation}</p>
 					)}
 					{reasons.length > 0 && (
 						<div className="review-signal-chips">
@@ -329,6 +337,11 @@ function ResolveControls({
 					}
 					className="form-select review-resolve-select"
 				>
+					{draft.disposition === "" && (
+						<option value="" disabled>
+							{t("resolve.choose")}
+						</option>
+					)}
 					{DISPOSITIONS.map((d) => (
 						<option key={d} value={d}>
 							{resolutionLabel(d, t)}
@@ -338,6 +351,7 @@ function ResolveControls({
 				<button
 					type="button"
 					onClick={onResolve}
+					disabled={draft.disposition === ""}
 					className="btn btn-primary btn-sm"
 				>
 					{t("resolve.submit")}

@@ -24,6 +24,7 @@ function makeCustomerRow(): CustomerRow {
 		onboarded_by: "local",
 		screened_at: "2026-06-09T00:00:01.000Z",
 		screened_list_version: "OFAC_SDN@v1",
+		matches_left_out: 25,
 		created_at: "2026-06-09T00:00:00.000Z",
 		updated_at: "2026-06-09T00:00:00.000Z",
 	};
@@ -48,6 +49,7 @@ function makeReviewRow(): ReviewRow {
 		reasons: [],
 		explanation: "x",
 		review_state: "CURRENT",
+		named_as: "FAKOVICH, Ivan Petrovich",
 	};
 }
 
@@ -81,6 +83,7 @@ function makeServices(): WorkstationServices {
 		deleteCustomer: vi.fn().mockResolvedValue(undefined),
 		recordMatches: vi.fn(),
 		listReviewMatches: vi.fn().mockResolvedValue([makeReviewRow()]),
+		countReviewMatches: vi.fn().mockResolvedValue(252),
 		resolveMatch: vi.fn(),
 		getMatchEvents: vi.fn().mockResolvedValue([makeMatchEvent()]),
 		getSetting: vi.fn(
@@ -164,6 +167,7 @@ describe("LocalApiClient slice methods", () => {
 			sanctioned_name: "Ivan Fakovich",
 			source_list: "DEMO_SDN",
 			review_state: "CURRENT",
+			named_as: "FAKOVICH, Ivan Petrovich",
 		});
 	});
 
@@ -181,6 +185,23 @@ describe("LocalApiClient slice methods", () => {
 			needsReview: true,
 			limit: undefined,
 			offset: undefined,
+		});
+	});
+
+	it("countReviewMatches asks the store for the number, with the same filters", async () => {
+		const services = makeServices();
+		const client = new LocalApiClient(() => Promise.resolve(services));
+		expect(
+			await client.countReviewMatches({
+				tier: "STRONG",
+				resolution_status: "PENDING",
+				needsReview: true,
+			}),
+		).toBe(252);
+		expect(services.store.countReviewMatches).toHaveBeenCalledWith({
+			tier: "STRONG",
+			resolutionStatus: "PENDING",
+			needsReview: true,
 		});
 	});
 
@@ -375,6 +396,7 @@ describe("LocalApiClient CRUD pass-throughs", () => {
 			// The screening proof reaches the page; without it no row may read clear.
 			screened_at: "2026-06-09T00:00:01.000Z",
 			screened_list_version: "OFAC_SDN@v1",
+			matches_left_out: 25,
 		});
 	});
 

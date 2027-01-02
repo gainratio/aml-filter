@@ -21,6 +21,7 @@ function makeReviewRow(): ReviewRow {
 		reasons: [],
 		explanation: "x",
 		review_state: "CURRENT",
+		named_as: null,
 	};
 }
 

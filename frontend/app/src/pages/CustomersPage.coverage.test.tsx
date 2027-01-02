@@ -66,6 +66,7 @@ const handle = {
 		}),
 		syncWatchlist: async (version: string) => ({
 			changed: true,
+			newRule: false,
 			version,
 			...checkAll(),
 		}),
@@ -105,6 +106,7 @@ function customer(reference: string, stamp: string | null): CustomerResponse {
 		screening_entity_id: null,
 		screened_at: stamp === null ? null : "2027-01-01T10:00:00Z",
 		screened_list_version: stamp,
+		matches_left_out: 0,
 		created_at: "2027-01-01T10:00:00Z",
 		updated_at: "2027-01-01T10:00:00Z",
 	};
@@ -315,10 +317,10 @@ describe("CustomersPage — records from before this version", () => {
 		expectNotClear(cell);
 		expect(cell).toHaveTextContent("⚠ Check again");
 		expect(cell).toHaveTextContent(
-			"We don't know which lists this was checked against. Check again.",
+			"Not checked yet the way we compare names now.",
 		);
 		fireEvent.click(
-			screen.getByRole("button", { name: "Screen 1 customer now" }),
+			screen.getByRole("button", { name: "Check 1 customer now" }),
 		);
 		await waitFor(async () =>
 			expect(await screeningCell("OLD-1")).toHaveTextContent("US list only"),

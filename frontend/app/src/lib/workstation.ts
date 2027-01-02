@@ -10,6 +10,7 @@
 import {
 	type BundleSyncStats,
 	type CatalogListInfo,
+	compositeVersion,
 	configFromEnv,
 	EngineRuntime,
 	type OnStage,
@@ -107,6 +108,12 @@ export interface WorkstationHandle extends WorkstationServices {
 	/** Every list the website offers, without loading any: for a page that only
 	 * says which lists there are and never starts the engine. */
 	readonly publishedLists: () => Promise<ReadonlyArray<CatalogListInfo>>;
+	/** The stamp a check made now would leave: of the loaded lists or, before that,
+	 * of the `published` copies this device uses. Nothing is loaded for it, so it
+	 * is null when there is neither. */
+	readonly versionInUse: (
+		published: ReadonlyArray<CatalogListInfo> | null,
+	) => Promise<string | null>;
 	/** The currently enabled watchlist ids (stored selection ∩ live catalog;
 	 * constrained/mobile browsers default to OFAC only; desktop keeps all lists). */
 	readonly getEnabledLists: () => Promise<ReadonlyArray<string>>;
@@ -326,6 +333,19 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 			serial(() => deps.runtime.catalogLists(runtimeConfig)),
 		publishedLists: (): Promise<ReadonlyArray<CatalogListInfo>> =>
 			serial(() => deps.runtime.catalogOnlyLists(runtimeConfig)),
+		versionInUse: async (published) => {
+			const loaded = deps.runtime.version();
+			if (loaded !== null || published === null) return loaded;
+			const ids = published.map(({ id }) => id);
+			const used = await effectiveEnabledIds(store, ids, deps);
+			return compositeVersion(
+				Object.fromEntries(
+					published
+						.filter(({ id }) => used.includes(id))
+						.map(({ id, version }) => [id, version]),
+				),
+			);
+		},
 		getEnabledLists: (): Promise<ReadonlyArray<string>> =>
 			serial(async () => {
 				const catalogIds = await deps.runtime.catalogListIds(runtimeConfig);

@@ -5,6 +5,7 @@
 import { encodeWorkerError } from "../errors";
 import { acquirePool } from "./acquire";
 import {
+	countReviewMatches,
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
@@ -142,6 +143,7 @@ async function execute(request: DbRequest): Promise<DbResponse> {
 					requireDb(),
 					request.customerId,
 					request.listVersion,
+					request.leftOut,
 				),
 			};
 		case "listReviewMatches":
@@ -150,6 +152,13 @@ async function execute(request: DbRequest): Promise<DbResponse> {
 				id: request.id,
 				kind: "listReviewMatches",
 				result: listReviewMatches(requireDb(), request.filters),
+			};
+		case "countReviewMatches":
+			return {
+				ok: true,
+				id: request.id,
+				kind: "countReviewMatches",
+				result: countReviewMatches(requireDb(), request.filters),
 			};
 		case "resolveMatch":
 			return {
