@@ -214,7 +214,7 @@ test("searches the sanctions list in-browser over the minified build, with full 
 	expect(await page.locator(".match-card:visible").count()).toBe(0);
 	await expect(page.locator(".screen-results__count")).toHaveCount(0);
 	await expect(page.locator(".screen-results__none")).toContainText(
-		"No match above the Balanced threshold for “Invented” on the US, EU, UN and UK lists.",
+		"No close match for “Invented” on the US, EU, UN and UK lists. Some names are a little alike. Choose “Lenient” to see them.",
 	);
 	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
 	// Expanding reveals the full scored, explainable dossier (recall intact).

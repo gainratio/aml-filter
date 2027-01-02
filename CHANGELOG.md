@@ -40,9 +40,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lists are searched.
 - **Changing the lists while offline no longer leaves the workstation unable to start.**
   The new choice is saved only after the lists have loaded.
-- "Check for updates" without a connection says that the website could not be reached,
-  instead of "Watchlist already current". Asking for more lists without one says "Check
-  your connection", instead of "Close another AML-Filter tab".
+- **The answer stays while the other lists are on their way, and one tap counts for the
+  whole app.** On a phone, "Search all 4 lists" took the answer off the page for 7 to 22
+  seconds, and for good when the download failed. The next page knew nothing of the tap.
+  The US answer now stays, with "Getting the EU, UN and UK lists… 40%" under it. A phone
+  that runs out of memory goes back to the US list and says "This device can't search the
+  other lists. Use a computer." Without a connection the page says that, and keeps the
+  button. Once a search through the added lists has worked, they are saved as the choice
+  for the search page and the customers alike.
+- "Check for updates" no longer says "Watchlist already current" above a list that is 197
+  days old. It says "No newer lists yet. Yours are from 19 June 2026.", and without a
+  connection that the website could not be reached.
+- A name with weaker matches only reads "No close match for “…” on the US, EU, UN and UK
+  lists. Some names are a little alike. Choose “Lenient” to see them." It used to read "No
+  match above the Balanced threshold".
 - An open Customers page now shows the result of a check that ran in the background. The
   review history calls a match that is gone "No longer matched", not "Unchanged, kept as
   decided".

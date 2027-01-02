@@ -1,4 +1,10 @@
-import { devices, expect, type Page, test } from "@playwright/test";
+import {
+	type BrowserContext,
+	devices,
+	expect,
+	type Page,
+	test,
+} from "@playwright/test";
 import { onADayWithFreshLists } from "../freshLists";
 
 /**
@@ -40,6 +46,20 @@ async function searchFor(page: Page, name: string): Promise<void> {
 async function startReviewing(page: Page): Promise<void> {
 	await page.locator("#analyst-name").fill("Phone Analyst");
 	await page.getByRole("button", { name: /start reviewing/i }).click();
+}
+
+/** Holds back every piece of a list that is asked for from now on, so there is
+ * time to look at the page. Returns what lets them go. */
+async function holdDownloads(context: BrowserContext): Promise<() => void> {
+	let letGo: () => void = () => {};
+	const held = new Promise<void>((resolve) => {
+		letGo = resolve;
+	});
+	await context.route("**/bundle/origin/chunk/**", async (route) => {
+		await held;
+		await route.continue();
+	});
+	return letGo;
 }
 
 async function onboard(page: Page, name: string): Promise<void> {
@@ -105,30 +125,75 @@ test("the last name's all-clear never carries over to the next name", async ({
 	);
 });
 
-test("asking for the other lists without a connection says so, and clears nobody", async ({
+test("the US answer stays while the other lists are fetched, and one tap counts for the whole app", async ({
+	context,
+	page,
+}) => {
+	const errors = collectErrors(page);
+	await onADayWithFreshLists(page);
+	await page.goto("/screen");
+	await searchFor(page, EU_ONLY);
+	const result = page.locator(".screen-results");
+	const searchAll = result.getByRole("button", { name: SEARCH_ALL });
+	await expect(searchAll).toBeVisible();
+
+	const letGo = await holdDownloads(context);
+	await searchAll.click();
+	await expect(result).toContainText("Getting the EU, UN and UK lists…");
+	await expect(result).toContainText(
+		`No match for “${EU_ONLY}” on the US list.`,
+	);
+	letGo();
+	await expect(
+		result.locator(".match-card__name", { hasText: EU_ONLY }),
+	).toBeVisible({ timeout: FIRST_CHECK_MS });
+
+	// The customers are checked against the same four lists,
+	await page.getByRole("link", { name: "Customers", exact: true }).click();
+	await startReviewing(page);
+	await expect(
+		page.getByText(
+			"Your customers are checked against the US, EU, UN and UK lists.",
+		),
+	).toBeVisible({ timeout: FIRST_CHECK_MS });
+	// and the next visit starts with them.
+	await page.goto("/screen");
+	await expect(page.locator(".screen-scope")).toContainText(
+		"Searching 4 lists:",
+		{ timeout: FIRST_CHECK_MS },
+	);
+	expect(errors).toEqual([]);
+});
+
+test("asking for the other lists without a connection keeps the US answer and says so", async ({
 	context,
 	page,
 }) => {
 	await onADayWithFreshLists(page);
 	await page.goto("/screen");
 	await searchFor(page, EU_ONLY);
-	const searchAll = page.getByRole("button", { name: SEARCH_ALL });
+	const result = page.locator(".screen-results");
+	const searchAll = result.getByRole("button", { name: SEARCH_ALL });
 	await expect(searchAll).toBeVisible();
 
 	await context.setOffline(true);
 	await searchAll.click();
-	const problem = page.locator(".screen-banner--error");
-	await expect(problem).toContainText("Check your connection");
-	await expect(problem).not.toContainText("another AML-Filter tab");
-	await expect(page.locator(".screen-results")).toHaveCount(0);
-
-	// Back online, Retry brings back the list this phone had.
-	await context.setOffline(false);
-	await problem.getByRole("button", { name: "Retry" }).click();
-	await expect(page.locator(".screen-results")).toContainText(
-		"Not a full check",
+	await expect(result).toContainText(
+		"We could not get the other lists from our website. You may be offline.",
 		{ timeout: FIRST_CHECK_MS },
 	);
+	await expect(result).toContainText(
+		`No match for “${EU_ONLY}” on the US list.`,
+	);
+	await expect(result).toContainText(NOT_SEARCHED);
+	await expect(page.locator(".screen-banner--error")).toHaveCount(0);
+
+	// Back online, the same button does it.
+	await context.setOffline(false);
+	await searchAll.click();
+	await expect(
+		result.locator(".match-card__name", { hasText: EU_ONLY }),
+	).toBeVisible({ timeout: FIRST_CHECK_MS });
 });
 
 test("lists that are months old never look clear, even when all were searched", async ({
