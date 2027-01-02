@@ -50,8 +50,10 @@ export interface CustomerImportPreview {
 	/** Rows with the reference and the name of a customer who is already there. */
 	readonly duplicates: number;
 	readonly leftOut: ReadonlyArray<CustomerImportError>;
-	/** Set when only a person can say in which order the dates are written. */
-	readonly dateQuestion: UnclearDate | null;
+	/** The first date in the file that can mean two different days. */
+	readonly unclearDate: UnclearDate | null;
+	/** The order that other dates in the file prove; without it a person says. */
+	readonly provenOrder: DateOrder | null;
 	/** A few names to confirm when the letters had to be guessed, or else none. */
 	readonly guessedNames: ReadonlyArray<string>;
 }
@@ -296,10 +298,10 @@ export function buildCustomerImportPreview(
 		fields: fieldsOf(cells),
 	}));
 	const dates = found.map(({ fields }) => fields.dob);
+	const unclearDate = firstUnclearDate(dates);
 	const provenOrder = dateOrderOf(dates);
-	const dateQuestion = provenOrder === null ? firstUnclearDate(dates) : null;
 	const dateOrder = provenOrder ?? chosenOrder;
-	const readable = dateQuestion === null || dateOrder !== null ? found : [];
+	const readable = unclearDate === null || dateOrder !== null ? found : [];
 	const rows = readable.map(({ rowNumber, fields }) =>
 		readRow(rowNumber, fields, dateOrder),
 	);
@@ -307,7 +309,12 @@ export function buildCustomerImportPreview(
 	const guessedNames = sheet.lettersGuessed
 		? namesThatShowTheLetters(texts).map(excerpt)
 		: [];
-	return { ...sortedOut(rows, customers), dateQuestion, guessedNames };
+	return {
+		...sortedOut(rows, customers),
+		unclearDate,
+		provenOrder,
+		guessedNames,
+	};
 }
 
 /** Undoes `spreadsheetSafe`, so that an exported file can be imported again. */

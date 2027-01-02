@@ -17,8 +17,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keeps its zeros, and a date never passes through the computer's time zone. Where the
   file leaves something open, the page asks: whether a few names look right when it had to
   guess the letters, and which day `04/03/1980` means when no other date in the column
-  says so. The first five customers are shown before anything is saved, and every row that
-  stays out is named with the reason.
+  says so. When another date does, the page shows how it read them. The first five
+  customers are shown before anything is saved, and every row that stays out is named with
+  the reason.
 - **The customers table shows names.** It listed customers by reference only. The name now
   comes first, with the reference under it.
 

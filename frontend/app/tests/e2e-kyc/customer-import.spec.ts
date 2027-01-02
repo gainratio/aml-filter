@@ -226,6 +226,43 @@ test("the plain CSV of a Windows computer asks about its letters and dates", asy
 	await page.context().close();
 });
 
+test("one date that fits only one order settles how the others are read", async ({
+	browser,
+}) => {
+	const { page, errors } = await openCustomers(browser, {});
+	const european = await choose(
+		page,
+		csv([
+			"Reference,Name,DOB",
+			"R-1,Tamsin Wexleyplume,03/04/1971",
+			"R-2,Quillon Obbledorf,31/12/1971",
+		]),
+	);
+	await expect(
+		european.getByText(
+			"In this file the day comes first, so 03/04/1971 is 3 April 1971.",
+		),
+	).toBeVisible();
+	await expect(european.getByRole("row").nth(1)).toContainText("3 April 1971");
+
+	const american = await choose(
+		page,
+		csv([
+			"Reference,Name,DOB",
+			"R-1,Tamsin Wexleyplume,03/04/1971",
+			"R-2,Quillon Obbledorf,12/31/1971",
+		]),
+	);
+	await expect(
+		american.getByText(
+			"In this file the month comes first, so 03/04/1971 is 4 March 1971.",
+		),
+	).toBeVisible();
+	await expect(american.getByRole("row").nth(1)).toContainText("4 March 1971");
+	expect(errors).toEqual([]);
+	await page.context().close();
+});
+
 test("on a phone the preview fits the screen, whatever the file holds", async ({
 	browser,
 }) => {

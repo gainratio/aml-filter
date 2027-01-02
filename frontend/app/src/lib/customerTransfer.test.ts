@@ -121,7 +121,8 @@ describe("customer transfer", () => {
 			],
 			duplicates: 0,
 			leftOut: [],
-			dateQuestion: null,
+			unclearDate: null,
+			provenOrder: "monthFirst",
 			guessedNames: [],
 		});
 	});
@@ -279,7 +280,7 @@ describe("customer transfer", () => {
 
 		it("that can mean two different days are asked about, not guessed", async () => {
 			const lines = dated("1980-03-04", "04/03/1980", "5/6/90");
-			const question = {
+			const unclearDate = {
 				text: "04/03/1980",
 				dayFirst: "1980-03-04",
 				monthFirst: "1980-04-03",
@@ -288,7 +289,8 @@ describe("customer transfer", () => {
 				accepted: [],
 				duplicates: 0,
 				leftOut: [],
-				dateQuestion: question,
+				unclearDate,
+				provenOrder: null,
 				guessedNames: [],
 			});
 
@@ -298,14 +300,14 @@ describe("customer transfer", () => {
 				"1980-03-04",
 				"1990-06-05",
 			]);
-			expect(answered.dateQuestion).toEqual(question);
+			expect(answered.unclearDate).toEqual(unclearDate);
 		});
 
 		it("need no question when another date in the column settles the order", async () => {
-			const { accepted, dateQuestion } = await importOfCsv(
+			const { accepted, provenOrder } = await importOfCsv(
 				dated("04/03/1980", "13/03/1980"),
 			);
-			expect(dateQuestion).toBeNull();
+			expect(provenOrder).toBe("dayFirst");
 			expect(accepted.map((row) => row.dob)).toEqual([
 				"1980-03-04",
 				"1980-03-13",

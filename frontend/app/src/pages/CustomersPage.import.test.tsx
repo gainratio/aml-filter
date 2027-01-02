@@ -215,6 +215,62 @@ describe("birth dates that can be read two ways", () => {
 		]);
 	});
 
+	it.each([
+		["31/12/1971", "the day comes first", "3 April 1971"],
+		["12/31/1971", "the month comes first", "4 March 1971"],
+	])(
+		"need no question next to %s, and the page says so: %s",
+		async (settling, way, day) => {
+			await renderPage();
+			chooseCsv([
+				"Reference,Name,DOB",
+				`R-1,Zoë Müller,${settling}`,
+				"R-2,José García,03/04/1971",
+			]);
+
+			const region = await preview();
+			expect(within(region).queryByRole("radio")).toBeNull();
+			expect(
+				within(region).getByText(
+					`In this file ${way}, so 03/04/1971 is ${day}.`,
+				),
+			).toBeInTheDocument();
+			expect(rowsIn(region).map((row) => row[3])).toEqual([
+				"31 December 1971",
+				day,
+			]);
+		},
+	);
+
+	it("are asked about when other dates in the file contradict each other", async () => {
+		await renderPage();
+		chooseCsv([
+			"Reference,Name,DOB",
+			"R-1,Zoë Müller,31/12/1971",
+			"R-2,Tamsin Wexleyplume,12/31/1971",
+			"R-3,José García,03/04/1971",
+		]);
+
+		fireEvent.click(within(await preview()).getByLabelText("3 April 1971"));
+
+		expect(rowsIn(await preview()).map((row) => row[3])).toEqual([
+			"31 December 1971",
+			"31 December 1971",
+			"3 April 1971",
+		]);
+	});
+
+	it("do not include dates that start with the year", async () => {
+		await renderPage();
+		chooseCsv(["Reference,Name,DOB", "R-1,Zoë Müller,1971-04-03"]);
+
+		const region = await preview();
+		expect(rowsIn(region)).toEqual([
+			["R-1", "Zoë Müller", "—", "3 April 1971"],
+		]);
+		expect(within(region).queryByText(/In this file/)).toBeNull();
+	});
+
 	it("are asked about again in the next file", async () => {
 		await renderPage();
 		chooseCsv(DATED);

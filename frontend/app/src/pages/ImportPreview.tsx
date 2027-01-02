@@ -58,9 +58,10 @@ export function ImportPreview({
 		() => buildCustomerImportPreview(sheet, customers, dateOrder),
 		[sheet, customers, dateOrder],
 	);
-	const { guessedNames, dateQuestion } = preview;
+	const { guessedNames, unclearDate, provenOrder } = preview;
 	const lettersAreClear = lettersConfirmed || guessedNames.length === 0;
-	const datesAreClear = dateQuestion === null || dateOrder !== null;
+	const datesAreClear =
+		unclearDate === null || (provenOrder ?? dateOrder) !== null;
 	return (
 		<section
 			className="card card-muted transfer-preview"
@@ -88,9 +89,10 @@ export function ImportPreview({
 					onWrong={onLettersWrong}
 				/>
 			)}
-			{lettersAreClear && dateQuestion !== null && (
-				<DateQuestion
-					question={dateQuestion}
+			{lettersAreClear && unclearDate !== null && (
+				<DateReading
+					unclear={unclearDate}
+					proven={provenOrder}
 					answer={dateOrder}
 					onAnswer={(order) => onChange({ ...draft, dateOrder: order })}
 				/>
@@ -150,18 +152,28 @@ function LettersQuestion({ names, onRight, onWrong }: LettersQuestionProps) {
 	);
 }
 
-interface DateQuestionProps {
-	readonly question: UnclearDate;
+interface DateReadingProps {
+	readonly unclear: UnclearDate;
+	readonly proven: DateOrder | null;
 	readonly answer: DateOrder | null;
 	readonly onAnswer: (order: DateOrder) => void;
 }
 
-/** It stays open above the rows, so that a wrong answer can be changed. */
-function DateQuestion({ question, answer, onAnswer }: DateQuestionProps) {
+/**
+ * How dates like 03/04/1971 are read in this file: the sentence when its other
+ * dates prove it, or else the question. That stays open above the rows, so that
+ * a wrong answer can be changed.
+ */
+function DateReading({ unclear, proven, answer, onAnswer }: DateReadingProps) {
 	const { t } = useTranslation("customers");
+	const { text } = unclear;
+	if (proven !== null) {
+		const date = dateInWords(unclear[proven]);
+		return <p>{t(`transfer.datesRead.${proven}`, { text, date })}</p>;
+	}
 	return (
 		<fieldset className="transfer-question">
-			<legend>{t("transfer.dateQuestion", { text: question.text })}</legend>
+			<legend>{t("transfer.dateQuestion", { text })}</legend>
 			<div className="transfer-answers">
 				{DATE_ORDERS.map((order) => (
 					<label key={order}>
@@ -171,7 +183,7 @@ function DateQuestion({ question, answer, onAnswer }: DateQuestionProps) {
 							checked={answer === order}
 							onChange={() => onAnswer(order)}
 						/>
-						{dateInWords(question[order])}
+						{dateInWords(unclear[order])}
 					</label>
 				))}
 			</div>

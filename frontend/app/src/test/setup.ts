@@ -8,3 +8,5 @@ import "../i18n";
 // header for the Node-22 cross-realm root cause). Inert outside that exact
 // TypeError.
 import "./subtleDigestRealm";
+// Old Windows files read the same in the unit tests as in a browser.
+import "./windows1252";

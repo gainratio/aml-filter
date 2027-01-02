@@ -16,6 +16,10 @@
 			"wrong": "No, letters are wrong"
 		},
 		"dateQuestion": "These birth dates can be read two ways. What does {{text}} mean in this file?",
+		"datesRead": {
+			"dayFirst": "In this file the day comes first, so {{text}} is {{date}}.",
+			"monthFirst": "In this file the month comes first, so {{text}} is {{date}}."
+		},
 		"ready": "{{count}} ready",
 		"duplicates_one": "{{count}} duplicate skipped",
 		"duplicates_other": "{{count}} duplicates skipped",
