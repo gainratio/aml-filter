@@ -1,0 +1,123 @@
+import { devices, expect, type Page, test } from "@playwright/test";
+import { onADayWithFreshLists } from "../freshLists";
+
+/**
+ * A phone starts with the US list only, to save memory. So "no match" on a phone
+ * is not "on no sanctions list", and the app must never let it read that way.
+ *
+ * The person below is made up and is on the EU list of the demo bundle and on no
+ * other. Before this was guarded, a phone answered his name with a green "No
+ * sanctions match", and his customer row with a green "No matches".
+ */
+const EU_ONLY = "Boris Vymyshlyenny";
+const REFERENCE = "PHONE-001";
+const NOT_SEARCHED = "The EU, UN and UK lists were not searched.";
+const SEARCH_ALL = /^Search all 4 lists \(about 9 KB the first time\)$/;
+/** The model is compiled in the tab the first time a name is checked. */
+const FIRST_CHECK_MS = 160_000;
+
+test.use({ ...devices["Pixel 7"], viewport: { width: 390, height: 844 } });
+
+function collectErrors(page: Page): string[] {
+	const errors: string[] = [];
+	page.on("pageerror", (error) => errors.push(error.message));
+	page.on("console", (message) => {
+		if (message.type() === "error") errors.push(message.text());
+	});
+	return errors;
+}
+
+async function searchFor(page: Page, name: string): Promise<void> {
+	const box = page.getByRole("searchbox", {
+		name: "Search the sanctions list",
+	});
+	await expect(box).toBeEnabled({ timeout: FIRST_CHECK_MS });
+	await box.fill(name);
+}
+
+test("a name that is only on the EU list never looks clear on the search page", async ({
+	page,
+}) => {
+	const errors = collectErrors(page);
+	await onADayWithFreshLists(page);
+	await page.goto("/screen");
+	await searchFor(page, EU_ONLY);
+
+	const result = page.locator(".screen-results");
+	await expect(result).toContainText("Not a full check");
+	await expect(result).toContainText(
+		`No match for “${EU_ONLY}” on the US list.`,
+	);
+	await expect(result).toContainText(NOT_SEARCHED);
+	await expect(result).not.toContainText("✓");
+	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
+
+	await result.getByRole("button", { name: SEARCH_ALL }).click();
+	await expect(
+		result.locator(".match-card__name", { hasText: EU_ONLY }),
+	).toBeVisible({ timeout: FIRST_CHECK_MS });
+	expect(errors).toEqual([]);
+});
+
+test("lists that are months old never look clear, even when all were searched", async ({
+	page,
+}) => {
+	await page.goto("/screen");
+	await searchFor(page, "Quillon Vantressa Obbledorf");
+
+	const result = page.locator(".screen-results");
+	await result.getByRole("button", { name: SEARCH_ALL }).click();
+	await expect(result).toContainText("Not up to date", {
+		timeout: FIRST_CHECK_MS,
+	});
+	await expect(result).toContainText("are from 19 June 2026");
+	await expect(result).not.toContainText("✓");
+	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
+});
+
+test("a customer checked against one list reads that way, and keeps the alerts of lists that are turned off later", async ({
+	page,
+}) => {
+	const errors = collectErrors(page);
+	await onADayWithFreshLists(page);
+	await page.goto("/customers");
+	await page.locator("#analyst-name").fill("Phone Analyst");
+	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await page.locator("#customer-reference").fill(REFERENCE);
+	await page.locator("#customer-name").fill(EU_ONLY);
+	await page.getByRole("button", { name: "Onboard" }).click();
+
+	// The message and the row say the same: this was the US list only.
+	await expect(page.locator(".alert-warning")).toContainText(NOT_SEARCHED, {
+		timeout: FIRST_CHECK_MS,
+	});
+	await expect(page.locator(".alert-success")).toHaveCount(0);
+	const row = page.locator("tbody tr", { hasText: REFERENCE });
+	await expect(row).toContainText("US list only");
+	await expect(row.locator(".badge-success")).toHaveCount(0);
+
+	// The review page is empty, and says why that proves nothing.
+	await page.goto("/review");
+	await expect(
+		page.getByText("No full check for 1 of 1 customers"),
+	).toBeVisible();
+
+	// One tap checks the customer against every list and finds him.
+	await page.goto("/customers");
+	await page.getByRole("button", { name: SEARCH_ALL }).click();
+	await expect(row).toContainText("1 to review", { timeout: FIRST_CHECK_MS });
+
+	// With the EU list off again, the alert it raised stays.
+	await page.goto("/settings");
+	for (const list of ["EU Consolidated", "UN Consolidated", "UK OFSI"]) {
+		await page.getByRole("checkbox", { name: list }).uncheck();
+	}
+	await page.getByRole("button", { name: "Apply" }).click();
+	await expect(page.locator(".alert-success")).toBeVisible({
+		timeout: FIRST_CHECK_MS,
+	});
+	await page.goto("/customers");
+	await expect(row).toContainText("1 to review");
+	await expect(row).toContainText(NOT_SEARCHED);
+	expect(errors).toEqual([]);
+});
