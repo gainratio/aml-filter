@@ -40,11 +40,12 @@ function engineCodeOf(error: unknown): string {
 }
 
 const TIMEOUT_TEXT = /timeout|timed out/i;
-// The last two are what a page without a connection gets from the engine when it
-// asks for a list: the file that loads lists could not be fetched (a browser
-// gives that failure no message), or the saved copy does not have the list.
+// The last three are what a page without a connection gets: from the engine, when
+// the file that loads lists could not be fetched (a browser gives that failure no
+// message) or the saved copy does not have the list, and from the customers'
+// database, when its own file could not be fetched.
 const NETWORK_TEXT =
-	/failed to fetch|load failed|network ?error|network unreachable|unreachable|worker crashed: undefined|not in store/i;
+	/failed to fetch|load failed|network ?error|network unreachable|unreachable|worker crashed: undefined|not in store|could not be fetched/i;
 const MEMORY_TEXT =
 	/out of memory|memory\.grow|wasm(?:assembly)?\s+memory|allocation failed/i;
 
@@ -369,6 +370,14 @@ export interface UserFacingStorageError {
 
 export function userFacingStorageError(error: unknown): UserFacingStorageError {
 	const technicalDetail = messageOf(error);
+	if (NETWORK_TEXT.test(technicalDetail)) {
+		return {
+			title: "Could not open the local workspace",
+			recovery:
+				"Part of AML-Filter did not load. Check your connection, then retry.",
+			technicalDetail,
+		};
+	}
 	const memoryOrLockIssue =
 		/out of memory|sqlite|opfs|local kyc|database/i.test(technicalDetail);
 	return {

@@ -359,7 +359,10 @@ Every check of a customer, the first one and every later one, runs through one f
 - **No longer found** (on a list that was searched) → a `SUPPRESSED` event is appended.
   If nobody had decided about the match, it is removed. If somebody had, the match and the
   decision stay, marked **`NOT_FOUND`**, and the review board says that the last check did
-  not find it. No check deletes a decision.
+  not find it. No check deletes a decision. Earlier versions did, and an old version that
+  is served again still does, but the history keeps the decision: when the next check
+  finds the match again, the last decision is put back and the match flagged `CHANGED`
+  (`withDroppedDecisions`).
 - **Not searched** (the match is on a list this check left out, because it is turned off
   or the device loads fewer lists) → the match stays exactly as it was. A check speaks
   only for the lists it searched.

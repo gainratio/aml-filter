@@ -6,23 +6,29 @@ import type { DbRequest, DbResponse } from "./protocol";
 
 class FakeWorker implements WorkerLike {
 	public readonly requests: DbRequest[] = [];
-	#listener: ((event: MessageEvent<DbResponse>) => void) | null = null;
+	readonly #events = new EventTarget();
+
+	public readonly addEventListener: WorkerLike["addEventListener"] = (
+		type: string,
+		listener: unknown,
+	) => this.#events.addEventListener(type, listener as EventListener);
 
 	public postMessage(message: DbRequest): void {
 		this.requests.push(message);
 	}
 
-	public addEventListener(
-		_type: "message",
-		listener: (event: MessageEvent<DbResponse>) => void,
-	): void {
-		this.#listener = listener;
-	}
-
 	public terminate(): void {}
 
 	public reply(response: DbResponse): void {
-		this.#listener?.({ data: response } as MessageEvent<DbResponse>);
+		this.#events.dispatchEvent(new MessageEvent("message", { data: response }));
+	}
+
+	/** What the page hears when the worker cannot go on. The browser gives no
+	 * reason when it could not fetch the worker's file. */
+	public stop(reason?: string): void {
+		this.#events.dispatchEvent(
+			Object.assign(new Event("error"), { message: reason }),
+		);
 	}
 }
 
@@ -92,6 +98,32 @@ describe("DbClient", () => {
 			error: "NOT_FOUND|match m-1 not found",
 		});
 		await expect(resolve).rejects.toBeInstanceOf(NotFoundError);
+	});
+
+	it("does not wait for an answer when the worker's file could not be fetched", {
+		timeout: 1000,
+	}, async () => {
+		const worker = new FakeWorker();
+		const open = new DbClient(worker).open();
+
+		worker.stop();
+
+		await expect(open).rejects.toThrow(
+			"the database worker stopped: its file could not be fetched",
+		);
+	});
+
+	it("passes on why the worker stopped, if it says so", {
+		timeout: 1000,
+	}, async () => {
+		const worker = new FakeWorker();
+		const open = new DbClient(worker).open();
+
+		worker.stop("out of memory");
+
+		await expect(open).rejects.toThrow(
+			"the database worker stopped: out of memory",
+		);
 	});
 
 	it("rejects all in-flight requests on terminate", {

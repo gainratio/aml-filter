@@ -16,6 +16,7 @@ import {
 	classifyBundleError,
 	deviceUnsupportedMessage,
 	userFacingBootError,
+	userFacingStorageError,
 } from "./bootErrorMessage";
 
 /** A raw failure carrying a specific `.name` (e.g. the transport `NetworkError`),
@@ -334,6 +335,27 @@ describe("@gainratio/errors adoption (canonical-errors standard)", () => {
 		expect(JSON.parse(JSON.stringify(problem)).type).toBe(
 			"bundle.quota_exceeded",
 		);
+	});
+});
+
+describe("userFacingStorageError", () => {
+	it("says to check the connection when the database's own file is missing", () => {
+		const detail = "the database worker stopped: its file could not be fetched";
+
+		expect(userFacingStorageError(detail)).toEqual({
+			title: "Could not open the local workspace",
+			recovery:
+				"Part of AML-Filter did not load. Check your connection, then retry.",
+			technicalDetail: detail,
+		});
+	});
+
+	it("still blames another tab when the database itself is taken", () => {
+		expect(
+			userFacingStorageError(
+				"could not open the local KYC database (already open in another tab?)",
+			).recovery,
+		).toBe("Close another AML-Filter tab, then retry.");
 	});
 });
 

@@ -23,6 +23,11 @@ export interface WorkerLike {
 		type: "message",
 		listener: (event: MessageEvent<DbResponse>) => void,
 	): void;
+	/** Without a `message`, the browser could not fetch the worker's file. */
+	addEventListener(
+		type: "error",
+		listener: (event: { readonly message?: string }) => void,
+	): void;
 	terminate(): void;
 }
 
@@ -46,6 +51,10 @@ export class DbClient implements WorkstationStore {
 		this.#worker = worker;
 		this.#worker.addEventListener("message", (event) => {
 			this.#onMessage(event.data);
+		});
+		this.#worker.addEventListener("error", ({ message }) => {
+			const reason = message || "its file could not be fetched";
+			this.#refusePending(`the database worker stopped: ${reason}`);
 		});
 	}
 
@@ -156,15 +165,9 @@ export class DbClient implements WorkstationStore {
 	}
 
 	public terminate(): void {
-		// Settle outstanding requests before the worker dies — otherwise their
-		// promises would hang forever (no reply is ever coming).
-		const error = new Error(
+		this.#refusePending(
 			`DbClient terminated with ${this.#pending.size} request(s) in flight`,
 		);
-		for (const pending of this.#pending.values()) {
-			pending.reject(error);
-		}
-		this.#pending.clear();
 		// Block new requests — a #send() after this must reject, not post to a
 		// dead worker and hang forever (no reply is ever coming).
 		this.#terminated = true;
@@ -203,6 +206,16 @@ export class DbClient implements WorkstationStore {
 			this.#pending.set(request.id, { resolve, reject });
 			this.#worker.postMessage(request);
 		});
+	}
+
+	/** Settle the outstanding requests when no reply is coming any more. Without
+	 * this their promises would hang forever. */
+	#refusePending(reason: string): void {
+		const error = new Error(reason);
+		for (const pending of this.#pending.values()) {
+			pending.reject(error);
+		}
+		this.#pending.clear();
 	}
 
 	#onMessage(response: DbResponse): void {
