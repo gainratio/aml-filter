@@ -130,6 +130,7 @@ async function execute(request: DbRequest): Promise<DbResponse> {
 					requireDb(),
 					request.customerId,
 					request.matches,
+					request.searchedLists,
 				),
 			};
 		case "markScreened":

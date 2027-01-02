@@ -148,6 +148,10 @@ export interface Match {
 export interface ScreenResponse {
 	readonly request_id: string;
 	readonly matches: ReadonlyArray<Match>;
+	/** Only the lists with a hit: empty when nothing matched. */
 	readonly list_versions_used: Readonly<Record<string, string>>;
+	/** Browser-tier ONLY: every list this search went through, id to version,
+	 * hit or no hit. An empty `matches` says nothing about any other list. */
+	readonly lists_searched: Readonly<Record<string, string>>;
 	readonly execution_time_ms: number;
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { localhostPreviewCsp } from "../../src/dev/previewHeaders";
+import { onADayWithFreshLists } from "../freshLists";
 
 /**
  * C1 — the headline in-browser SEARCH flow, proven END-TO-END in a REAL
@@ -82,6 +83,7 @@ test("searches the sanctions list in-browser over the minified build, with full 
 		}
 	});
 
+	await onADayWithFreshLists(page); // the no-matches below are all-clears
 	const bootStartedAt = Date.now();
 	const response = await page.goto("/screen", {
 		waitUntil: "domcontentloaded",
@@ -211,8 +213,8 @@ test("searches the sanctions list in-browser over the minified build, with full 
 	await expect(disclosure).toHaveJSProperty("open", false);
 	expect(await page.locator(".match-card:visible").count()).toBe(0);
 	await expect(page.locator(".screen-results__count")).toHaveCount(0);
-	await expect(page.locator(".screen-results__none")).toHaveText(
-		/No close match for .* with the Balanced setting/,
+	await expect(page.locator(".screen-results__none")).toContainText(
+		"No close match for “Invented” on the US, EU, UN and UK lists with the Balanced setting.",
 	);
 	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
 	// Expanding reveals the full scored, explainable dossier (recall intact).
@@ -262,7 +264,9 @@ test("searches the sanctions list in-browser over the minified build, with full 
 	await search.fill("zxqwqx vbnmlk");
 	const clear = page.locator(".screen-results--clear");
 	await expect(clear).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(clear).toContainText(/no match for/i);
+	await expect(clear).toContainText(
+		"No match for “zxqwqx vbnmlk” on the US, EU, UN and UK lists.",
+	);
 	expect(await page.locator(".match-card").count()).toBe(0);
 	expect(
 		requests.slice(queryNetworkStart),

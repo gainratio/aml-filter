@@ -24,8 +24,9 @@ export {
 	type ScoringSignalWeights,
 	scoringPolicyDecision,
 } from "./engine/assayScoring";
-// --- storage-quota preflight: refuse fail-fast rather than hang mid-sync ---
-export { QuotaError } from "./engine/bundleErrors";
+// --- storage-quota preflight: refuse fail-fast rather than hang mid-sync; and the
+// honest answer to an update check the website never answered ---
+export { ListsUnreachableError, QuotaError } from "./engine/bundleErrors";
 // --- cold-sync download progress shape (threaded into the downloading banner) ---
 export type { OnSyncProgress, SyncProgress } from "./engine/bundleProgress";
 // --- the signed-bundle delta-sync path: open + materialize a signed bundle ---
@@ -185,7 +186,7 @@ export {
 	vectorIndexStorage,
 } from "./engine/vectorIndex";
 // --- the engine version stamped into receipts + the composite list stamp ---
-export { ENGINE_VERSION } from "./engine/version";
+export { ENGINE_VERSION, parseCompositeVersion } from "./engine/version";
 // --- the bundle-files builder + the shared watchlist/catalog shapes ---
 export {
 	type BundleListFiles,

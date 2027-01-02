@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { onADayWithFreshLists } from "../freshLists";
 
 /**
  * The /customers row and the /screen result copy, driven like a person in real
@@ -28,6 +29,9 @@ async function shot(page: Page, name: string): Promise<void> {
 		await page.screenshot({ path: `${SHOT_DIR}/${name}.png`, fullPage: true });
 	}
 }
+
+// A customer reads "No matches" only against lists that are up to date.
+test.beforeEach(({ page }) => onADayWithFreshLists(page));
 
 function collectErrors(page: Page): string[] {
 	const errors: string[] = [];

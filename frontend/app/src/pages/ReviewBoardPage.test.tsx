@@ -15,6 +15,7 @@ import { ReviewBoardPage } from "./ReviewBoardPage";
 // Mock that seam so the tests drive deterministic responses with no network.
 vi.mock("../lib/api", () => ({
 	apiClient: {
+		listCustomers: vi.fn(async () => []),
 		listReviewMatches: vi.fn(),
 		resolveReviewMatch: vi.fn(),
 		getMatchEvents: vi.fn(),
@@ -22,6 +23,10 @@ vi.mock("../lib/api", () => ({
 		createSar: vi.fn(),
 		updateSar: vi.fn(),
 	},
+}));
+
+vi.mock("../lib/workstation", () => ({
+	workstation: vi.fn(async () => ({ publishedLists: async () => [] })),
 }));
 
 const mockClient = vi.mocked(apiClient);

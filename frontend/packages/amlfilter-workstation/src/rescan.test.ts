@@ -90,9 +90,12 @@ class FakeStore implements WorkstationStore {
 	replaceMatches(
 		customerId: string,
 		matches: ReadonlyArray<TieredMatch>,
+		searchedLists: ReadonlyArray<string>,
 	): Promise<ReadonlyArray<ReviewRow>> {
 		const prior = this.#bucket(customerId);
-		const next = new Map<string, ReviewRow>();
+		const next = new Map(
+			[...prior].filter(([, row]) => !searchedLists.includes(row.source_list)),
+		);
 		for (const m of matches) {
 			const before = prior.get(m.ofac_entity_id);
 			const status = before?.resolution_status ?? "PENDING";
@@ -210,17 +213,18 @@ function customerRow(
 
 function screenerFor(
 	byName: Record<string, ReadonlyArray<Match>>,
+	listsSearched: ScreenResponse["lists_searched"] = { DEMO_SDN: "v1" },
 ): NameScreener {
 	return {
 		screen: vi.fn(
 			async (query: ScreenQuery): Promise<ScreenResponse> => ({
 				request_id: "req",
 				matches: [...(byName[query.name] ?? [])],
-				list_versions_used: { DEMO_SDN: "v" },
+				list_versions_used: {},
+				lists_searched: listsSearched,
 				execution_time_ms: 1,
 			}),
 		),
-		listVersion: () => "v",
 	};
 }
 
@@ -241,11 +245,11 @@ function gatedScreenerFor(byName: Record<string, ReadonlyArray<Match>>): {
 			return {
 				request_id: "req",
 				matches: [...(byName[query.name] ?? [])],
-				list_versions_used: { DEMO_SDN: "v" },
+				list_versions_used: {},
+				lists_searched: { DEMO_SDN: "v1" },
 				execution_time_ms: 1,
 			};
 		}),
-		listVersion: () => "v",
 	};
 	return { screener, release: open };
 }
@@ -270,13 +274,13 @@ describe("RescanService.syncWatchlist", () => {
 	it("an unchanged version still forces a re-screen of every STALE customer (null or other-version proof)", async () => {
 		const store = new FakeStore();
 		store.seedCustomer(customerRow("never", "Never Screened", null, null));
-		store.seedCustomer(customerRow("old", "Old Lists", null, "v0"));
-		store.seedCustomer(customerRow("ok", "Proven Now", null, "v1"));
-		await store.setSetting(LAST_SYNCED_VERSION_KEY, "v1");
-		const screener = { ...screenerFor({}), listVersion: () => "v1" };
+		store.seedCustomer(customerRow("old", "Old Lists", null, "DEMO_SDN@v0"));
+		store.seedCustomer(customerRow("ok", "Proven Now", null, "DEMO_SDN@v1"));
+		await store.setSetting(LAST_SYNCED_VERSION_KEY, "DEMO_SDN@v1");
+		const screener = screenerFor({});
 		const service = new RescanService(store, screener);
 
-		const result = await service.syncWatchlist("v1");
+		const result = await service.syncWatchlist("DEMO_SDN@v1");
 
 		expect(result.changed).toBe(false);
 		expect(result.customersScanned).toBe(2);
@@ -286,7 +290,7 @@ describe("RescanService.syncWatchlist", () => {
 			.sort();
 		expect(screened).toEqual(["Never Screened", "Old Lists"]);
 		expect((await store.getCustomer("never"))?.screened_list_version).toBe(
-			"v1",
+			"DEMO_SDN@v1",
 		);
 	});
 
@@ -368,35 +372,56 @@ describe("RescanService.syncWatchlist", () => {
 });
 
 describe("RescanService — positive proof of screening", () => {
-	function versioned(screener: NameScreener, version: string | null) {
-		return { ...screener, listVersion: () => version };
-	}
-
-	it("marks the customer screened against the loaded lists, after the matches are stored", async () => {
+	it("records exactly the lists the search went through", async () => {
 		const store = new FakeStore();
 		store.seedCustomer(customerRow("c-1", "Anna Clean"));
 		const service = new RescanService(
 			store,
-			versioned(screenerFor({}), "OFAC_SDN@v9"),
+			screenerFor({}, { UN_CONSOLIDATED: "v3", OFAC_SDN: "v9" }),
 		);
 
 		await service.screenCustomer("c-1");
 
 		const row = await store.getCustomer("c-1");
-		expect(row?.screened_list_version).toBe("OFAC_SDN@v9");
+		expect(row?.screened_list_version).toBe("OFAC_SDN@v9|UN_CONSOLIDATED@v3");
+	});
+
+	it("a re-check with fewer lists keeps the alert from a list it did not search", async () => {
+		const store = new FakeStore();
+		store.seedCustomer(customerRow("c-1", "Boris Vymyshlyenny"));
+		const euHit = makeMatch({
+			entity_id: "EU:1",
+			source_list: "EU_CONSOLIDATED",
+		});
+		await new RescanService(
+			store,
+			screenerFor(
+				{ "Boris Vymyshlyenny": [euHit] },
+				{ EU_CONSOLIDATED: "v1", OFAC_SDN: "v1" },
+			),
+		).syncWatchlist("EU_CONSOLIDATED@v1|OFAC_SDN@v1");
+
+		const usOnly = await new RescanService(
+			store,
+			screenerFor({}, { OFAC_SDN: "v2" }),
+		).syncWatchlist("OFAC_SDN@v2");
+
+		expect(usOnly).toMatchObject({ newHits: 0, clearedHits: 0 });
+		expect(
+			(await store.listReviewMatches({})).map((row) => row.ofac_entity_id),
+		).toEqual(["EU:1"]);
+		// And the row says what the last check really covered.
+		expect((await store.getCustomer("c-1"))?.screened_list_version).toBe(
+			"OFAC_SDN@v2",
+		);
 	});
 
 	it("a screen that throws leaves the customer unproven", async () => {
 		const store = new FakeStore();
 		store.seedCustomer(customerRow("c-1", "Anna Clean"));
-		const screener = versioned(
-			{
-				screen: vi.fn().mockRejectedValue(new Error("engine died")),
-				listVersion: () => "OFAC_SDN@v9",
-			},
-			"OFAC_SDN@v9",
-		);
-		const service = new RescanService(store, screener);
+		const service = new RescanService(store, {
+			screen: vi.fn().mockRejectedValue(new Error("engine died")),
+		});
 
 		await expect(service.rescanAll()).rejects.toThrow("engine died");
 
@@ -407,24 +432,23 @@ describe("RescanService — positive proof of screening", () => {
 		const store = new FakeStore();
 		store.seedCustomer(customerRow("c-1", "Anna Clean"));
 		vi.spyOn(store, "replaceMatches").mockRejectedValue(new Error("disk full"));
-		const service = new RescanService(
-			store,
-			versioned(screenerFor({}), "OFAC_SDN@v9"),
-		);
+		const service = new RescanService(store, screenerFor({}));
 
 		await expect(service.screenCustomer("c-1")).rejects.toThrow("disk full");
 
 		expect((await store.getCustomer("c-1"))?.screened_list_version).toBeNull();
 	});
 
-	it("without a known list version there is nothing to prove, so nothing is marked", async () => {
+	it("a check that searched no list proves nothing, so the last real check stays on record", async () => {
 		const store = new FakeStore();
-		store.seedCustomer(customerRow("c-1", "Anna Clean"));
-		const service = new RescanService(store, versioned(screenerFor({}), null));
+		store.seedCustomer(customerRow("c-1", "Anna Clean", null, "OFAC_SDN@v9"));
+		const service = new RescanService(store, screenerFor({}, {}));
 
 		await service.screenCustomer("c-1");
 
-		expect((await store.getCustomer("c-1"))?.screened_list_version).toBeNull();
+		expect((await store.getCustomer("c-1"))?.screened_list_version).toBe(
+			"OFAC_SDN@v9",
+		);
 	});
 });
 

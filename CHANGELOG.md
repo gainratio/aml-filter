@@ -15,6 +15,29 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **"No match" looks clear only after a check of every list, none of them out of date.**
+  A phone searches the US list alone until you ask for the rest, and it showed the same
+  green "no match" as a search of all four, for a name on the EU, UN or UK list too. Now
+  the result says which lists were searched and which were not, offers "Search all 4
+  lists" with the size of the download, and is green only after a full check. A copy of a
+  list that is two days old or older (`OLD_LIST_AFTER_DAYS`) is a warning next to the
+  result, with its date. The same goes for customer rows, the message after adding a
+  customer, the review board, the exported spreadsheet and the report file, which now
+  name the lists searched, the lists not searched and the date of each list.
+  A customer whose record does not say which lists were used reads "We don't know which
+  lists this was checked against. Check again."
+- **A check no longer deletes matches from lists it did not search.** Checking a
+  customer again with fewer lists removed the matches found on the others and turned the
+  customer green. **Reversed contract:** turning a list off used to remove its matches;
+  they now stay until that list is searched again and no longer matches. Matches that an
+  earlier version removed this way come back, as new ones to review, the next time all
+  lists are searched.
+- **Changing the lists while offline no longer leaves the workstation unable to start.**
+  The new choice is saved only after the lists have loaded.
+- "Check for updates" without a connection says that the website could not be reached,
+  instead of "Watchlist already current". An open Customers page now shows the result of
+  a check that ran in the background. The review history calls a match that is gone "No
+  longer matched", not "Unchanged, kept as decided".
 - **The app no longer suggests that it files suspicious activity reports.** "Submit SAR",
   "SARs filed" and "File SAR" only ever saved a report in this browser. The form, the
   list and the status now say that nothing is sent to FinCEN or any other authority.
@@ -25,6 +48,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   between alphabets; the first visit is about 80 MB in total, not 80 MB plus the model;
   a phone starts with the US list only; the UK list is the FCDO's UK Sanctions List; the
   app shows the list version, not the manifest hash, sequence and signature.
+
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
   a bot challenge on the custom domain made every PR red on a 403 unrelated to the

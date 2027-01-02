@@ -1,8 +1,8 @@
 /** KYC customer onboarding page (the /v1/customers tier). */
 
-import type { TFunction } from "i18next";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { ListsInUse } from "../components/ListsInUse";
 import {
 	apiClient,
 	type CustomerOnboardResponse,
@@ -27,8 +27,13 @@ import {
 	createCustomerExportFile,
 	readCustomerImportFile,
 } from "../lib/customerTransfer";
-import { checkForWatchlistUpdates, reportUserSync } from "../lib/sync";
-import { useLoadedListVersion } from "../lib/useLoadedListVersion";
+import { screeningWords } from "../lib/screeningWords";
+import {
+	checkForWatchlistUpdates,
+	onRescreen,
+	reportUserSync,
+} from "../lib/sync";
+import { useLoadedLists } from "../lib/useLoadedLists";
 import { workstation } from "../lib/workstation";
 import {
 	type CustomerDraft,
@@ -145,34 +150,28 @@ export function CustomersPage() {
 	const [importing, setImporting] = useState(false);
 	const [transferMessage, setTransferMessage] = useState<string | null>(null);
 	const importInputRef = useRef<HTMLInputElement>(null);
-	const lists = useLoadedListVersion();
-	const refreshListVersion = lists.refresh;
+	const lists = useLoadedLists();
+	const refreshLists = lists.refresh;
 	const [screeningNow, setScreeningNow] = useState(false);
 
 	const loadCustomers = useCallback(async () => {
 		try {
-			setLoading(true);
 			setError(null);
 			const data = await apiClient.listCustomers();
 			setCustomers(data);
 			setScreening(await loadScreening());
-			await refreshListVersion();
+			await refreshLists();
 		} catch (err) {
 			setError(errorMessage(err, t("errors.load")));
 		} finally {
 			setLoading(false);
 		}
-	}, [t, refreshListVersion]);
+	}, [t, refreshLists]);
 
-	const viewFor = (customer: CustomerResponse): ScreeningView => {
-		const view = screeningStateFor(screening, customer, lists.version);
-		// A failed engine boot can never prove a screen: say "Not checked".
-		return lists.failed && view.state === "listsLoading"
-			? { state: "unknown", open: 0 }
-			: view;
-	};
+	const viewFor = (customer: CustomerResponse): ScreeningView =>
+		screeningStateFor(screening, customer, lists);
 	const unscreened = customers.filter(
-		(customer) => viewFor(customer).state === "notScreened",
+		(customer) => viewFor(customer).state === "checkAgain",
 	);
 
 	const handleScreenUnscreened = async () => {
@@ -193,6 +192,7 @@ export function CustomersPage() {
 
 	useEffect(() => {
 		loadCustomers();
+		return onRescreen(loadCustomers);
 	}, [loadCustomers]);
 
 	const handleOnboard = async (e: React.FormEvent) => {
@@ -207,10 +207,11 @@ export function CustomersPage() {
 				...(form.dob ? { dob: form.dob } : {}),
 				id_documents: toIdDocuments(idDocs),
 			});
-			setLastResult(result);
 			setForm(EMPTY_FORM);
 			setIdDocs([]);
+			// The message repeats what the new row says, so the row comes first.
 			await loadCustomers();
+			setLastResult(result);
 		} catch (err) {
 			setError(errorMessage(err, t("errors.onboard")));
 		}
@@ -247,7 +248,6 @@ export function CustomersPage() {
 			}
 			setSyncMessage(reportUserSync(result));
 			setLastSynced({ version: result.version, at: new Date().toISOString() });
-			await loadCustomers();
 		} catch (err) {
 			setError(errorMessage(err, t("errors.checkUpdates")));
 		} finally {
@@ -285,7 +285,11 @@ export function CustomersPage() {
 		try {
 			setError(null);
 			setTransferMessage(null);
-			const file = await createCustomerExportFile(customers);
+			const file = await createCustomerExportFile(
+				customers,
+				{ screeningOf: viewFor, catalog: lists.catalog },
+				t,
+			);
 			const url = URL.createObjectURL(file);
 			const anchor = document.createElement("a");
 			anchor.href = url;
@@ -442,7 +446,7 @@ export function CustomersPage() {
 				<div className="alert alert-error">{t("alerts.error", { error })}</div>
 			)}
 			{transferMessage && (
-				<div className="alert alert-success" role="status">
+				<div className="alert card-muted text-sm" role="status">
 					{transferMessage}
 				</div>
 			)}
@@ -500,8 +504,12 @@ export function CustomersPage() {
 			{lastResult && (
 				<OnboardResultAlert
 					result={lastResult}
+					view={viewFor(
+						customers.find(
+							({ customer_id }) => customer_id === lastResult.customer_id,
+						) ?? lastResult,
+					)}
 					onDismiss={() => setLastResult(null)}
-					t={t}
 				/>
 			)}
 
@@ -671,6 +679,7 @@ export function CustomersPage() {
 			</form>
 
 			<h2>{t("list.title", { total: customers.length })}</h2>
+			<ListsInUse lists={lists} onChanged={loadCustomers} />
 			{!loading && unscreened.length > 0 ? (
 				<UnscreenedNotice
 					count={unscreened.length}
@@ -734,44 +743,47 @@ export function CustomersPage() {
 }
 
 interface OnboardResultAlertProps {
-	result: CustomerOnboardResponse;
-	onDismiss: () => void;
-	t: TFunction;
+	readonly result: CustomerOnboardResponse;
+	/** What the customer's row says, so the message can never claim more. */
+	readonly view: ScreeningView;
+	readonly onDismiss: () => void;
 }
 
-function OnboardResultAlert({ result, onDismiss, t }: OnboardResultAlertProps) {
-	const hasMatch = result.match_entity_ids.length > 0;
+function OnboardResultAlert({
+	result,
+	view,
+	onDismiss,
+}: OnboardResultAlertProps) {
+	const { t } = useTranslation("customers");
+	const matches = result.match_entity_ids.length;
+	const clear = view.state === "clear" && matches === 0;
+	const outcome = matches > 0 ? "match" : clear ? "clear" : "notCleared";
 	return (
-		<div className={`alert ${hasMatch ? "alert-warning" : "alert-success"}`}>
-			<div className="flex-between">
+		<div
+			className={`alert flex-between ${clear ? "alert-success" : "alert-warning"}`}
+		>
+			<div className="screening-result">
 				<span>
-					{hasMatch ? (
-						<Trans
-							i18nKey="onboard.result.match"
-							ns="customers"
-							values={{
-								reference: result.customer_reference,
-								matches: result.match_entity_ids.length,
-							}}
-							components={{ strong: <strong /> }}
-						/>
-					) : (
-						<Trans
-							i18nKey="onboard.result.clear"
-							ns="customers"
-							values={{ reference: result.customer_reference }}
-							components={{ strong: <strong /> }}
-						/>
-					)}
+					<Trans
+						i18nKey={`onboard.result.${outcome}`}
+						ns="customers"
+						values={{ reference: result.customer_reference, matches }}
+						components={{ strong: <strong /> }}
+					/>
 				</span>
-				<button
-					type="button"
-					onClick={onDismiss}
-					className="btn btn-secondary btn-sm"
-				>
-					{t("onboard.result.dismiss")}
-				</button>
+				{screeningWords(view, t).details.map((detail) => (
+					<p key={detail} className="screening-detail">
+						{detail}
+					</p>
+				))}
 			</div>
+			<button
+				type="button"
+				onClick={onDismiss}
+				className="btn btn-secondary btn-sm"
+			>
+				{t("onboard.result.dismiss")}
+			</button>
 		</div>
 	);
 }

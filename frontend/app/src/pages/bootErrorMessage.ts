@@ -40,8 +40,11 @@ function engineCodeOf(error: unknown): string {
 }
 
 const TIMEOUT_TEXT = /timeout|timed out/i;
+// The last two are what a page without a connection gets from the engine when it
+// asks for a list: the file that loads lists could not be fetched (a browser
+// gives that failure no message), or the saved copy does not have the list.
 const NETWORK_TEXT =
-	/failed to fetch|load failed|network ?error|network unreachable|unreachable/i;
+	/failed to fetch|load failed|network ?error|network unreachable|unreachable|worker crashed: undefined|not in store/i;
 const MEMORY_TEXT =
 	/out of memory|memory\.grow|wasm(?:assembly)?\s+memory|allocation failed/i;
 
@@ -132,7 +135,8 @@ const BUNDLE_ERROR_CATALOG = {
 	"net.unreachable": {
 		...starterPack["net.unreachable"],
 		match: (raw: unknown) =>
-			httpStatusOf(raw) === undefined && NETWORK_TEXT.test(messageOf(raw)),
+			nameOf(raw) === "ListsUnreachableError" ||
+			(httpStatusOf(raw) === undefined && NETWORK_TEXT.test(messageOf(raw))),
 	},
 	"bundle.download_failed": {
 		...starterPack["bundle.download_failed"],

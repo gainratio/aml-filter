@@ -28,6 +28,15 @@ export function listName(id: string, t: Translate, title?: string): string {
 	return lookup(t, "lists", id, title ?? id);
 }
 
+/** The country or body alone ("US"), for sentences that name several lists. */
+export function listShortName(
+	id: string,
+	t: Translate,
+	title?: string,
+): string {
+	return lookup(t, "listShort", id, title ?? id);
+}
+
 /** A review status or disposition (`PENDING`, `FALSE_POSITIVE`, …) in words. */
 export function resolutionLabel(code: string, t: Translate): string {
 	return lookup(t, "status", code, code);

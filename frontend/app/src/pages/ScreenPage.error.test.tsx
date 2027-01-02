@@ -45,7 +45,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					title: "OFAC SDN",
 					version: "demo-1",
 					entitiesCount: 1,
-					fetchedAt: "2026-08-01T08:00:00Z",
+					fetchedAt: new Date().toISOString(),
 					agedFrom: "fetchedAt",
 					sourceUpdatedAt: null,
 					stale: false,
@@ -65,6 +65,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 					}
 					return Promise.resolve({
 						request_id: "clear",
+						lists_searched: { OFAC_SDN: "demo-1" },
 						list_versions_used: {},
 						execution_time_ms: 3,
 						matches: [],
@@ -111,7 +112,7 @@ describe("ScreenPage — screen rejection must not read as a clear", () => {
 		await waitFor(() => expect(screen.getByText(/No match for/)).toBeTruthy());
 
 		// Now a query the engine REJECTS mid-session. The stale clear must NOT
-		// remain, and the name must NOT read as "no sanctions match".
+		// remain, and the name must NOT read as "no match".
 		fireEvent.change(box, { target: { value: "ivan" } });
 
 		await waitFor(() => {

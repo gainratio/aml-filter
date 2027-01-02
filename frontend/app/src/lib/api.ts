@@ -243,6 +243,15 @@ export type SarActivityCategory =
 	| "STRUCTURING"
 	| "OTHER";
 
+/** What a customer's last check went through, in words, for a file. */
+export interface CheckedLists {
+	/** When the check ran; empty when nobody recorded it. */
+	readonly screened_at: string;
+	/** Each searched list with the date of the copy that was searched. */
+	readonly lists_searched: string;
+	readonly lists_not_searched: string;
+}
+
 export interface SarRecord {
 	sar_id: string;
 	filing_reference: string;
@@ -262,6 +271,8 @@ export interface SarRecord {
 	filing_officer: string;
 	contact_email: string;
 	narrative: string;
+	/** Missing on reports saved before the app recorded it. */
+	last_check?: CheckedLists;
 	created_at: string;
 	updated_at: string;
 	filed_at: string | null;
@@ -284,6 +295,7 @@ export interface CreateSarPayload {
 	filing_officer: string;
 	contact_email: string;
 	narrative: string;
+	last_check: CheckedLists;
 	status?: "DRAFT" | "FILED";
 }
 

@@ -17,12 +17,9 @@
 	},
 	"watchlists": {
 		"title": "Watchlists",
-		"description": "Which sanctions lists to check. If you turn a list off, its matches disappear the next time your customers are checked.",
-		"fresh": "updated {{age}}",
-		"freshFromBundle": "in a bundle built {{age}}",
-		"stale": "Not updated for {{age}}",
-		"staleWithReason": "Not updated for {{age}} — {{reason}}",
-		"ageUnknown": "Age unknown — this list cannot say when it was last refreshed",
+		"description": "Which sanctions lists your customers are checked against. If you turn a list off, matches already found on it stay.",
+		"off_one": "The {{lists}} list is off. Your customers are not checked against it, so nobody will show as clear.",
+		"off_other": "The {{lists}} lists are off. Your customers are not checked against them, so nobody will show as clear.",
 		"entities_one": "{{count, number}} entity",
 		"entities_other": "{{count, number}} entities"
 	},

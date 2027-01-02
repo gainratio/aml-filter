@@ -104,8 +104,8 @@ Go to **`/settings`** to configure the screening run. It persists to the local S
 - **Screening sensitivity** — Strict / Balanced / Lenient. This is the global match
   threshold; Strict surfaces fewer, higher-confidence matches.
 - **Watchlists** — tick the lists to screen against (OFAC SDN, EU, UN, UK asset-freeze). A list
-  you disable drops out of future screens; its matches become `SUPPRESSED` on the next
-  rescan.
+  you turn off is left out of later checks, so no customer shows as clear while it is
+  off. Matches already found on it stay.
 - **Per-list overrides** — tighten or loosen the threshold for one list independently.
 - **Your name** — saved with each decision you record.
 - **Clear cached lists** — drops the durable signed-bundle cache; the next load

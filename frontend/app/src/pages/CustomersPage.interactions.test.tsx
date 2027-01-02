@@ -14,7 +14,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomerOnboardResponse, CustomerResponse } from "../lib/api";
 import { apiClient } from "../lib/api";
+import { publishedLists, stampOf } from "../test/lists";
 import { CustomersPage } from "./CustomersPage";
+
+/** The four lists as the page opens with them. */
+const V1 = stampOf(publishedLists("2026-12-31"));
 
 vi.mock("../lib/api", () => ({
 	apiClient: {
@@ -29,16 +33,18 @@ vi.mock("../lib/api", () => ({
 
 const mockSyncWatchlist = vi.fn();
 const mockScreenCustomer = vi.fn();
-const mockWatchlistVersion = vi.fn<() => string | null>(() => "wl-v1");
+const mockWatchlistVersion = vi.fn<() => string | null>(() => V1);
 const mockEngineBoot = vi.fn().mockResolvedValue(undefined);
 const mockFetchPublishedVersion = vi
 	.fn<() => Promise<string>>()
-	.mockResolvedValue("wl-v1");
+	.mockResolvedValue(V1);
 const mockReloadWatchlist = vi.fn().mockResolvedValue(undefined);
 vi.mock("../lib/workstation", () => ({
 	workstation: vi.fn(async () => ({
 		watchlistVersion: mockWatchlistVersion,
 		engineBoot: mockEngineBoot,
+		catalogLists: async () => publishedLists("2026-12-31"),
+		reachedWebsite: () => true,
 		fetchPublishedVersion: mockFetchPublishedVersion,
 		reloadWatchlist: mockReloadWatchlist,
 		rescan: {
@@ -49,6 +55,14 @@ vi.mock("../lib/workstation", () => ({
 }));
 
 const mockClient = vi.mocked(apiClient);
+
+// The lists above are fresh on this day, so a full check may read as clear.
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 function makeCustomer(
 	overrides: Partial<CustomerResponse> = {},
@@ -67,7 +81,7 @@ function makeCustomer(
 		screening_entity_id: "ent-1",
 		// Screened against the lists the mocked engine reports as loaded.
 		screened_at: "2026-06-06T10:00:01Z",
-		screened_list_version: "wl-v1",
+		screened_list_version: V1,
 		created_at: "2026-06-06T10:00:00Z",
 		updated_at: "2026-06-06T10:00:00Z",
 		...overrides,
@@ -125,8 +139,8 @@ describe("CustomersPage", () => {
 		vi.clearAllMocks();
 		mockClient.listCustomers.mockResolvedValue([]);
 		mockClient.listReviewMatches.mockResolvedValue([]);
-		mockWatchlistVersion.mockReturnValue("wl-v1");
-		mockFetchPublishedVersion.mockResolvedValue("wl-v1");
+		mockWatchlistVersion.mockReturnValue(V1);
+		mockFetchPublishedVersion.mockResolvedValue(V1);
 		mockReloadWatchlist.mockResolvedValue(undefined);
 	});
 
@@ -391,7 +405,7 @@ describe("CustomersPage", () => {
 			mockWatchlistVersion.mockReturnValueOnce(null);
 			mockSyncWatchlist.mockResolvedValue({
 				changed: false,
-				version: "wl-v1",
+				version: V1,
 				customersScanned: 0,
 				newHits: 0,
 				clearedHits: 0,
@@ -403,9 +417,7 @@ describe("CustomersPage", () => {
 			);
 
 			await waitFor(() => expect(mockEngineBoot).toHaveBeenCalledTimes(1));
-			await waitFor(() =>
-				expect(mockSyncWatchlist).toHaveBeenCalledWith("wl-v1"),
-			);
+			await waitFor(() => expect(mockSyncWatchlist).toHaveBeenCalledWith(V1));
 			expect(
 				await screen.findByText("The lists are already up to date."),
 			).toBeInTheDocument();

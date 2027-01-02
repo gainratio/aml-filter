@@ -19,10 +19,17 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { CacheRecovery } from "../components/CacheRecovery";
+import {
+	CoverageActions,
+	type CoverageActionsProps,
+	SearchAllButton,
+} from "../components/CoverageActions";
+import { CoverageNote } from "../components/CoverageNote";
 import { Footer } from "../components/Footer";
 import { SigningKeyNotice } from "../components/SigningKeyNotice";
+import { listAgeText, listDates, listNames } from "../lib/coverageText";
 import { formatBytes } from "../lib/formatBytes";
-import { listAge } from "../lib/listAge";
+import { type ListCoverage, listCoverage } from "../lib/listCoverage";
 import { listName } from "../lib/plainLabels";
 import {
 	type BundleCacheRecovery,
@@ -107,50 +114,6 @@ const STAGE_KEY: Readonly<Record<BootStage["kind"], string>> = {
 export const SEARCH_K = 25;
 const DEBOUNCE_MS = 180;
 
-/**
- * The age line for one list being screened against: which list, how old its
- * data is, and — when the publisher could not refresh it — why.
- *
- * WHY THIS IS ON THE PUBLIC PAGE. The boot banner ends on "The lists are genuine."
- * Readers take that as a statement about the DATA; it is only a statement about
- * the signature. A perfectly-signed three-day-old list is still three days old,
- * so each list the search covers states its own age here.
- *
- * An age that cannot be read says so. It never falls back to silence, because
- * silence next to "The lists are genuine." reads as "current".
- *
- * A list from a pre-per-list-freshness bundle (`agedFrom === "generatedAt"`) has
- * a REAL age — the bundle's build time — but no per-list refresh time, so it is
- * worded as the bundle's age rather than as "updated".
- */
-function screenedListAge(
-	list: CatalogListInfo | null,
-	label: string,
-	t: TFunction,
-): { readonly text: string; readonly stale: boolean } {
-	const age = list === null ? null : listAge(list.fetchedAt);
-	if (list === null || age === null) {
-		return { text: t("list.ageUnknown", { list: label }), stale: true };
-	}
-	if (!list.stale) {
-		const key =
-			list.agedFrom === "generatedAt" ? "list.freshFromBundle" : "list.fresh";
-		return {
-			text: t(key, { list: label, age: age.phrase }),
-			stale: false,
-		};
-	}
-	const text =
-		list.staleReason === null
-			? t("list.stale", { list: label, age: age.duration })
-			: t("list.staleWithReason", {
-					age: age.duration,
-					list: label,
-					reason: list.staleReason,
-				});
-	return { text, stale: true };
-}
-
 /** The signed catalog's lists, or `null` when it cannot be read — which the page
  * states as "age unknown", the honest answer. Never throws: a page that can
  * screen must still screen. */
@@ -174,10 +137,8 @@ function scopedLists(
 		: catalog;
 }
 
-/** Renders {@link screenedListAge}. The stale form takes `role="alert"` because
- * it appears AFTER load and changes what the result on screen means; the fresh
- * form is ordinary text, so it never competes with the boot/search live regions.
- * The ⚠ is decorative — the warning is carried by the words. */
+/** One list's name and age. It sits above the search box, so the reader has met
+ * it before any result; the result repeats it when the list is too old. */
 function ScreenedListAge({
 	list,
 	label,
@@ -187,20 +148,21 @@ function ScreenedListAge({
 	readonly label: string;
 	readonly t: TFunction;
 }) {
-	const age = screenedListAge(list, label, t);
+	const age = listAgeText(list, t);
 	return (
 		<p
 			className={
-				age.stale ? "screen-list-age screen-list-age--stale" : "screen-list-age"
+				age.outOfDate
+					? "screen-list-age screen-list-age--stale"
+					: "screen-list-age"
 			}
-			{...(age.stale ? { role: "alert" as const } : {})}
 		>
-			{age.stale && (
+			{age.outOfDate && (
 				<span aria-hidden="true" className="screen-list-age__icon">
 					⚠
 				</span>
 			)}
-			{age.text}
+			{`${label} · ${age.text}`}
 		</p>
 	);
 }
@@ -271,35 +233,36 @@ function SyncStatusLine({
 }
 
 /** Says which lists the search covers. On a phone that starts US-only, it offers
- * the one-tap switch to every list and says what that costs. */
+ * the one-tap switch to every list; once there is a result, the result does. */
 function ScopeLine({
 	catalog,
 	scope,
-	onIncludeAll,
+	offerAll,
+	onSearchAll,
 	t,
 }: {
 	readonly catalog: ReadonlyArray<CatalogListInfo> | null;
 	readonly scope: ScreenScope;
-	readonly onIncludeAll: () => void;
+	readonly offerAll: boolean;
+	readonly onSearchAll: () => void;
 	readonly t: TFunction;
 }) {
+	const lists = catalog ?? [];
 	if (scope === "us-only") {
 		return (
 			<p className="screen-scope">
 				{t("scope.usOnly")}{" "}
-				<button
-					type="button"
-					className="screen-scope__include-all"
-					onClick={onIncludeAll}
-				>
-					{catalog === null
-						? t("scope.includeAllUnknown")
-						: t("scope.includeAll", { count: catalog.length })}
-				</button>
+				{offerAll && (
+					<SearchAllButton
+						total={lists.length}
+						missing={lists.filter((list) => list.id !== US_LIST_ID)}
+						onClick={onSearchAll}
+					/>
+				)}
 			</p>
 		);
 	}
-	const names = (catalog ?? []).map((l) => listName(l.id, t, l.title));
+	const names = lists.map((l) => listName(l.id, t, l.title));
 	return (
 		<p className="screen-scope">
 			{names.length === 0
@@ -328,6 +291,8 @@ type SearchOutcome =
 	| {
 			readonly kind: "matches";
 			readonly matches: ReadonlyArray<Match>;
+			/** Id to version of every list this search went through, hit or not. */
+			readonly listsSearched: Readonly<Record<string, string>>;
 			readonly ms: number;
 			/**
 			 * The engine returned a FULL quota of `SEARCH_K` candidates, so the
@@ -376,13 +341,11 @@ export function ScreenPage() {
 	const [scope, setScope] = useState<ScreenScope>(() => initialScreenScope());
 	const scopeRef = useRef(scope);
 	scopeRef.current = scope;
-	// The signed catalog's lists. `undefined` means "not read yet" and shows
-	// nothing; `null` means "read and unavailable" and shows "age unknown". The
-	// distinction matters — flashing a stale-age warning during boot would train
-	// people to ignore the one that is real.
-	const [catalog, setCatalog] = useState<
-		ReadonlyArray<CatalogListInfo> | null | undefined
-	>(undefined);
+	// The signed catalog's lists, read before the page says it is ready; null
+	// when they could not be read, which the page shows as "age unknown".
+	const [catalog, setCatalog] = useState<ReadonlyArray<CatalogListInfo> | null>(
+		null,
+	);
 	const [syncStats, setSyncStats] = useState<BundleSyncStats | null>(null);
 	// The screen in flight, so a new query waits for it and a superseded one is
 	// skipped rather than queued (a streaming search takes seconds).
@@ -432,6 +395,31 @@ export function ScreenPage() {
 		};
 	}, [runtime]);
 
+	// The lists are loaded. Read the catalog before saying "ready": a result has
+	// to say which lists it left out from the very first search.
+	const showReady = useCallback(async () => {
+		const lists = await readCatalog(runtime);
+		if (alive.current) {
+			setEntities(runtime.engine()?.allEntities() ?? []);
+			setSyncStats(runtime.syncStats?.() ?? null);
+			setCatalog(lists);
+			setPhase({ kind: "ready" });
+		}
+	}, [runtime]);
+
+	// A verify/format/model failure aborts the load fail-closed; surface the cause
+	// so a bad signature or stalled model is diagnosable from the banner alone.
+	const showError = useCallback((error: unknown) => {
+		if (alive.current) {
+			setPhase({
+				kind: "error",
+				message: bootErrorMessage(error),
+				detail: userFacingBootError(error),
+				recovery: bundleCacheRecovery(error),
+			});
+		}
+	}, []);
+
 	// Each boot attempt has a nonce; this effect boots a nonce at most once (so
 	// StrictMode's replay never double-boots), and Retry bumps the nonce to run
 	// the boot again.
@@ -458,80 +446,40 @@ export function ScreenPage() {
 				(stage) => setPhase({ kind: "booting", stage }),
 				screenSelection(scopeRef.current),
 			)
-			.then(async () => {
-				if (!alive.current) {
-					return;
-				}
-				setEntities(runtime.engine()?.allEntities() ?? []);
-				setSyncStats(runtime.syncStats?.() ?? null);
-				setPhase({ kind: "ready" });
-				// The signed catalog already carries each list's age; read it so the
-				// page can state it. Failing to read it is NOT fatal to screening —
-				// but it must show as "age unknown", never as silence next to
-				// "The lists are genuine."
-				const lists = await readCatalog(runtime);
-				// Re-check: the await above is a second chance to unmount, and this
-				// runs after the page is already interactive.
-				if (alive.current) {
-					setCatalog(lists);
-				}
-			})
-			.catch((error: unknown) => {
-				if (!alive.current) {
-					return;
-				}
-				// A verify/format/model failure aborts the load fail-closed; surface
-				// the cause so a bad signature or stalled model is diagnosable from
-				// the banner alone.
-				setPhase({
-					kind: "error",
-					message: bootErrorMessage(error),
-					detail: userFacingBootError(error),
-					recovery: bundleCacheRecovery(error),
-				});
-			});
-	}, [runtime, bootNonce, support.supported]);
+			.then(showReady)
+			.catch(showError);
+	}, [runtime, bootNonce, support.supported, showReady, showError]);
 
 	const retryBoot = useCallback(() => {
 		// Re-arm the booting banner; bumping the nonce re-runs the boot effect for
 		// a nonce it has not booted, which calls bootstrap again (the runtime
 		// cleared its memo when the prior attempt rejected).
 		setPhase({ kind: "booting", stage: { kind: "downloading" } });
-		// Forget the previous attempt's age: re-reading it is part of re-booting.
-		setCatalog(undefined);
-		setSyncStats(null);
 		setBootNonce((n) => n + 1);
 	}, []);
 
-	// A phone's one-tap switch from US-only to every list. It rebuilds the engine
-	// over the SAME warm model with bounded streaming residency (one list's
-	// vectors resident at a time), so it never holds all four at once.
-	const includeAllLists = useCallback(() => {
-		setScope("all-lists-streaming");
-		setPhase({
-			kind: "booting",
-			stage: { kind: "verified", version: runtime.version() ?? "" },
-		});
-		runtime
-			.reload(screenSelection("all-lists-streaming"))
-			.then(() => {
-				if (alive.current) {
-					setEntities(runtime.engine()?.allEntities() ?? []);
-					setSyncStats(runtime.syncStats?.() ?? null);
-					setPhase({ kind: "ready" });
-				}
-			})
-			.catch((error: unknown) => {
-				if (alive.current) {
-					setPhase({
-						kind: "error",
-						message: bootErrorMessage(error),
-						detail: userFacingBootError(error),
-						recovery: bundleCacheRecovery(error),
-					});
-				}
-			});
-	}, [runtime]);
+	// Load the lists again over the same warm model: every list on a phone (with
+	// one list's vectors in memory at a time), or a newer copy of the same ones.
+	// The scope moves only once that worked, so a phone that goes offline half way
+	// can still go back to the US list it has.
+	const reloadLists = useCallback(
+		(next: ScreenScope) => {
+			setPhase({ kind: "booting", stage: { kind: "downloading" } });
+			setSearch(null);
+			runtime
+				.reload(screenSelection(next))
+				.then(() => {
+					setScope(next);
+					return showReady();
+				})
+				.catch(showError);
+		},
+		[runtime, showReady, showError],
+	);
+	const searchAllLists = useCallback(
+		() => reloadLists("all-lists-streaming"),
+		[reloadLists],
+	);
 
 	const runSearch = useCallback(
 		async (text: string, dobIso: string) => {
@@ -567,6 +515,7 @@ export function ScreenPage() {
 					setSearch({
 						kind: "matches",
 						matches,
+						listsSearched: result.lists_searched,
 						ms: result.execution_time_ms,
 						capped: result.matches.length === SEARCH_K,
 					});
@@ -610,16 +559,17 @@ export function ScreenPage() {
 
 			<BootBanner
 				phase={phase}
-				onRetry={scope === "all-lists-streaming" ? includeAllLists : retryBoot}
+				onRetry={retryBoot}
 				onClearCache={() => runtime.clearListCache()}
 			/>
 
-			{phase.kind === "ready" && catalog !== undefined && (
+			{phase.kind === "ready" && (
 				<>
 					<ScopeLine
 						catalog={catalog}
 						scope={scope}
-						onIncludeAll={includeAllLists}
+						offerAll={query.trim().length === 0}
+						onSearchAll={searchAllLists}
 						t={t}
 					/>
 					<ListAges catalog={catalog} scope={scope} t={t} />
@@ -678,6 +628,10 @@ export function ScreenPage() {
 					entities={entities}
 					search={search}
 					level={LEVEL[strictness]}
+					catalog={catalog}
+					reachedWebsite={syncStats?.reachedServer !== false}
+					onSearchAll={searchAllLists}
+					onLookForNewer={() => reloadLists(scope)}
 				/>
 			)}
 			<Footer />
@@ -886,17 +840,25 @@ function stageMessage(stage: BootStage, t: TFunction): string {
 	return t(STAGE_KEY[stage.kind]);
 }
 
+/** What a result needs to offer a way out of a partial or outdated search. */
+type NoteActions = Omit<CoverageActionsProps, "coverage">;
+
+interface ResultsProps extends NoteActions {
+	readonly query: string;
+	readonly entities: ReadonlyArray<Entity>;
+	readonly search: SearchOutcome | null;
+	readonly level: StrictnessLevel;
+	readonly catalog: ReadonlyArray<CatalogListInfo> | null;
+}
+
 function Results({
 	query,
 	entities,
 	search,
 	level,
-}: {
-	readonly query: string;
-	readonly entities: ReadonlyArray<Entity>;
-	readonly search: SearchOutcome | null;
-	readonly level: StrictnessLevel;
-}) {
+	catalog,
+	...noteActions
+}: ResultsProps) {
 	const { t } = useTranslation("screen");
 	// Empty box → browse the whole list (a directory, no scores).
 	if (query.length === 0) {
@@ -918,13 +880,7 @@ function Results({
 			</div>
 		);
 	}
-	if (search.matches.length === 0) {
-		return (
-			<div className="screen-results screen-results--clear" aria-live="polite">
-				{t("results.noMatch", { query, ms: search.ms })}
-			</div>
-		);
-	}
+	const coverage = listCoverage(search.listsSearched, catalog);
 	// Matches at/above the level's display line lead as primary cards. Balanced
 	// discloses a weaker candidate only when an exact published-name token makes
 	// it independently actionable; unqualified nearest-neighbour noise is not
@@ -938,7 +894,15 @@ function Results({
 	const levelLabel = t(`strictness.levels.${level.level}`);
 	return (
 		<section className="screen-results" aria-live="polite">
-			{primary.length > 0 ? (
+			{primary.length === 0 ? (
+				<NoMatch
+					query={query}
+					level={level}
+					coverage={coverage}
+					weakerFound={search.matches.length > 0}
+					{...noteActions}
+				/>
+			) : (
 				<>
 					<p className="screen-results__count">
 						{t("results.matchCount", {
@@ -948,6 +912,9 @@ function Results({
 							ms: search.ms,
 						})}
 					</p>
+					<CoverageNote coverage={coverage}>
+						<CoverageActions coverage={coverage} {...noteActions} />
+					</CoverageNote>
 					<ul className="screen-results__list">
 						{primary.map((match) => (
 							<DossierCard
@@ -957,17 +924,6 @@ function Results({
 						))}
 					</ul>
 				</>
-			) : (
-				// Nothing clears the primary display line. Keep this neutral rather
-				// than using the green clear treatment: qualified weak candidates may
-				// still be grouped below, and unqualified neighbours may be withheld.
-				<p className="screen-results__none">
-					{t("results.noPrimaryMatch", {
-						query,
-						level: levelLabel,
-						ms: search.ms,
-					})}
-				</p>
 			)}
 			{lowConfidence.length > 0 && (
 				<details className="screen-results__low">
@@ -1002,5 +958,57 @@ function Results({
 				</p>
 			)}
 		</section>
+	);
+}
+
+/**
+ * The answer when nothing counts as a match. It looks clear only after a search
+ * of every list, none of them out of date, that turned up nothing weaker either.
+ * Strict never looks clear, because it hides weaker matches. Any other "no match"
+ * says what is missing: a reader takes a green box for "this person is on no
+ * sanctions list".
+ */
+function NoMatch({
+	query,
+	level: { level },
+	coverage,
+	weakerFound,
+	...noteActions
+}: NoteActions & {
+	readonly query: string;
+	readonly level: StrictnessLevel;
+	readonly coverage: ListCoverage;
+	/** True when some names came close, but not close enough to count. */
+	readonly weakerFound: boolean;
+}) {
+	const { t } = useTranslation("screen");
+	const { kind, searched } = coverage;
+	const strict = level === "strict";
+	const noMatch = t(weakerFound ? "results.noStrongMatch" : "results.noMatch", {
+		query,
+		level: t(`strictness.levels.${level}`),
+		count: searched.length,
+		lists: listNames(searched, t),
+	});
+	const answer = strict ? `${noMatch} ${t("results.strictHides")}` : noMatch;
+	if (kind !== "full") {
+		return (
+			<CoverageNote
+				coverage={coverage}
+				lead={searched.length === 0 ? undefined : answer}
+			>
+				<CoverageActions coverage={coverage} {...noteActions} />
+			</CoverageNote>
+		);
+	}
+	const clear = !strict && !weakerFound;
+	return (
+		<div className={clear ? "screen-results--clear" : "screen-results__none"}>
+			<p>
+				{clear && <span aria-hidden="true">✓ </span>}
+				{answer}
+			</p>
+			<p>{t("common:coverage.listDates", { dates: listDates(searched, t) })}</p>
+		</div>
 	);
 }

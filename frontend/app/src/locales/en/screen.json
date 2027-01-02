@@ -12,16 +12,7 @@
 		"allUnknown": "Searching every list in the signed catalog.",
 		"listsLabel": "Sanctions lists",
 		"usOnly": "Searching US OFAC only on this device, to save memory.",
-		"includeAll": "Search all {{count}} lists",
-		"includeAllUnknown": "Search all lists",
 		"streamingNote": "Each search takes a few seconds on this device, because it checks the lists one at a time to save memory."
-	},
-	"list": {
-		"fresh": "{{list}} · updated {{age}}",
-		"freshFromBundle": "{{list}} · in a bundle built {{age}}",
-		"stale": "{{list}} · Not updated for {{age}}",
-		"staleWithReason": "{{list}} · Not updated for {{age}} — {{reason}}",
-		"ageUnknown": "{{list}} · Age unknown — this list cannot say when it was last refreshed"
 	},
 	"sync": {
 		"patchApplied": "Lists updated and checked · {{fetched}} parts downloaded, {{reused}} already on this device",
@@ -66,9 +57,12 @@
 		},
 		"searching": "Searching…",
 		"searchError": "The search failed, so this name was NOT cleared. {{detail}}. Edit the name to try again.",
-		"noMatch": "No match for “{{query}}” on these lists. Checked in {{ms}} ms.",
+		"noMatch_one": "No match for “{{query}}” on the {{lists}} list.",
+		"noMatch_other": "No match for “{{query}}” on the {{lists}} lists.",
+		"strictHides": "“Strict” hides weaker matches. Choose “Balanced” to see them.",
 		"matchCount": "{{n}} potential match{{suffix}} with the {{level}} setting. Checked in {{ms}} ms, in your browser.",
-		"noPrimaryMatch": "No close match for “{{query}}” with the {{level}} setting. Checked in {{ms}} ms.",
+		"noStrongMatch_one": "No close match for “{{query}}” on the {{lists}} list with the {{level}} setting.",
+		"noStrongMatch_other": "No close match for “{{query}}” on the {{lists}} lists with the {{level}} setting.",
 		"lowConfidenceCount": "{{n}} weak result{{suffix}} (below the {{level}} setting)",
 		"capped": "These are the {{n}} closest names on the lists, so a weaker match further down could be missing. Add a surname or middle name to narrow it."
 	},

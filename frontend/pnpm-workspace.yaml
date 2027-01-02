@@ -67,6 +67,13 @@ allowBuilds:
 # Pin transitive undici 7.x and 8.x to patched lines for GHSA-4qv8-2p9j-2685,
 # GHSA-f72v-6w45-q472, and GHSA-xjj6-f33q-929c (vulnerable >=7.0.0 <7.30.1 and
 # >=8.0.0 <8.12.2). wrangler>miniflare pins undici 7.x and jsdom pins undici 8.x.
+#
+# Pin transitive ws to the patched 8.23.4+ line for GHSA-8862-65x6-997w (decompression
+# keeps running after the payload limit) and GHSA-25qv-j4h4-x525 (parsing frames can
+# block the event loop); both vulnerable >=8.0.0 <8.23.4. ws reaches us only through
+# wrangler>miniflare, which pins an exact version. It is deploy tooling: visitors never
+# load it. Bounded `<9`: a floor inside the patched 8.x line, not a major upgrade.
+#
 # Keep ONE @hpcc-js/wasm-zstd copy at 1.16.2. @gainratio/browser (^0.4.1 from npm) declares
 # `^1.16.1` and its own gate runs 1.16.2; the app ships one copy of that exact
 # build instead of two (almamesh pins the same version).
@@ -79,7 +86,7 @@ overrides:
   postcss: ">=8.5.18 <9"
   nanoid: ">=3.3.17 <4"
   undici: "7.30.1"
-  ws: ">=8.23.0 <9"
+  ws: ">=8.23.4 <9"
   # Pin transitive semver to the patched 7.8.6+ line for GHSA-rfgr-cjwv-66j6
   # (moderate ReDoS in range parsing; vulnerable >=7.0.0 <7.8.6, patched
   # >=7.8.6). semver reaches us only through @huggingface/transformers' Node
