@@ -3,11 +3,11 @@
 		"eyebrow": "free · no sign-up · nothing to install",
 		"tagline": "for small businesses",
 		"title": "Check a name against the <em>sanctions lists</em>.",
-		"lede": "Governments keep lists of people and companies you may not be allowed to do business with. Type a customer's name. We check it against the US, EU, UN and UK lists and show you any close matches, and why they matched. It all happens in your browser, so nothing you type leaves your device.",
-		"audience": "Made for small businesses that have to know who they are dealing with and don't have a compliance team. A match means “look closer”, and you make the decision. This is not legal advice and not a compliance product, so don't rely on it to meet a legal obligation.",
+		"lede": "Governments keep lists of people and companies you may not be allowed to do business with. Type a customer's name. We look for it on the US, EU, UN and UK lists and show you the close matches we find. It all happens in your browser, so nothing you type leaves your device.",
+		"audience": "Made for small businesses without a compliance team. A match means “look closer”, and you decide. This is not legal advice and not a compliance product, so don't rely on it to meet a legal obligation.",
 		"ctaPrimary": "▶ Check a name now",
 		"ctaSecondary": "Check your customer list",
-		"footnote": "The first visit takes a little while: it downloads the lists and a {{modelMb}} MB program that compares names, about 80 MB in all. A phone starts with just the US list, and one tap adds the others. After that it opens in seconds. You do need to be online to open the page; there is no offline mode."
+		"footnote": "The first visit downloads about 80 MB; after that the page opens in seconds. A phone starts with just the US list, and one tap adds the others."
 	},
 	"example": {
 		"heading": "Example",
@@ -53,19 +53,19 @@
 			"body": "Many screening services ask you to send them your customers' names. Here it's the other way round: the lists come to you, and the checking happens on your device. We never see who you looked up."
 		},
 		"spelling": {
-			"title": "It finds names spelled differently",
-			"body": "The same person can be written many ways. The search also looks for names that are spelled nearly the same or sound alike, and for the other names printed on the list."
+			"title": "It looks for other spellings too",
+			"body": "The same person can be written many ways. The search also looks for names that are spelled nearly the same or sound alike, and for the other names printed on the list. No search finds every spelling, so try a name in more than one way."
 		},
 		"genuine": {
 			"title": "It won't search a bad list",
-			"body": "We rebuild the lists every day from the official ones and seal each copy. Your browser checks the seal before it searches. If something is wrong, you get an error, never a false “no match”."
+			"body": "We rebuild the lists every day from the official ones and seal each copy. Your browser checks the seal before it searches. If a copy has been changed or is damaged, you get an error instead of a result."
 		}
 	},
 	"howItWorks": {
 		"ariaLabel": "How it works",
 		"title": "How it works",
 		"steps": {
-			"open": "Open the page. Your browser downloads the lists and checks they are genuine.",
+			"open": "Open the page (you need to be online). Your browser downloads the lists and a {{modelMb}} MB program that compares names, and checks that the lists are genuine.",
 			"type": "Type a name. The app looks for close matches on the lists.",
 			"decide": "Look at any close matches and decide if it's the same person."
 		}
@@ -74,7 +74,7 @@
 		"ariaLabel": "Customer records",
 		"kicker": "have more than one name?",
 		"title": "Keep your customers and your decisions in one place",
-		"lede": "Add your customers one by one, or import a spreadsheet. Each one is checked for you. When there's a possible match, you say whether it's the same person and add a note, and the app remembers. This page flags only close matches, so if a name can be spelled in different ways, search for it too. If a list changes, your customers are checked again the next time you open the app. It's all saved in this browser only, so clearing your browser data deletes it.",
+		"lede": "Add your customers one by one or import a spreadsheet, and the app remembers what you decided about each match. If a list changes, they are checked again the next time you open the app. The customer page flags only close matches, so if a name can be spelled in different ways, search for it too. It's all saved in this browser only, so clearing your browser data deletes it.",
 		"flow": {
 			"add": "Add a customer",
 			"check": "They're checked for you",

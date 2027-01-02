@@ -6,13 +6,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
-
-- **The public pages and the app's own messages are written in plain English.** The home
-  page, its example card, the five guide pages, the search page, and every loading and
-  error message now say what happens in everyday words. The exact terms (Ed25519,
-  SHA-256, sequence numbers) are explained once, on `/trust/`.
-
 ### Fixed
 
 - **"No match" looks clear only after a check of every list, none of them out of date.**
@@ -48,6 +41,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   between alphabets; the first visit is about 80 MB in total, not 80 MB plus the model;
   a phone starts with the US list only; the UK list is the FCDO's UK Sanctions List; the
   app shows the list version, not the manifest hash, sequence and signature.
+- **The home page example shows what the app really answers.** A browser test types the
+  same made-up name into the app and compares. The old card showed a score, a "Tier 1"
+  label and signal values that the app never produced.
 
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
@@ -110,6 +106,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a real iPhone.
 
 ### Changed
+
+- **The guide pages and the app's own messages are written in plain English.** The five
+  guide pages, the search page, the match card, and every loading and error message now
+  say what happens in everyday words. The exact terms (Ed25519, SHA-256, sequence
+  numbers) are explained once, on `/trust/`.
+- **The home page is written for the owner of a small business.** It says what the app
+  does, what it costs, what it downloads and that no search finds every spelling. The page
+  title, the description, the link preview and `llms.txt` start with the same sentence, and
+  a test compares them.
 
 - **`@gainratio/errors` bumped to `^0.3.1`** (0.3.1 makes a namespaced key with no
   translation fall back to English, not the raw key).

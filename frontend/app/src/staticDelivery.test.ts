@@ -73,13 +73,6 @@ describe("static discovery artifacts", () => {
 		}
 	});
 
-	test("the crawlable copy describes a live product, never a demo", () => {
-		// The claim: the landing describes the live product truthfully. The
-		// pre-React HTML and llms.txt are what crawlers and answer engines read.
-		expect(readAppFile("index.html")).not.toMatch(/\bdemo(nstration)?\b/i);
-		expect(readPublicFile("llms.txt")).not.toMatch(/\bdemo(nstration)?\b/i);
-	});
-
 	test("the front page explains itself without jargon", () => {
 		// The reader is a small-business owner, not an engineer. Exact terms belong
 		// on /trust and in the docs, where they are explained.
@@ -87,6 +80,22 @@ describe("static discovery artifacts", () => {
 		expect(frontPage).not.toMatch(
 			/ed25519|sha-?256|content-addressed|fail-closed|egress|backend|SaaS|delta|chunk|in-tab|local-first|KYC tier/i,
 		);
+	});
+
+	test("the front page never says that a result can be relied on", () => {
+		// "No match" can be wrong: a name can be spelled in a way no search finds.
+		const frontPage = `${parseHtml("index.html").querySelector("#root")?.textContent} ${readAppFile("src/locales/en/landing.json")}`;
+		expect(frontPage).not.toMatch(
+			/never (a |miss|wrong|show)|(?<!no search )finds every|guarantee|always finds|all clear/i,
+		);
+		expect(frontPage).toMatch(/no search finds every spelling/i);
+	});
+
+	test("the crawlable copy describes a live product, never a demo", () => {
+		// The claim: the landing describes the live product truthfully. The
+		// pre-React HTML and llms.txt are what crawlers and answer engines read.
+		expect(readAppFile("index.html")).not.toMatch(/\bdemo(nstration)?\b/i);
+		expect(readPublicFile("llms.txt")).not.toMatch(/\bdemo(nstration)?\b/i);
 	});
 
 	test("the root document publishes Open Graph, Twitter, and JSON-LD metadata", () => {

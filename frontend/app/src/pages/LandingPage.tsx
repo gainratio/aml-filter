@@ -326,7 +326,7 @@ function HowItWorks() {
 					<li key={step.n} className="landing__step-item">
 						<span className="landing__step">
 							<b>{step.n}</b>
-							{t(step.labelKey)}
+							{t(step.labelKey, { modelMb: DEMO_STATS.modelSizeMb })}
 						</span>
 						{i < STEPS.length - 1 ? (
 							<span className="landing__arrow" aria-hidden="true">
@@ -376,7 +376,7 @@ export function LandingPage({
 } = {}) {
 	const lists = useLiveCatalog(catalogSource);
 	return (
-		<main className="landing">
+		<div className="landing">
 			<div className="landing__wrap">
 				<Hero />
 				<MetricsBand lists={lists} />
@@ -385,6 +385,6 @@ export function LandingPage({
 				<CustomerRecords />
 				<Footer />
 			</div>
-		</main>
+		</div>
 	);
 }
