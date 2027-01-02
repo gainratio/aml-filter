@@ -356,6 +356,7 @@ code {
 }
 .match-card__signals {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.2rem;
 	margin: 0.5rem 0;
 	font-size: 0.82rem;
@@ -366,11 +367,12 @@ code {
 }
 .match-card__signal dt {
 	color: #64748b;
-	flex: none;
-	width: 11.5rem;
+	flex: 0 0 min(11.5rem, 45%);
 }
 .match-card__signal dd {
 	color: #1e293b;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 /* Retrieval provenance: context beside the evidence, never a score term. */
 .match-card__scale,
@@ -412,8 +414,12 @@ code {
 }
 .receipt-panel {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.4rem;
 	margin: 0.5rem 0;
+}
+.receipt-panel .receipt-status {
+	justify-self: start;
 }
 .receipt-panel__meta {
 	display: grid;

@@ -389,7 +389,7 @@ describe("DossierCard receipt panel", () => {
 		// Envelope metadata comes from the receipt-ui panel itself.
 		expect(panel?.textContent).toContain("Ed25519");
 		// The sealed subject renders through the card's payload renderer.
-		expect(screen.getByText("score")).toBeTruthy();
+		expect(screen.getByText("Score")).toBeTruthy();
 		expect(panel?.textContent).toContain(
 			String(match.score_receipt?.payload.score),
 		);

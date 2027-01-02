@@ -122,7 +122,7 @@ test("seals → displays → verifies a score receipt in-browser; a reset key fa
 		"true",
 	);
 	await expect(panel).toContainText("Ed25519");
-	await expect(panel).toContainText("input fingerprint");
+	await expect(panel).toContainText("Input fingerprint");
 
 	// The key lives in SQLite on OPFS (no "temporary key" notice), and nothing
 	// was written to localStorage.

@@ -91,12 +91,12 @@
 		},
 		"receipt": {
 			"summary": "Score proof",
-			"sealedScore": "score",
-			"engine": "engine version",
-			"watchlist": "list version",
-			"inputs": "input fingerprint",
-			"assayMethod": "scoring method",
-			"assayInputs": "scoring input fingerprint",
+			"sealedScore": "Score",
+			"engine": "Engine version",
+			"watchlist": "List version",
+			"inputs": "Input fingerprint",
+			"assayMethod": "Scoring method",
+			"assayInputs": "Scoring input fingerprint",
 			"status": {
 				"pending": "Checking score proof…",
 				"unavailable": "Score proof can't be checked here",
