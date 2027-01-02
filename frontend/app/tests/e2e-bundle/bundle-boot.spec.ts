@@ -122,8 +122,12 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	await expect(dobCard).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
 	await expect(dobCard).toContainText("1971-03-14");
 	await expect(
-		// The signal is labelled in plain words; the code stays `dob_match`.
-		dobCard.locator(".match-card__signal dt", { hasText: /date of birth/i }),
+		// The signal is labelled in plain words; the code stays `dob_match`. The score
+		// proof lists the same signals again as soon as its key is read: leave it out.
+		dobCard.locator(
+			"details:not(.match-card__receipt) .match-card__signal dt",
+			{ hasText: /date of birth/i },
+		),
 	).toHaveCount(1, { timeout: RESULT_TIMEOUT_MS });
 
 	// --- negative: nonsense yields a clean no-match ---
