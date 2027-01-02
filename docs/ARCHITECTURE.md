@@ -327,7 +327,7 @@ the search page, the customer rows, the review board and every exported file:
 | had no list to search, because all are turned off | "No list was searched." |
 | did not record its lists (older records) | "We don't know which lists this was checked against. Check again." |
 | was made by an older rule for names, or never happened | "Not checked yet the way we compare names now." |
-| found more than one check can show | "20 to review, then 25 more" |
+| found more than one check can show | "20 to review, then 38 more" |
 | is still running | "Checking" |
 
 Each check stamps the customer with the lists it went through and their versions

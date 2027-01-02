@@ -45,9 +45,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   longer name ("Maduro"). Of 800 made-up ordinary names, 104 raise an alert, up from 81.
   Reversed test contract: a high floor no longer hides a name typed exactly as listed.
 - **A customer row says when there are more matches than it shows.** One check shows 20,
-  and 45 listed names hold "Mohammad Ali"; the other 25 were dropped without a word.
-  Listed names with every typed word now come first, the row reads "20 to review, then
-  25 more", and the next check brings the next ones. It is green when none are left.
+  and "Mohammad Ali" has 58; the other 38 were dropped without a word. Listed names with
+  every typed word now come first, the row reads "20 to review, then 38 more", and the
+  next check brings the next ones. It is green when none are left.
 - **Everybody an older version checked is checked again, once.** Opening Customers or
   Review starts it, the app says why and what it found, and decisions already made stay.
   While it runs, rows read "Checking" and none is green before its own check is done. A
