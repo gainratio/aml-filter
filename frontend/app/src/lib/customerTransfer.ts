@@ -159,15 +159,11 @@ function excerpt(value: string): string {
 		: value;
 }
 
-/** What is wrong with the fields of a row, one sentence each. */
-function problemsIn(fields: Fields, dateOrder: DateOrder | null): string[] {
-	const { customer_reference: reference, name, country, dob } = fields;
-	const original = rereadName(name);
-	const checks: ReadonlyArray<readonly [wrong: boolean, sentence: string]> = [
-		[
-			Object.values(fields).some((value) => value.length > MAX_CELL_CHARS),
-			`One cell in this row is longer than ${MAX_CELL_CHARS.toLocaleString("en-US")} characters.`,
-		],
+/** Something to look for in a row, and the sentence for when it is there. */
+type Check = readonly [wrong: boolean, sentence: string];
+
+function referenceChecks(reference: string): ReadonlyArray<Check> {
+	return [
 		[reference === "", "The reference is missing."],
 		[
 			reference.length > MAX_REFERENCE_CHARS,
@@ -177,6 +173,12 @@ function problemsIn(fields: Fields, dateOrder: DateOrder | null): string[] {
 			SHORTENED_NUMBER.test(reference),
 			`The spreadsheet shortened this reference to ${reference}, so its digits are lost. Format the column as text, enter the reference again and save the file.`,
 		],
+	];
+}
+
+function nameChecks(name: string): ReadonlyArray<Check> {
+	const original = rereadName(name);
+	return [
 		[name === "", "The name is missing."],
 		[
 			name.length > MAX_NAME_CHARS,
@@ -190,6 +192,19 @@ function problemsIn(fields: Fields, dateOrder: DateOrder | null): string[] {
 			original === null && hasLostLetter(name),
 			"This name has a question mark or an unreadable sign where a letter should be. Correct the name in the file, or add this customer by hand.",
 		],
+	];
+}
+
+/** What is wrong with the fields of a row, one sentence each. */
+function problemsIn(fields: Fields, dateOrder: DateOrder | null): string[] {
+	const { customer_reference, name, country, dob } = fields;
+	const checks: ReadonlyArray<Check> = [
+		[
+			Object.values(fields).some((value) => value.length > MAX_CELL_CHARS),
+			`One cell in this row is longer than ${MAX_CELL_CHARS.toLocaleString("en-US")} characters.`,
+		],
+		...referenceChecks(customer_reference),
+		...nameChecks(name),
 		[
 			country !== "" && !/^[A-Z]{2}$/i.test(country),
 			`“${excerpt(country)}” is not a two-letter country code such as US.`,
