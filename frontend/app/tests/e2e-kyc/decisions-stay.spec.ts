@@ -33,6 +33,12 @@ function matchOf(page: Page, reference: string): Locator {
 	return page.locator("tbody tr", { hasText: reference });
 }
 
+/** The saved decision. A strong match has a red badge of its own, and the words
+ * are in the list of choices too, so neither of those proves a decision. */
+function confirmedBadge(match: Locator): Locator {
+	return match.locator(".badge", { hasText: /^Confirmed match$/ });
+}
+
 /** Save a customer, wait for the match, and confirm it with a note. */
 async function confirmMatch(page: Page, name: string): Promise<Locator> {
 	const row = await saveCustomer(page, REFERENCE, name);
@@ -42,7 +48,7 @@ async function confirmMatch(page: Page, name: string): Promise<Locator> {
 	await match.getByRole("combobox").selectOption("TRUE_POSITIVE");
 	await match.getByLabel(`Notes for ${REFERENCE}`).fill(NOTE);
 	await match.locator("button.btn-primary").click();
-	await expect(match.locator(".badge-danger").first()).toBeVisible();
+	await expect(confirmedBadge(match)).toBeVisible();
 	return row;
 }
 
@@ -58,7 +64,7 @@ async function saveDraftReport(page: Page): Promise<void> {
 async function expectConfirmedOnReview(page: Page): Promise<Locator> {
 	await goTo(page, "Review");
 	const match = matchOf(page, REFERENCE);
-	await expect(match).toContainText("Confirmed match");
+	await expect(confirmedBadge(match)).toBeVisible();
 	await expect(match).toContainText("Avery Analyst");
 	await expect(match).toContainText(NOTE);
 	return match;

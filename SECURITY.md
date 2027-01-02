@@ -1,12 +1,7 @@
 # Security Policy
 
-aml-filter is a **signing- and verification-adjacent** app: it pins an Ed25519 trust key,
-verifies signed, content-addressed watchlist bundles **fail-closed** in the browser tab
-before any list is trusted, and does all customer screening locally with no server in the
-path. We treat cryptographic and supply-chain issues with the seriousness that posture
-demands. If a verification, signature, content-addressing, or trust-pinning path can be
-bypassed, weakened, or made to silently accept tampered or unsigned watchlist data, that is
-a high-severity bug.
+AML-Filter checks a signature on every list before it uses it. A way around that check is a
+serious bug. So is anything that sends a customer's name out of the browser.
 
 ## Reporting a vulnerability
 
@@ -31,7 +26,7 @@ notes unless you prefer to remain anonymous.
 
 ## Supported versions
 
-aml-filter is an engineering-portfolio demo. Security fixes land on `main` and ship in the
+AML-Filter is a software demonstration. Security fixes land on `main` and ship in the
 next release. We support the **latest released version**; please upgrade to it before
 reporting, in case the issue is already fixed.
 

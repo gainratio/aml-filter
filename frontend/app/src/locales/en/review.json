@@ -181,6 +181,7 @@
 		"exportJsonAria": "Export FinCEN JSON for {{ref}}",
 		"finalize": "Submit SAR",
 		"finalizeAria": "Submit draft SAR {{ref}}",
+		"madeUpSender": "An earlier version filled in a business or an email address that doesn't exist. Write this report again from its match, with your own.",
 		"toggleNarrative": "Dossier",
 		"toggleNarrativeAria": "Inspect narrative for {{ref}}"
 	}

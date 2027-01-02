@@ -1,16 +1,18 @@
-# Signed Watchlist Format (the bundle wire contract)
+# How the lists are packed, signed and checked
 
-**TL;DR** — the app downloads its sanctions lists as a single **signed,
-content-addressed bundle** served as plain static files (any host/CDN, no backend).
-Trust is end-to-end via Ed25519: a tiny **signed pointer** names a **content-hashed
-manifest**, the manifest lists every file as **content-hashed chunks**, and the
-browser delta-syncs + verifies all of it **fail-closed** in a Web Worker before a
-single byte is parsed. This document is the single source of truth for that artifact.
+This page describes the files that the app downloads when it loads the sanctions lists. You need it
+to publish your own lists, or to check ours.
+
+The lists are split into small parts, so an update downloads only the parts that changed. A short
+signed file, `latest`, names a **manifest**, and the manifest names every part by the hash of its
+content. The browser checks the Ed25519 signature and every hash in a Web Worker before it reads
+any of it, and stops with an error if one is wrong. The files are static, so any web host can serve
+them. This page is the single source of truth for the format.
 
 The legacy flat JSON wire (`watchlist.json` / `catalog.json` + detached `.sig`,
 fetched directly) has been **retired** as a distribution path — the app no longer
-fetches it. (The publisher's single-list `publish` CLI still *emits* that flat 4-file
-set for the OFAC GitHub Action; see [Legacy](#legacy-the-flat-json-wire-retired).)
+fetches it. (The publisher's single-list `publish` command can still write those four
+files, but nothing in our release uses it; see [Legacy](#legacy-the-flat-json-wire-retired).)
 
 ## Distribution layout (served as static assets)
 
@@ -18,7 +20,7 @@ set for the OFAC GitHub Action; see [Legacy](#legacy-the-flat-json-wire-retired)
 bundle/origin/
   latest                        # the signed VersionPointer (JSON) — the trust anchor
   manifest/<manifest_hash>      # the content-addressed IndexManifest (JSON), named by its own sha256
-  chunk/<chunk_hash>            # one file per content-defined chunk, named by the sha256 of its plaintext
+  chunk/<chunk_hash>            # one zstd-compressed file per chunk, named by the sha256 of its uncompressed bytes
 ```
 
 The app's bundle base URL defaults to **`/bundle/origin`** (overridable with
@@ -37,8 +39,8 @@ The app's bundle base URL defaults to **`/bundle/origin`** (overridable with
    (`@gainratio/browser` `SqliteCacheStore`, with an in-memory SQLite fallback when OPFS
    cannot open and never IndexedDB) and fetches **only the missing `chunk/<hash>` files**
    — the delta sync.
-   Each chunk is verified to hash to its name, and each reassembled file is verified
-   to hash to its `file_sha256`.
+   Each chunk is decompressed and must then hash to its name, and each reassembled file
+   must hash to its `file_sha256`.
 
 Any signature or hash mismatch — over freshly fetched **or** durably cached bytes —
 aborts the load with no silent empty list.
@@ -51,12 +53,12 @@ The trust anchor: a detached Ed25519 signature over the canonical bytes of the o
 
 ```json
 {
-  "manifest_hash": "9ca69ce7455f04b585c2d9210ce72d2c6ed242c0baf72a067550484b4eb2e434",
+  "manifest_hash": "d9397a53523fdfb7a5ce3bb53d0c9118f967064cd2588b7eaee89d8dead89e6b",
   "version": "demo-1",
   "bundle_id": null,
   "channel": null,
   "sequence": 1,
-  "signature": "u9kyIPD6PLGEV6KDmZF4HTtDNbOyKCgZG8RWWfWM9BC/+cGctgZXg9zu2KmjKY4jjCbuowpxRtpxXiGsYecTDQ=="
+  "signature": "ahvcBAWDa84uaOQCbnvCN/pEjWiBGgrtAgQdcuA0PrRyWIy72bp8NBQWFjuRXSKK7bBPHbCaAdv/eZyAsZ+4Dw=="
 }
 ```
 
@@ -88,9 +90,9 @@ Authenticated by its **content hash**, not an embedded signature. Source of trut
     {
       "path": "catalog.json",
       "file_type": null,
-      "size": 655,
-      "file_sha256": "ba5248fa3d6502a9...",
-      "chunks": [{ "hash": "ba5248fa3d65...", "size": 655 }]
+      "size": 1147,
+      "file_sha256": "aba57492cee76cd3...",
+      "chunks": [{ "hash": "aba57492cee76cd3...", "size": 1147 }]
     }
     // … ofac/entities.jsonl, ofac/vectors.f32, ofac/meta.json, eu/…, un/…, uk/…
   ],
@@ -116,8 +118,9 @@ Each **`FileEntry`**:
 | `file_sha256` | bare hex sha256 of the whole reassembled file (verified after reassembly) |
 | `chunks[]` | ordered `ChunkRef`s; reassembly = concatenation in this order |
 
-Each **`ChunkRef`** is `{ "hash": <bare hex sha256 of the chunk plaintext>, "size": <bytes> }`.
-The chunk plaintext lives at `chunk/<hash>`. Content-defined chunking means an unchanged
+Each **`ChunkRef`** is `{ "hash": <bare hex sha256 of the uncompressed chunk>, "size": <its bytes> }`.
+The file `chunk/<hash>` holds the chunk compressed with zstd, so `sha256sum` of the file itself
+doesn't give its name: run `zstd -dc` on it first. Content-defined chunking means an unchanged
 list shares its chunks across versions, so a new publish re-fetches only changed chunks.
 
 ## The materialized files (what the manifest lists)
@@ -126,8 +129,8 @@ After a verified sync the browser materializes the manifest's `files` into a wat
 catalog + per-list files, all consumed in-tab:
 
 - **`catalog.json`** — the multi-list registry: the lists the bundle carries (OFAC, EU,
-  UN, UK …), each with `id` / `title` / `version` / `entitiesCount`, and the per-list
-  slug. The catalog is the verify-before-parse entry into the lists.
+  UN, UK …), each with `id` / `title` / `version` / `entitiesCount`, the per-list slug, and
+  the four fields about its age that are explained below. The catalog is the verify-before-parse entry into the lists.
 - **`<slug>/entities.jsonl`** — one `WatchlistEntity` JSON object per line (the full
   list rows: `entity_id`, `name_canonical`, `aliases`, `dob`, `countries`,
   `risk_category`, `source_list`, `list_version`).
@@ -148,9 +151,22 @@ catalog + per-list files, all consumed in-tab:
   "generatedAt": "2026-06-19T00:00:00Z",
   "model": "Xenova/all-MiniLM-L6-v2",
   "dim": 384,
-  "entitiesCount": 3
+  "entitiesCount": 3,
+  "fetchedAt": "2026-06-19T00:00:00Z",
+  "sourceUpdatedAt": null,
+  "stale": false,
+  "staleReason": null
 }
 ```
+
+The last four fields say how old the list is:
+
+| Field | Meaning |
+|------|---------|
+| `fetchedAt` | when we read this list from its publisher |
+| `sourceUpdatedAt` | the date the publisher gives its list; `null` if it gives none |
+| `stale` | `true` if the publisher couldn't be read, so this is the copy we published before |
+| `staleReason` | why it couldn't be read; `null` if `stale` is `false` |
 
 `BundleListFiles` is the in-tab triple the engine reassembles per list:
 `{ entitiesJsonl, vectorsF32, meta }` (raw `Uint8Array` bytes of the three files above).
@@ -168,17 +184,17 @@ catalog + per-list files, all consumed in-tab:
   `frontend/app/public/public.key` (pinned, served same-origin — never from the list
   origin). The signing **private** key never lives in the repo or the app; production
   signs in CI (the `WATCHLIST_SIGNING_KEY` secret). The committed **demo** bundle is
-  signed with a clearly-labeled non-production demo key whose public half is
-  `public.key`. Build the committed demo bundle with
-  `pnpm --filter @amlfilter/publisher run build-demo-bundle`.
+  signed with a demo key whose public half is
+  [`fixtures/demo-public.key`](../frontend/packages/amlfilter-publisher/fixtures/README.md).
+  How to build that bundle is in the
+  [publisher's README](../frontend/packages/amlfilter-publisher/README.md).
 
 ## Legacy: the flat JSON wire (retired)
 
 The earlier distribution format was a directory of plain signed JSON files —
 `catalog.json(.sig)` over per-list `watchlist.json(.sig)` + `watchlist.manifest.json(.sig)`,
 each fetched and verified directly. **The browser no longer fetches this**; the bundle
-above is the only distribution path. The publisher's single-list `publish` CLI
-(`amlfilter-publish publish --in <jsonl> --version <v> --key <privkey> --out <dir>`, run
-by `.github/workflows/publish-watchlist.yml` for OFAC) still emits the flat 4-file set
-(`watchlist.json`/`.sig` + `watchlist.manifest.json`/`.sig`) as a source artifact, but it
-is not what the app loads at runtime.
+above is the only distribution path. The publisher's single-list `publish` command
+(`amlfilter-publish publish --in <jsonl> --version <v> --key <privkey> --out <dir>`) can
+still write the four files (`watchlist.json`/`.sig` + `watchlist.manifest.json`/`.sig`).
+No workflow runs it, and the app can't load what it writes.

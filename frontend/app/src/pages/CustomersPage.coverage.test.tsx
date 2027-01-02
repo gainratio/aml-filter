@@ -129,7 +129,8 @@ afterEach(() => {
 /** The screening cell of a customer's row, once the lists are known. */
 async function screeningCell(reference: string): Promise<HTMLElement> {
 	return waitFor(() => {
-		const row = screen.getByRole("cell", { name: reference }).closest("tr");
+		const name = `Quillon Obbledorf ${reference}`;
+		const row = screen.getByRole("cell", { name }).closest("tr");
 		const cell = row?.cells[1] as HTMLElement;
 		expect(cell.textContent).not.toMatch(/loading/i);
 		return cell;

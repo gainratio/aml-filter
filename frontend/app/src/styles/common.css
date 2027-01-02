@@ -465,21 +465,6 @@
 	border: 0;
 }
 
-.transfer-preview {
-	border-left: 4px solid var(--color-primary);
-}
-
-.transfer-preview h2 {
-	margin: 0;
-	font-size: 1.15rem;
-}
-
-.transfer-issues {
-	max-height: 10rem;
-	overflow: auto;
-	padding-left: 1.25rem;
-}
-
 /* ==========================================================================
    Spacing Helpers
    ========================================================================== */
@@ -845,6 +830,66 @@ textarea:focus-visible {
 .page-main h3 {
 	font-size: 1.05rem;
 	margin: 0 0 0.85rem;
+}
+
+/* What an import would do, and what it did: one column, even space between its parts. */
+.transfer-panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--spacing-lg);
+	margin-bottom: var(--spacing-xl);
+	/* A file can hold a long word without a space; it must not widen the page. */
+	overflow-wrap: anywhere;
+}
+
+.transfer-panel > *,
+.transfer-panel h2 {
+	margin: 0;
+}
+
+.transfer-panel > button {
+	justify-self: start;
+}
+
+.transfer-panel ul {
+	padding-left: 1.25rem;
+}
+
+/* A file can have thousands of rows with something wrong in them. */
+.transfer-rows {
+	max-height: 18rem;
+	overflow-y: auto;
+}
+
+.transfer-rows:focus-visible {
+	outline: 3px solid rgba(15, 118, 110, 0.28);
+	outline-offset: 3px;
+}
+
+.transfer-names {
+	font-weight: 600;
+}
+
+.transfer-question {
+	border: 0;
+}
+
+.transfer-answers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-sm) var(--spacing-xl);
+}
+
+.transfer-answers label {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-sm);
+	min-height: 2.75rem;
+	cursor: pointer;
+}
+
+.transfer-answers input {
+	accent-color: var(--color-primary);
 }
 
 .card > h2:first-child,
@@ -1588,6 +1633,16 @@ form.card.card-muted:has(#customer-reference) .form-grid:has(#customer-dob) {
 	min-width: 0;
 }
 
+/* The name first, the reference under it. A long name wraps. */
+.customer-identity {
+	min-width: 10rem;
+	overflow-wrap: anywhere;
+}
+
+.customer-identity__name {
+	font-weight: 600;
+}
+
 .customer-row-actions {
 	display: inline-flex;
 	gap: var(--spacing-sm);
@@ -1883,6 +1938,12 @@ form.card.card-muted:has(#customer-reference) .form-grid:has(#customer-dob) {
 	justify-content: flex-end;
 	gap: 0.4rem;
 	flex-wrap: nowrap;
+}
+
+.sar-made-up {
+	width: 16rem;
+	font-size: 0.875rem;
+	text-align: left;
 }
 
 .table tbody tr.review-evidence-row,

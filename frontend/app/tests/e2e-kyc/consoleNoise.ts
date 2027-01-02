@@ -7,13 +7,17 @@
  * access handles. The worker retries that contention (up to 8 attempts) and opens
  * the index, but sqlite-wasm logs each failed attempt through `printErr`, which
  * the worker routes to console.error. Those two lines are excused for an
- * `edgeproc-vector-<32 hex>` pool only; the journey separately asserts the
+ * `edgeproc-vector-<32 hex>` pool; the journey separately asserts the
  * in-memory fallback notice never appeared, so a pool that really failed to open
  * still fails the test. The real fix (don't log retried contention) belongs in
  * @gainratio/browser.
+ *
+ * The pool of the customer records is opened and retried the same way
+ * (@amlfilter/workstation db/acquire.ts). If it really fails to open, the page
+ * shows an error instead of what it read, and every journey reads something.
  */
 
-const POOL = "edgeproc-vector-[0-9a-f]{32}";
+const POOL = "(?:edgeproc-vector-[0-9a-f]{32}|amlfilter-workstation)";
 
 const RECOVERED_POOL_CONTENTION: ReadonlyArray<RegExp> = [
 	new RegExp(
@@ -24,7 +28,7 @@ const RECOVERED_POOL_CONTENTION: ReadonlyArray<RegExp> = [
 	),
 ];
 
-/** True only for the vector pool's retried-contention log lines. */
+/** True only for the log lines of a pool that is opened again after contention. */
 export function isRecoveredPoolContention(text: string): boolean {
 	return RECOVERED_POOL_CONTENTION.some((pattern) => pattern.test(text));
 }

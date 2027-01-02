@@ -21,7 +21,7 @@
         "id": "screening-path",
         "label": "One screening path",
         "focus": ["bundle_cache", "runtime", "embedder_worker", "screening_engine", "react_app", "analyst"],
-        "note": "One query embedding searches one in-memory SQLite database per immutable list before explainable scoring."
+        "note": "One query embedding searches one SQLite database per immutable list before explainable scoring."
       },
       {
         "id": "private-workstation",
@@ -82,8 +82,8 @@
       "id": "runtime",
       "type": "backend",
       "label": "SQLite Vector Worker",
-      "sublabel": "3.53.4 + vector 1.1.2",
-      "tag": "in memory",
+      "sublabel": "SQLite + sqlite-vector",
+      "tag": "OPFS",
       "pos": [780, 320],
       "size": [130, 72],
       "sources": [{ "path": "frontend/packages/amlfilter-browser/src/engine/vectorIndex.ts", "line": 1, "end_line": 25, "label": "SQLite vector index" }]
@@ -155,12 +155,12 @@
     {
       "dot": "emerald",
       "title": "Screen entirely in-tab",
-      "items": ["SQLite 3.53.4 + sqlite-vector 1.1.2 run in a Worker", "Each immutable list gets one disposable in-memory database"]
+      "items": ["SQLite + sqlite-vector run in a Worker", "Each immutable list gets one disposable database in OPFS"]
     },
     {
       "dot": "violet",
       "title": "Three distinct lifetimes",
-      "items": ["Public signed bundle bytes are cached durably", "Semantic indexes are rebuilt in memory per list", "Private KYC state persists in separate SQLite/OPFS"]
+      "items": ["Public signed bundle bytes are cached durably", "Semantic indexes are kept in OPFS, one per list", "Private KYC state persists in separate SQLite/OPFS"]
     }
   ]
 }

@@ -20,25 +20,36 @@ The publisher does the heavy embedding once, at publish time, in Node.
 
 ## Quickstart — regenerate the committed demo artifact
 
+You need [`uv`](https://docs.astral.sh/uv/) and a checkout of
+[edge-proc](https://github.com/gainratio/edge-proc). `EDGEPROC_DIR` says where the checkout is.
+
 ```bash
 # from frontend/
 pnpm install
-pnpm --filter @amlfilter/publisher run build-demo-bundle
+EDGEPROC_DIR=/path/to/edge-proc pnpm --filter @amlfilter/publisher run build-demo-bundle
 ```
 
-That rebuilds the deterministic demo CAS at
-`frontend/app/public/bundle/origin/`. The demo key's public half is the committed
-`frontend/app/public/public.key`, so the complete artifact verifies in-tab.
+That rebuilds the deterministic demo CAS at `frontend/app/public/bundle/origin/`. It deletes the
+old files first, so if it stops half way, `git checkout -- app/public/bundle/origin` brings them
+back. The demo key's public half is `fixtures/demo-public.key`. `pnpm dev` and `pnpm preview`
+serve it at `/public.key`, so the demo lists verify in-tab on your computer. They don't verify
+against `frontend/app/public/public.key`, which belongs to the real lists.
 
 ## Build the required live bundle
 
+This needs `uv` and edge-proc too, with its `bundles` extra:
+`uv sync --project /path/to/edge-proc --extra bundles`. The command runs in this package's
+folder, so give whole paths. All steps in order are in
+[Host your own copy](../../../docs/DEPLOY.md#build-your-copy).
+
 ```bash
-pnpm --filter @amlfilter/publisher run build-real-bundle -- \
+# from frontend/
+EDGEPROC_DIR=/path/to/edge-proc pnpm --filter @amlfilter/publisher run build-real-bundle -- \
   --version 2026-07-15 \
   --sequence 42 \
-  --key ./signing.key \
-  --out ../app/public/bundle/origin \
-  --models ../app/public/models
+  --key "$HOME/aml-filter-signing.key" \
+  --out "$PWD/app/public/bundle/origin" \
+  --models "$PWD/app/public/models"
 ```
 
 `--sequence` must be greater than the verified live signed pointer. Deployment uses
@@ -60,7 +71,7 @@ await publishWatchlist({
 	version: "2026-06-19",
 	privateKey, // Uint8Array(32)
 	outDir: "./public/watchlist",
-	embedder: createNodeEmbedder("../app/public/models"),
+	embedder: createNodeEmbedder("../../app/public/models"),
 });
 ```
 
@@ -92,13 +103,13 @@ pnpm --filter @amlfilter/publisher run test
 
 - **format** — contract keys, `dim === 384`, base64 vectors decode to
   `entities * 384` Float32 values, sorted countries, `dob[0] ?? null`, alias names.
-- **signature and bundle round-trip** — the demo key's public half equals
-  `public.key`; pointer, manifest, chunks, and materialized files verify through the
-  browser decoder, and mutation fails closed.
+- **signature and bundle round-trip** — the demo lists verify against
+  `fixtures/demo-public.key`; pointer, manifest, chunks, and materialized files verify
+  through the browser decoder, and mutation fails closed.
 - **determinism** — same input ⇒ identical bytes.
-
 - **publication safety** — required-feed fetch/count/freshness failures abort;
   sequences advance from the verified live pointer; compressed and expanded chunks
   are bounded before allocation.
 
-Tests use a deterministic fake embedder; the real model is exercised by `build-demo`.
+Tests use a deterministic fake embedder; the real model is exercised by
+`build-demo-bundle` and `embedding.parity.test.ts`.

@@ -16,7 +16,7 @@ import { expect, type Page, test } from "@playwright/test";
  *
  *   1. the cold boot requests OFAC's chunks and NOT the other lists';
  *   2. enabling EU in Settings fetches EU's chunks and re-fetches NOTHING that
- *      is already local.
+ *      is already local. Opening Settings alone fetches no list at all.
  *
  * (2) is the load-bearing one. A scoped sync that "worked" by silently
  * re-downloading everything on every selection change would pass a naive
@@ -82,6 +82,17 @@ async function waitForReady(page: Page): Promise<void> {
 	}
 }
 
+/** /settings sits behind the workstation gate: name yourself once, then the
+ * local workspace opens. Same one-time step a real first-time analyst takes. */
+async function openSettings(page: Page): Promise<void> {
+	await page.goto("/settings");
+	await expect(
+		page.getByRole("heading", { name: /welcome to the workstation/i }),
+	).toBeVisible({ timeout: 60_000 });
+	await page.locator("#analyst-name").fill("Scoped Sync Tester");
+	await page.getByRole("button", { name: /start reviewing/i }).click();
+}
+
 test("the cold boot fetches only the selected list, and enabling another tops up", async ({
 	page,
 	context,
@@ -109,14 +120,7 @@ test("the cold boot fetches only the selected list, and enabling another tops up
 	);
 	chunkUrls.length = 0;
 
-	// /settings sits behind the workstation gate: name yourself once, then the
-	// local workspace opens. Same one-time step a real first-time analyst takes.
-	await page.goto("/settings");
-	await expect(
-		page.getByRole("heading", { name: /welcome to the workstation/i }),
-	).toBeVisible({ timeout: 60_000 });
-	await page.locator("#analyst-name").fill("Scoped Sync Tester");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	await openSettings(page);
 
 	const euToggle = page.locator("#watchlist-EU_CONSOLIDATED");
 	await expect(euToggle).toBeVisible({ timeout: 30_000 });
@@ -134,23 +138,33 @@ test("the cold boot fetches only the selected list, and enabling another tops up
 		chunkUrls.map((url) => url.split("/").at(-1) ?? ""),
 	);
 	const topUpLists = listsFetched(owners, chunkUrls);
-	// EU arrives.
-	expect(topUpLists.has("eu")).toBe(true);
-	// And OFAC — everything already local — is NOT pulled again. This is the
-	// incremental claim, and it is the one that matters: a scoped sync that
-	// "worked" by re-downloading the world on every selection change would be
-	// worse than the bug it replaced.
-	expect(topUpLists.has("ofac")).toBe(false);
+	// EU arrives, and nothing else: not OFAC, which is already local, and not the
+	// lists that nobody switched on. A scoped sync that "worked" by re-downloading
+	// the world on every selection change would be worse than the bug it replaced.
+	expect([...topUpLists]).toEqual(["eu"]);
 
 	// Stated as a set property so it cannot pass by coincidence: not one chunk
 	// fetched during the cold boot is fetched a second time.
 	const refetched = [...topUpChunks].filter((hash) => coldChunks.has(hash));
 	expect(refetched).toEqual([]);
+});
 
-	// NOTE: the workstation (which /settings sits behind) defaults to screening
-	// EVERY catalog list when no selection is stored, so this step also pulls UK
-	// and UN. That is deliberate and is NOT relaxed here — narrowing what a KYC
-	// workspace screens against would silently drop matches, which is a
-	// correctness regression, not an optimisation. The /screen cold path
-	// asserted above is the one this change is about.
+test("opening Settings first shows every list and downloads none", async ({
+	page,
+	context,
+}) => {
+	const chunkUrls: string[] = [];
+	await context.route("**/bundle/origin/chunk/**", async (route) => {
+		chunkUrls.push(route.request().url());
+		await route.continue();
+	});
+
+	await openSettings(page);
+
+	// The page has read the catalog by now, so a download would be under way.
+	await expect(page.locator("#watchlist-UN_CONSOLIDATED")).toBeVisible({
+		timeout: READY_TIMEOUT_MS,
+	});
+	const lists = listsFetched(await chunkOwners(page), chunkUrls);
+	expect([...lists]).toEqual(["(root)"]);
 });

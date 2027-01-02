@@ -422,9 +422,9 @@ describe("ReviewBoardPage", () => {
 			activity_category: "SANCTIONS_HIT",
 			suspicious_amount_usd: "50000.00",
 			activity_start_date: "2026-06-06",
-			institution_name: "GainRatio Compliance Ops",
+			institution_name: "Corner Shop Ltd",
 			filing_officer: "Avery Analyst",
-			contact_email: "compliance@institution.example",
+			contact_email: "avery@corner.example",
 			narrative:
 				"1. WHO: Customer Viktor Veksel matched against Veksel Viktor on US OFAC.",
 			created_at: "2026-06-06T10:05:00Z",
@@ -451,8 +451,14 @@ describe("ReviewBoardPage", () => {
 		).toBeNull();
 
 		fireEvent.click(fileSarBtn);
+		fireEvent.change(screen.getByLabelText(/institution name/i), {
+			target: { value: "Corner Shop Ltd" },
+		});
 		fireEvent.change(screen.getByLabelText(/compliance officer/i), {
 			target: { value: "Avery Analyst" },
+		});
+		fireEvent.change(screen.getByLabelText(/compliance contact email/i), {
+			target: { value: "avery@corner.example" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: /submit sar/i }));
 
@@ -461,7 +467,9 @@ describe("ReviewBoardPage", () => {
 				expect.objectContaining({
 					match_id: "m-strong",
 					customer_reference: "R-STRONG",
+					institution_name: "Corner Shop Ltd",
 					filing_officer: "Avery Analyst",
+					contact_email: "avery@corner.example",
 					status: "FILED",
 				}),
 			),
@@ -504,9 +512,9 @@ describe("ReviewBoardPage", () => {
 			activity_category: "SANCTIONS_HIT",
 			suspicious_amount_usd: "50000.00",
 			activity_start_date: "2026-06-06",
-			institution_name: "GainRatio Compliance Ops",
+			institution_name: "Corner Shop Ltd",
 			filing_officer: "Avery Analyst",
-			contact_email: "compliance@institution.example",
+			contact_email: "avery@corner.example",
 			narrative:
 				"1. WHO: Customer Viktor Veksel matched against Veksel Viktor on US OFAC.",
 			created_at: "2026-06-06T10:05:00Z",

@@ -310,9 +310,9 @@ describe("LocalApiClient slice methods", () => {
 			source_list: "DEMO_SDN",
 			match_score: 0.91,
 			activity_category: "SANCTIONS_HIT",
-			institution_name: "GainRatio Compliance Ops",
+			institution_name: "Corner Shop Ltd",
 			filing_officer: "Avery Analyst",
-			contact_email: "compliance@institution.example",
+			contact_email: "avery@corner.example",
 			narrative:
 				"1. WHO: Customer Ann matched against Ivan Fakovich on DEMO_SDN at 91.0%.",
 			last_check: {

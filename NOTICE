@@ -3,61 +3,101 @@ Copyright (c) 2026 Harish Seshadri
 Licensed under the MIT License (see LICENSE).
 
 ================================================================================
-Third-party data attribution
+Where the sanctions lists come from
 ================================================================================
 
-aml-filter screens names against the OFAC SDN (Specially Designated Nationals
-and Blocked Persons) list.
+The MIT license covers our code, not the lists. Each list belongs to its
+publisher, under the publisher's own terms.
 
-    Specially Designated Nationals and Blocked Persons List (SDN List)
-    Designated by:
-             U.S. Department of the Treasury,
-             Office of Foreign Assets Control (OFAC)
-             https://ofac.treasury.gov
-             https://sanctionslist.ofac.treasury.gov
-    Records obtained from:
-             Consolidated Screening List (CSL),
-             U.S. Department of Commerce,
-             International Trade Administration
-             https://data.trade.gov/downloadable_consolidated_screening_list/v1/
-             (only the rows whose `source` is
-              "Specially Designated Nationals (SDN) - Treasury Department")
-    Non-Latin aliases obtained from:
-             OFAC's own SDN_ADVANCED.XML, retrieved through a public mirror
-             (https://data.opensanctions.org/datasets/latest/us_ofac_sdn/),
-             joined to the records above on the OFAC entity number.
-             The bytes are Treasury's; the mirror is transport only.
-    Status:  Work of the U.S. Government, in the public domain
-             (not subject to copyright in the United States).
+aml-filter.com serves its own copy of the four lists below. Every day it reads
+them from the addresses given here and builds its own files, which are signed
+with our key. Those files are not the official lists:
 
-TWO SOURCES, TWO TRUST PROPERTIES — stated plainly because they are not the
-same. Every RECORD (who is designated, and every field) comes from CSL, a U.S.
-Government publication with no third party in the chain. Additional ALIAS
-STRINGS in non-Latin scripts come from Treasury's own published XML retrieved
-via a mirror, which is a weaker chain — so it is confined to aliases and can
-never add, remove or alter a record.
+  - For each entry they hold the name, the other names, one date of birth, the
+    countries and the entry's number on the official list. The rest, such as
+    addresses and passport numbers, is left out.
+  - They can be older than the official list, and then they miss people who were
+    added since. If a list can't be read, the last copy stays, and the app says
+    how old it is.
+  - No publisher has checked or approved them, or aml-filter.
 
-Why the records come via CSL rather than OFAC's own export: since 2026-07-30
-Treasury's sanctions-list service answers an automated request with either HTTP
-403 or a JavaScript bot-challenge, so a build can no longer read it. The two
-publications were cross-checked on 2026-07-30: 19,181 SDN records on each side,
-with entity numbers agreeing 19,181/19,181.
+Always compare a match with the official list.
 
-Why the aliases are enriched at all: CSL publishes names in Latin script only,
-and the matching engine preserves script rather than transliterating, so without
-this a Cyrillic, Arabic or CJK query could never match. The enrichment adds
-5,677 such aliases across 4,751 records (Cyrillic 3,675, Arabic 1,404, CJK 583,
-Greek/Armenian/Hebrew/Georgian 15).
+1. UNITED STATES: Specially Designated Nationals and Blocked Persons List (SDN)
 
-If the alias mirror is unreachable at build time the bundle is published with
-CSL's Latin-script names only, and the build says so — a reduced-coverage bundle
-is never presented as a complete one.
+    Publisher:  U.S. Department of the Treasury,
+                Office of Foreign Assets Control (OFAC)
+                https://ofac.treasury.gov
+                https://sanctionslist.ofac.treas.gov
+    Read from:  the Consolidated Screening List (CSL) of the
+                U.S. Department of Commerce, International Trade Administration
+                https://data.trade.gov/downloadable_consolidated_screening_list/v1/
+                (only the rows whose `source` is
+                 "Specially Designated Nationals (SDN) - Treasury Department")
+    Names in other alphabets, read from:
+                OFAC's own SDN_ADVANCED.XML, in the copy that OpenSanctions keeps
+                https://data.opensanctions.org/datasets/latest/us_ofac_sdn/source.xml
+    Terms:      Work of the U.S. Government, not subject to copyright in the
+                United States.
+                https://developer.trade.gov/terms-of-service
+                This product uses the International Trade Administration's Data
+                API but is not endorsed or certified by the International Trade
+                Administration.
 
-aml-filter does NOT bundle or redistribute the SDN list. The list is not
-included in this repository; it is fetched at build time and ingested locally.
-Always screen against the current official list — the SDN list changes
-frequently, and a stale copy can miss or mis-match. OFAC's own publication
-remains the authoritative reference for confirming any individual match.
+    The two sources are not equally strong. Every entry, and everything we say
+    about it, comes from the CSL, which the U.S. Government publishes itself.
+    The copy of OFAC's file passes through somebody else's website and can be
+    older, so it may only add other names to an entry. It can never add, remove
+    or change an entry. If the copy can't be read, the US list goes out with the
+    names in Latin letters only, and the build says so.
+
+    Why a second source: the CSL has names in Latin letters only, and the app
+    doesn't turn one alphabet into another. Without the second source, a name
+    typed in Cyrillic, Arabic or Chinese letters would never be found on the US
+    list.
+
+    Why not OFAC's own file for everything: since 2026-07-30 the Treasury's
+    website turns away programs that ask for it (HTTP 403, or a test that only a
+    browser can pass). That day we compared the two: 19,181 entries on each side,
+    with the same numbers.
+
+2. EUROPEAN UNION: Consolidated list of persons, groups and entities subject to
+   EU financial sanctions
+
+    Publisher:  European Commission, Directorate-General for Financial Stability,
+                Financial Services and Capital Markets Union (DG FISMA)
+                https://data.europa.eu/data/datasets/consolidated-list-of-persons-groups-and-entities-subject-to-eu-financial-sanctions
+    Read from:  the "Consolidated Financial Sanctions File 1.1" (XML) on
+                https://webgate.ec.europa.eu/fsd/fsf
+                If that server doesn't answer, the copy that OpenSanctions keeps:
+                https://data.opensanctions.org/datasets/latest/eu_fsf/source.xml
+    Terms:      Commission Decision 2011/833/EU on the reuse of Commission
+                documents: name the source and don't distort the meaning. The
+                Commission isn't liable for anything that follows from the reuse.
+                http://data.europa.eu/eli/dec/2011/833/oj
+                Only the Official Journal of the European Union is authentic.
+
+3. UNITED NATIONS: Security Council Consolidated List
+
+    Publisher:  United Nations Security Council
+                https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list
+    Read from:  https://scsanctions.un.org/resources/xml/en/consolidated.xml
+    Terms:      the United Nations' terms of use
+                https://www.un.org/en/about-us/terms-of-use
+
+4. UNITED KINGDOM: UK Sanctions List
+
+    Publisher:  Foreign, Commonwealth & Development Office (FCDO)
+                https://www.gov.uk/government/publications/the-uk-sanctions-list
+    Read from:  https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv
+                (only the entries with an asset freeze)
+    Terms:      Contains public sector information licensed under the Open
+                Government Licence v3.0.
+                https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+
+This repository holds no current list. Its tests use the names that were on the
+US list on 3 August 2026, and single entries from all four lists. Don't check
+anybody against those.
 
 ================================================================================
 Ported third-party code
@@ -70,7 +110,7 @@ sync state machine, OPFS store, fail-closed ed25519/sha256 crypto, and the
 canonical manifest/wire format.
 
 edge-proc
-    Source:  https://github.com/hseshadr/edge-proc
+    Source:  https://github.com/gainratio/edge-proc
     License: MIT, Copyright (c) Harish Seshadri
 
 The customer spreadsheet import/export workflow uses SheetJS Community Edition
@@ -92,7 +132,7 @@ screening vendor.
 
 Sanctions screening has real legal consequences. Any match — or absence of a
 match — produced by this software must be reviewed by qualified compliance
-personnel against the official OFAC source before any decision is made.
+personnel against the official lists before any decision is made.
 Do not rely on aml-filter to meet any legal, regulatory, or contractual
 obligation.
 

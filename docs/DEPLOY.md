@@ -1,67 +1,123 @@
-# Deploy
+# Host your own copy
 
-> aml-filter is a portfolio demo, **not** a compliance product. Do not deploy it as a
-> production sanctions-screening control. See [`../NOTICE`](../NOTICE).
+This page shows you how to build the app, sign the sanctions lists with your own key, and put
+both on your own web address. The result is a folder of files, so there is no server program or
+database to run. The second half of the page is about aml-filter.com itself:
+[how it is released](#how-aml-filtercom-is-released).
 
-**TL;DR.** aml-filter is a **static single-page app** plus a **signed catalog of static
-watchlist files**. There is no server-side database or service to provision. Build it,
-then host the output directory on any static host or CDN
-(Netlify, Vercel, GitHub Pages, S3 + CloudFront, Cloudflare Pages, …). The only hard
-requirement is that it be served over a **secure context (HTTPS)** so the browser can do
-WebCrypto signature verification and use private browser storage.
+> AML-Filter is **not** a compliance product. Do not deploy it as a production
+> sanctions-screening control. See [`../NOTICE`](../NOTICE).
 
-## 1. Build the static site
+## What your web host has to do
 
-> **Production deploys must run the Dagger release path.** It replaces
-> `bundle/origin/` with a bundle signed by the production key, then runs
-> `node app/scripts/assert-bundle-key.mjs` before stamping or uploading.
-> The plain `pnpm build` below ships the committed **demo** bundle and fails
-> against the production `public.key`. Never upload that `dist/` to
-> `aml-filter.com`; this exact mistake broke `/screen` in November 2026.
+- **Serve the folder over `https://`.** Browsers only check signatures and keep private files on
+  such an address. For a try on your own computer, `http://localhost` works too. An address like
+  `http://192.168.x.x` doesn't.
+- **Answer `/screen` with `screen.html`**, and the same for `/customers`, `/review` and
+  `/settings`. Each page is its own file, and there is no fallback. Cloudflare Pages does this by
+  itself; another host may need a setting.
+- **Serve it at the top of an address**, such as `https://check.example.com/`. In a subfolder the
+  app doesn't find its files.
 
-All commands run from `frontend/` — there is no root `package.json`.
+## Build your copy
+
+The code comes with a made-up list, and a finished app refuses that list. It only accepts lists
+that are signed with the key it was built for. So you make your own key pair, sign the real lists
+with it, and then build the app.
+
+You need Node, pnpm and uv, as in [Getting started](GETTING_STARTED.md#1-what-you-need), and about
+3 GB of disk space. We last ran steps 1 to 5 on a Mac, from an empty folder, on 2 January 2027.
+
+**1. Get the code.** edge-proc is the tool that cuts a list into signed files.
 
 ```bash
-cd frontend
+git clone https://github.com/gainratio/aml-filter
+git clone https://github.com/gainratio/edge-proc
+uv sync --project edge-proc --extra bundles
+cd aml-filter/frontend
 pnpm install
-pnpm --filter aml-filter-app build
 ```
 
-`build` runs `tsc --noEmit && vite build`. A `prebuild` hook first fetches the embedding
-model weights and regenerates demo stats, so the output is self-contained.
+**2. Make your key pair.** The secret half goes into your home folder, the public half into the app.
 
-The build emits **`frontend/app/dist/`**. Ship that directory as-is. It already includes
-everything the app needs at runtime:
+```bash
+node -e '
+const { generateKeyPairSync } = require("node:crypto");
+const { writeFileSync } = require("node:fs");
+const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+const raw = (key, type) => key.export({ type, format: "der" }).subarray(-32);
+writeFileSync(process.env.HOME + "/aml-filter-signing.key", raw(privateKey, "pkcs8"), { mode: 0o600, flag: "wx" });
+writeFileSync("app/public/public.key", raw(publicKey, "spki"));
+'
+```
 
-| Bundled into `dist/` | What it is |
-| --- | --- |
-| the SPA (HTML/JS/CSS) | the React app and the in-tab screening/scorer code |
-| `bundle/origin/` | the committed **signed** content-addressed demo bundle: the `latest` pointer + `manifest/` + `chunk/` CAS |
-| `public.key` | the pinned Ed25519 public key the app verifies the bundle against |
-| `models/` | the MiniLM embedding-model weights (loaded once, in-tab) |
+Keep `aml-filter-signing.key` to yourself and make a copy of it: you need the same key every time
+you refresh the lists.
 
-## 2. Serve it (secure context required)
+**3. Build the lists.** This removes the made-up list, reads the four official ones and signs them.
+It takes a few minutes. If one of the four can't be read, it stops with an error; try again later.
 
-Serve `dist/` as plain static files over **HTTPS**. A secure context is required:
+```bash
+rm -r app/public/bundle/origin
+pnpm --filter aml-filter-app run download-model
+EDGEPROC_DIR="$PWD/../../edge-proc" pnpm --filter @amlfilter/publisher run build-real-bundle -- \
+  --version "$(date -u +%Y-%m-%d)" --sequence 1 \
+  --key "$HOME/aml-filter-signing.key" \
+  --out "$PWD/app/public/bundle/origin"
+```
 
-- **WebCrypto** (`crypto.subtle`) — the in-tab Ed25519 signature verification of the
-  watchlist. The verification is **fail-closed**: any signature or hash mismatch aborts
-  the load.
-- **OPFS** — where both the local-first KYC store (SQLite-WASM) and the signed-list
-  chunk cache (`@gainratio/browser` `SqliteCacheStore`) persist in the browser (if OPFS
-  cannot open, the signed-list cache runs in memory for that tab; never IndexedDB).
+Write the whole path after `--out`, as above. The command runs in its own folder, so a short path
+puts the lists somewhere else, and your app has none.
 
-`localhost` also counts as a secure context, which is what local preview and the e2e
-lanes rely on; a LAN IP does **not** and will fail differently. Any static host that
-serves over HTTPS works without further configuration.
+**4. Build the app**, and check that your key and your lists belong together.
 
-## 3. Refreshing the lists
+```bash
+pnpm --filter aml-filter-app build
+pnpm --filter aml-filter-app run verify:bundle
+```
 
-The sanctions lists change frequently; screening against a stale copy can miss
-newly-listed entities. The real multi-list bundle is regenerated, re-signed, deployed,
-and live-verified by the **`publish-watchlist` GitHub Action**; the committed demo
-**bundle** is rebuilt locally with `build-demo-bundle`
-([`../.github/workflows/publish-watchlist.yml`](../.github/workflows/publish-watchlist.yml)).
+The last line has to say `verifies against`. If it doesn't, don't upload the folder: nobody could
+search.
+
+**5. Look at it** on your own computer.
+
+```bash
+pnpm --filter aml-filter-app exec vite preview --mode live
+```
+
+Open http://localhost:4173/screen and type `Vladimir Putin`. `--mode live` makes the preview use
+your public key. Without it you get the made-up list's key, and the app refuses your lists.
+
+**6. Upload everything in `app/dist/`** to your web host. That folder holds the app, the signed
+lists (`bundle/origin/`), your public key (`public.key`) and the program that compares names
+(`models/`). `_headers`, `_redirects` and `_worker.js` in it are for Cloudflare Pages, where the
+upload looks like this:
+
+```bash
+npx wrangler pages project create my-project --production-branch=main     # once
+npx wrangler pages deploy app/dist --project-name=my-project --branch=main
+```
+
+**Refresh the lists every day.** Your copy doesn't do it by itself. After two days the app says "Not
+up to date", and no customer shows as clear. Do steps 3, 4 and 6 again, with a higher `--sequence`
+each time. A browser that has your lists refuses new ones with the same number or a lower one.
+
+## How aml-filter.com is released
+
+The rest of this page is about the live site. You don't need it to host your own copy.
+
+> **A release of aml-filter.com must go through Dagger.** It replaces `bundle/origin/` with lists
+> signed with the real key, and runs `node app/scripts/assert-bundle-key.mjs` before it stamps or
+> uploads anything. A plain `pnpm build` holds the made-up list, which doesn't fit the real
+> `public.key`. Never upload that `dist/` to aml-filter.com: in November 2026 exactly that broke
+> `/screen`.
+
+### How the lists are refreshed
+
+The lists change often, and an old copy misses the people who were added since. The GitHub Action
+[`publish-watchlist.yml`](../.github/workflows/publish-watchlist.yml) builds the real lists again,
+signs them, deploys them and checks them on the live site. The made-up list in this repository is
+built by hand, with `build-demo-bundle`.
 
 **Trigger.** It runs **nightly on a cron** (`0 6 * * *`, 06:00 UTC), **after every green
 `Dagger` CI run on `main`**, and on manual **`workflow_dispatch`** from `main`. The
@@ -125,36 +181,19 @@ content-addressed distribution the app loads at runtime:
 a signed `latest` pointer → a content-hashed `manifest` → a `chunk/` CAS, under
 `frontend/app/public/bundle/origin/`. See [`WATCHLIST_FORMAT.md`](WATCHLIST_FORMAT.md).
 
-Running the single-list publisher directly (the same CLI the Action invokes):
+An older command, `pnpm publish-list`, writes one list in the format we used before. Nothing in our
+release uses it any more, and the app can't read what it makes. See
+[the retired format](WATCHLIST_FORMAT.md#legacy-the-flat-json-wire-retired).
 
-```bash
-cd frontend
-pnpm publish-list -- \
-  --in <entities.jsonl> \
-  --version <version-stamp> \
-  --key <raw-32-byte-ed25519-seed-file> \
-  --out <output-dir> \
-  [--models <model-weights-dir>]
-```
+### How browsers get a refresh
 
-(`pnpm publish-list` is an alias for `pnpm --filter @amlfilter/publisher run publish`.)
-This retired flat-wire CLI remains available for source-artifact tooling; it is not the
-bundle the browser loads. The production bundle builder requires an explicit monotonic
-`--sequence`; see the Cloudflare CLI path below.
-The wire format is documented in [`WATCHLIST_FORMAT.md`](WATCHLIST_FORMAT.md).
+The app reads the signed `latest` file again each time somebody opens it, and every 30 minutes while
+Customers is open. It checks the signature against `public.key`, refuses a lower `sequence` than it
+has seen, downloads only the parts that changed, and checks the hash of each one. On Customers and
+Review it then checks the customers again. So a refresh needs nothing but the new `latest`,
+`manifest` and `chunk` files on the host.
 
-## 4. How clients pick up a refresh
-
-Once a new bundle is live, browser clients verify the signed `latest` pointer's
-repository-wide monotonic `sequence`, reject any rollback, then delta-sync the changed
-chunks and **re-verify
-fail-closed** against the pinned `public.key`, re-screening every customer. The durable
-bundle cache is content-addressed, so unchanged chunks are reused and a new publish only
-fetches what changed. So the refresh flow is: rebuild + re-sign the bundle (the Action /
-`build-demo-bundle`) → publish the new `latest`/`manifest`/`chunk` files to your host →
-clients converge on their own.
-
-## Deploy to Cloudflare Pages (same-origin bundle)
+### Cloudflare Pages, which hosts everything
 
 **TL;DR.** **Cloudflare Pages** hosts *everything* at **`aml-filter.com`** (apex is canonical;
 `www` redirects to it) — both the SPA **and** the signed watchlist bundle, served **same-origin**
@@ -163,9 +202,10 @@ edgeproc model (local-first processing over CDN-delivered signed artifacts) need
 to provision. The GitHub Actions rebuild the REAL bundle from the live source lists (OFAC + UN +
 EU + UK), sign it with `WATCHLIST_SIGNING_KEY`, and write it into
 `frontend/app/public/bundle/origin/` so the Vite build copies it into `dist/` and Pages serves
-it. **Porkbun** stays the registrar; **Cloudflare** does DNS + hosting + CDN. The `_redirects` /
-`_headers` files in `frontend/app/public/` (copied verbatim into `dist/`) give the SPA fallback
-and safe security headers.
+it. **Cloudflare** is also the registrar and does DNS + hosting + CDN. Two files in
+`frontend/app/public/` are copied into `dist/` as they are: `_headers` sets the security headers,
+and `_redirects` sends `/screen/` to `/screen`, and the same for the other three pages. Each page has
+its own HTML file, so there is no SPA fallback.
 
 > The committed `frontend/app/public/bundle/origin/` is the small **demo** bundle — the
 > cold-clone / test artifact (a fresh clone screens against it with zero setup). **Production
@@ -178,8 +218,6 @@ and safe security headers.
 > To run locally against the real lists, `pnpm --filter aml-filter-app dev:live` (or
 > `build:live`) mirrors the live signed bundle into the gitignored `app/public/bundle/live/`
 > through the same fail-closed verifier the deploy uses, pinned to `public.key`.
-
-### Cloudflare Pages (SPA + same-origin bundle)
 
 Create the Pages project once and attach the domain; the GitHub Actions in this repo do the
 builds + deploys (the Pages Git integration is **not** used — the build needs the signing key +
@@ -199,21 +237,8 @@ npx wrangler pages project create aml-filter --production-branch=main
 `VITE_BUNDLE_BASE_URL` is now an **optional override** only (e.g. to point the app at a separate
 CDN host); leave it unset for the same-origin production default.
 
-**CLI path (manual deploy).** Build the real bundle + SPA locally, then deploy with Wrangler
-(needs `WATCHLIST_SIGNING_KEY` decoded to a 32-byte key file and a local edge-proc checkout /
-`EDGEPROC_DIR`):
-
-```bash
-cd frontend
-# 1. build + sign the real bundle straight into the SPA's public tree:
-pnpm --filter @amlfilter/publisher run build-real-bundle -- \
-  --version "$(date -u +%Y-%m-%d)" --sequence <monotonic-integer> \
-  --key /path/to/signing.key \
-  --out app/public/bundle/origin
-# 2. build the SPA same-origin (no VITE_BUNDLE_BASE_URL) and deploy:
-pnpm --filter aml-filter-app run build
-npx wrangler pages deploy app/dist --project-name=aml-filter --branch=main
-```
+Don't deploy aml-filter.com by hand. For a copy of your own, follow
+[Build your copy](#build-your-copy).
 
 **Custom domains.** In the Pages project → *Custom domains*, add both `aml-filter.com` and
 `www.aml-filter.com`. The checked-in advanced-mode worker (`frontend/app/public/_worker.js`)
@@ -249,8 +274,8 @@ After a deploy, confirm it actually works — green CI is not enough:
   result, and confirm a **clean console**.
 - In the Network tab, confirm the bundle (`latest` / `manifest` / `chunk/...`) loaded
   **same-origin** from `https://aml-filter.com/bundle/origin/…`.
-- Deep-link **`/customers`**, **`/review`**, and **`/settings`** and refresh each one to
-  confirm the SPA fallback serves the app (no 404).
+- Open **`/customers`**, **`/review`** and **`/settings`** directly and reload each one. Each is its
+  own HTML file, so none of them may answer with 404.
 - Confirm `https://www.aml-filter.com/<path>?<query>` returns a permanent redirect to
   the same path and query on `https://aml-filter.com`.
 - Confirm the response carries the repository's CSP, `public.key` has
@@ -272,7 +297,7 @@ for returning visitors because nothing opened the live site after a deploy.
   carry ceiling. Per-list counts are printed on green runs as well as red ones.
 - **Browser, fresh profile:** `/screen` boots (the signed bundle verified in-tab,
   fail-closed), an OFAC name matches with a verified signed receipt, then `/settings`
-  enables every list and one known designation per list is onboarded and shows on the
+  enables every list and one known designation per list is saved as a customer and shows on the
   Review Board tagged with *its* list. The console must be clean the whole way.
 - **Browser, returning profile:** before the upload, a profile is primed against the
   release that is live *then*. After the upload the same profile reloads and repeats the
@@ -339,7 +364,7 @@ There are no secrets in the app: it holds only the public verification key.
 | `VITE_MODEL_LOAD_IDLE_TIMEOUT_MS` | `90000` | How long model loading may make no progress before boot fails loudly. |
 | `VITE_BOOT_TIMEOUT_MS` | `900000` | Upper bound for the whole boot (list sync + verify + model warm-up) before `/screen` fails loudly. |
 
-Per-list thresholds, strictness, list selection, and the analyst name are set in the
+Per-list thresholds, strictness, list selection, and your name are set in the
 app's **Settings** page and stored in the browser. Publishing signed lists needs a
 private signing key, which is never committed. The pre-rotation seed that did leak is
 recorded in [SECURITY.md](../SECURITY.md#key-history); see [Operations](OPERATIONS.md).
@@ -348,23 +373,21 @@ The build stages the verified model and ONNX-WASM assets from local dependencies
 the production browser never downloads executable code or model weights from a
 third-party CDN.
 
-## Run the gate or build with Dagger
+## Run CI's checks with Dagger
 
-The same gate is a portable Dagger Function. With Dagger 0.21.8 installed:
+CI runs its checks in a container, and you can run the same ones. With Dagger 0.21.8 installed:
 
 ```bash
 dagger check
-dagger call build export --path=frontend/app/dist
 ```
 
-The module is thin: it composes Dagger's directory, container, and cache objects around
-the existing repository commands.
+That is the full check (`pnpm gate`) and the two audits of the dependencies. There is no function
+that builds the app for you: run `pnpm --filter aml-filter-app build` in `frontend/`.
 
 ## Operational caveats
 
 - **Same embedder on both sides.** The publisher precomputes name vectors with the same
   MiniLM model the app loads at query time. They must match, or vector similarity is
   meaningless — don't swap one without re-publishing.
-- **This is a demo.** Re-read [`../NOTICE`](../NOTICE): not legal advice, not a
-  compliance product. Every match must be reviewed by qualified compliance personnel
-  against the official OFAC source.
+- **This is not a compliance product**, and not legal advice. Re-read [`../NOTICE`](../NOTICE).
+  Every match must be reviewed by qualified compliance personnel against the official lists.

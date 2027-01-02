@@ -10,7 +10,7 @@ import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SarRecord, SarStatus } from "../lib/api";
 import { listName, sarActivityLabel, sarStatusLabel } from "../lib/plainLabels";
-import { buildSarDossierJson } from "../lib/sarRegistry";
+import { buildSarDossierJson, hasMadeUpSender } from "../lib/sarRegistry";
 
 const REVIEW_NAMESPACES = ["review", "common"] as const;
 
@@ -140,28 +140,11 @@ export function SarRegistryPanel({
 													>
 														{t("sarRegistry.toggleNarrative")}
 													</button>
-													{sar.status === "DRAFT" && (
-														<button
-															type="button"
-															className="btn btn-danger btn-sm"
-															aria-label={t("sarRegistry.finalizeAria", {
-																ref: sar.filing_reference,
-															})}
-															onClick={() => onFinalizeDraft(sar.sar_id)}
-														>
-															{t("sarRegistry.finalize")}
-														</button>
-													)}
-													<button
-														type="button"
-														className="btn btn-primary btn-sm"
-														aria-label={t("sarRegistry.exportJsonAria", {
-															ref: sar.filing_reference,
-														})}
-														onClick={() => handleExport(sar)}
-													>
-														{t("sarRegistry.exportJson")}
-													</button>
+													<HandOut
+														sar={sar}
+														onFinalize={() => onFinalizeDraft(sar.sar_id)}
+														onExport={() => handleExport(sar)}
+													/>
 												</div>
 											</td>
 										</tr>
@@ -184,5 +167,42 @@ export function SarRegistryPanel({
 				</div>
 			)}
 		</section>
+	);
+}
+
+interface HandOutProps {
+	readonly sar: SarRecord;
+	readonly onFinalize: () => void;
+	readonly onExport: () => void;
+}
+
+/** The buttons that hand a report out, or why this one must not go out. */
+function HandOut({ sar, onFinalize, onExport }: HandOutProps) {
+	const { t } = useTranslation(REVIEW_NAMESPACES);
+	const ref = sar.filing_reference;
+	if (hasMadeUpSender(sar)) {
+		return <p className="sar-made-up">{t("sarRegistry.madeUpSender")}</p>;
+	}
+	return (
+		<>
+			{sar.status === "DRAFT" && (
+				<button
+					type="button"
+					className="btn btn-danger btn-sm"
+					aria-label={t("sarRegistry.finalizeAria", { ref })}
+					onClick={onFinalize}
+				>
+					{t("sarRegistry.finalize")}
+				</button>
+			)}
+			<button
+				type="button"
+				className="btn btn-primary btn-sm"
+				aria-label={t("sarRegistry.exportJsonAria", { ref })}
+				onClick={onExport}
+			>
+				{t("sarRegistry.exportJson")}
+			</button>
+		</>
 	);
 }

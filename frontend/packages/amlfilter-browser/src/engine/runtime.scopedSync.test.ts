@@ -201,3 +201,34 @@ describe("EngineRuntime.catalogOnlyLists", () => {
 		expect(seen).toEqual([[], ["OFAC_SDN"]]);
 	});
 });
+
+// Opening /settings first, on a phone, downloaded all four lists (1,428 files,
+// 49.5 MB on 1 January 2027) to show four names with a tick box each.
+describe("EngineRuntime.catalogLists", () => {
+	it("syncs the catalog alone while no list is loaded, and leaves the boot its own scope", async () => {
+		const seen: Array<ReadonlyArray<string> | undefined> = [];
+		const runtime = new EngineRuntime(depsRecording(seen));
+
+		const lists = await runtime.catalogLists(CONFIG);
+		const ids = await runtime.catalogListIds(CONFIG);
+		await runtime.bootstrap(CONFIG, undefined, {
+			enabledLists: ["OFAC_SDN"],
+			residency: "streaming",
+		});
+
+		expect(ids).toEqual(lists.map(({ id }) => id));
+		expect(ids).toHaveLength(4);
+		expect(seen).toEqual([[], [], ["OFAC_SDN"]]);
+	});
+
+	it("asks nothing of the website once the lists are loaded", async () => {
+		const seen: Array<ReadonlyArray<string> | undefined> = [];
+		const runtime = new EngineRuntime(depsRecording(seen));
+		await runtime.bootstrap(CONFIG, undefined, { residency: "streaming" });
+		seen.length = 0;
+
+		expect(await runtime.catalogLists()).toHaveLength(4);
+
+		expect(seen).toEqual([]);
+	});
+});

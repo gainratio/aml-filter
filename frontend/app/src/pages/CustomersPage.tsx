@@ -13,6 +13,8 @@ import {
 	type OnboardingStatus,
 } from "../lib/api";
 import { whileChecking } from "../lib/checking";
+import { readCustomerFile } from "../lib/customerFile";
+import type { ImportPlan } from "../lib/customerImport";
 import {
 	needsCheck,
 	type ScreeningSummary,
@@ -20,16 +22,14 @@ import {
 	screeningStateFor,
 	screeningSummaries,
 } from "../lib/customerScreening";
-import {
-	buildCustomerImportPreview,
-	type CustomerImportDuplicate,
-	type CustomerImportError,
-	type CustomerImportRow,
-	createCustomerExportFile,
-	readCustomerImportFile,
-} from "../lib/customerTransfer";
+import { createCustomerExportFile } from "../lib/customerTransfer";
+import { type FinishedImport, useImports } from "../lib/imports";
+import { createLeftOutFile, leftOutFileName } from "../lib/leftOutFile";
+import { saveFile } from "../lib/saveFile";
 import { screeningWords } from "../lib/screeningWords";
+import { UNREADABLE_LETTERS } from "../lib/spreadsheetText";
 import {
+	checkForAllPages,
 	checkForWatchlistUpdates,
 	onRescreen,
 	reportUserSync,
@@ -44,6 +44,8 @@ import {
 	draftOf,
 	WaitingNotice,
 } from "./CustomerTableRow";
+import { type ImportDraft, ImportPreview } from "./ImportPreview";
+import { ImportResult } from "./ImportResult";
 
 interface IdDocumentRow {
 	/** Stable React key for this form row (never submitted). */
@@ -60,13 +62,6 @@ interface NewCustomerForm {
 	onboarded_by: string;
 	country: string;
 	dob: string;
-}
-
-interface ImportPreviewState {
-	fileName: string;
-	accepted: ReadonlyArray<CustomerImportRow>;
-	duplicates: ReadonlyArray<CustomerImportDuplicate>;
-	errors: ReadonlyArray<CustomerImportError>;
 }
 
 const EMPTY_FORM: NewCustomerForm = {
@@ -144,10 +139,9 @@ export function CustomersPage() {
 		at: string;
 	} | null>(null);
 	const [editing, setEditing] = useState<CustomerDraft | null>(null);
-	const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(
-		null,
-	);
-	const [importing, setImporting] = useState(false);
+	const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
+	const { isImporting, setIsImporting, lastImport, setLastImport } =
+		useImports();
 	const [transferMessage, setTransferMessage] = useState<string | null>(null);
 	const importInputRef = useRef<HTMLInputElement>(null);
 	const lists = useLoadedLists();
@@ -211,18 +205,19 @@ export function CustomersPage() {
 		e.preventDefault();
 		try {
 			setError(null);
-			const result = await apiClient.onboardCustomer({
-				customer_reference: form.customer_reference,
-				name: form.name,
-				...(form.onboarded_by ? { onboarded_by: form.onboarded_by } : {}),
-				...(form.country ? { country: form.country } : {}),
-				...(form.dob ? { dob: form.dob } : {}),
-				id_documents: toIdDocuments(idDocs),
-			});
+			// The message repeats what the new row says, so the row comes first.
+			const result = await checkForAllPages(() =>
+				apiClient.onboardCustomer({
+					customer_reference: form.customer_reference,
+					name: form.name,
+					...(form.onboarded_by ? { onboarded_by: form.onboarded_by } : {}),
+					...(form.country ? { country: form.country } : {}),
+					...(form.dob ? { dob: form.dob } : {}),
+					id_documents: toIdDocuments(idDocs),
+				}),
+			);
 			setForm(EMPTY_FORM);
 			setIdDocs([]);
-			// The message repeats what the new row says, so the row comes first.
-			await loadCustomers();
 			setLastResult(result);
 		} catch (err) {
 			setError(errorMessage(err, t("errors.onboard")));
@@ -302,14 +297,8 @@ export function CustomersPage() {
 				{ screeningOf: viewFor, catalog: lists.catalog },
 				t,
 			);
-			const url = URL.createObjectURL(file);
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = `aml-filter-customers-${new Date().toISOString().slice(0, 10)}.xlsx`;
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
-			window.setTimeout(() => URL.revokeObjectURL(url), 0);
+			const day = new Date().toISOString().slice(0, 10);
+			saveFile(file, `aml-filter-customers-${day}.xlsx`);
 			setTransferMessage(t("transfer.exported", { total: customers.length }));
 		} catch (err) {
 			setError(errorMessage(err, t("errors.export")));
@@ -325,55 +314,62 @@ export function CustomersPage() {
 		try {
 			setError(null);
 			setTransferMessage(null);
-			const parsed = await readCustomerImportFile(file);
-			const preview = buildCustomerImportPreview(
-				parsed.rows,
-				customers.map((customer) => customer.customer_reference),
-			);
-			setImportPreview({
+			setImportDraft(null);
+			const sheet = await readCustomerFile(file);
+			setImportDraft({
 				fileName: file.name,
-				accepted: preview.accepted,
-				duplicates: preview.duplicates,
-				errors: parsed.errors,
+				sheet,
+				lettersConfirmed: false,
+				dateOrder: null,
 			});
 		} catch (err) {
-			setImportPreview(null);
 			setError(errorMessage(err, t("errors.import")));
 		}
 	};
 
-	const handleImportConfirm = async () => {
-		if (!importPreview || importPreview.accepted.length === 0) return;
-		setImporting(true);
+	const handleLettersWrong = () => {
+		setImportDraft(null);
+		setError(UNREADABLE_LETTERS);
+	};
+
+	const handleImportConfirm = async (
+		{ fileName, sheet }: ImportDraft,
+		plan: ImportPlan,
+	) => {
+		setIsImporting(true);
 		setError(null);
 		try {
-			const result = await apiClient.importCustomers(
-				importPreview.accepted.map((row) => ({
-					customer_reference: row.customer_reference,
-					name: row.name,
-					onboarded_by: row.onboarded_by,
-					...(row.country ? { country: row.country } : {}),
-					...(row.dob ? { dob: row.dob } : {}),
-					id_documents: [...row.id_documents],
-				})),
+			const newCustomers = plan.accepted.map((row) => ({
+				customer_reference: row.customer_reference,
+				name: row.name,
+				onboarded_by: row.onboarded_by,
+				...(row.country ? { country: row.country } : {}),
+				...(row.dob ? { dob: row.dob } : {}),
+				id_documents: [...row.id_documents],
+			}));
+			const { screening: check } = await checkForAllPages(() =>
+				apiClient.importCustomers(newCustomers),
 			);
-			await loadCustomers();
-			setImportPreview(null);
-			setTransferMessage(
-				t("transfer.imported", {
-					imported: result.customers.length,
-					duplicates: importPreview.duplicates.length,
-					screening: result.screening
-						? t("transfer.screened", {
-								customers: result.screening.customersScanned,
-							})
-						: t("transfer.screeningPending"),
-				}),
-			);
+			setImportDraft(null);
+			setLastImport({ fileName, sheet, plan, isChecked: check !== null });
 		} catch (err) {
 			setError(errorMessage(err, t("errors.import")));
 		} finally {
-			setImporting(false);
+			setIsImporting(false);
+		}
+	};
+
+	const handleSaveLeftOut = async ({
+		fileName,
+		sheet,
+		plan,
+	}: FinishedImport) => {
+		try {
+			setError(null);
+			const file = await createLeftOutFile(sheet, plan.leftOut);
+			saveFile(file, leftOutFileName(fileName));
+		} catch (err) {
+			setError(errorMessage(err, t("errors.export")));
 		}
 	};
 
@@ -411,12 +407,14 @@ export function CustomersPage() {
 						type="file"
 						accept=".csv,.xls,.xlsx"
 						onChange={handleImportFile}
+						disabled={isImporting}
 						className="visually-hidden"
 						aria-label={t("transfer.fileLabel")}
 					/>
 					<button
 						type="button"
 						onClick={() => importInputRef.current?.click()}
+						disabled={isImporting}
 						className="btn btn-secondary btn-sm"
 					>
 						{t("transfer.import")}
@@ -424,7 +422,7 @@ export function CustomersPage() {
 					<button
 						type="button"
 						onClick={handleExport}
-						disabled={loading || importing}
+						disabled={loading || isImporting}
 						className="btn btn-secondary btn-sm"
 					>
 						{t("transfer.export")}
@@ -432,7 +430,7 @@ export function CustomersPage() {
 					<button
 						type="button"
 						onClick={handleCheckForUpdates}
-						disabled={syncing || importing}
+						disabled={syncing || isImporting}
 						className="btn btn-secondary btn-sm"
 					>
 						{syncing ? t("header.checking") : t("header.checkUpdates")}
@@ -463,54 +461,25 @@ export function CustomersPage() {
 				</div>
 			)}
 
-			{importPreview && (
-				<section
-					className="card card-muted transfer-preview"
-					aria-live="polite"
-				>
-					<div className="flex-between">
-						<div>
-							<h2>{t("transfer.previewTitle")}</h2>
-							<p className="text-muted text-sm">{importPreview.fileName}</p>
-						</div>
-						<button
-							type="button"
-							onClick={() => setImportPreview(null)}
-							className="btn btn-secondary btn-sm"
-							disabled={importing}
-						>
-							{t("transfer.cancel")}
-						</button>
-					</div>
-					<p>
-						{t("transfer.summary", {
-							accepted: importPreview.accepted.length,
-							duplicates: importPreview.duplicates.length,
-							errors: importPreview.errors.length,
-						})}
-					</p>
-					{importPreview.errors.length > 0 && (
-						<ul className="transfer-issues text-sm">
-							{importPreview.errors.slice(0, 20).map((issue) => (
-								<li key={`${issue.rowNumber}-${issue.field}`}>
-									{t("transfer.issue", { ...issue })}
-								</li>
-							))}
-						</ul>
-					)}
-					<button
-						type="button"
-						onClick={handleImportConfirm}
-						disabled={importing || importPreview.accepted.length === 0}
-						className="btn btn-primary"
-					>
-						{importing
-							? t("transfer.importing")
-							: t("transfer.confirm", {
-									count: importPreview.accepted.length,
-								})}
-					</button>
-				</section>
+			{importDraft ? (
+				<ImportPreview
+					draft={importDraft}
+					customers={customers}
+					busy={isImporting}
+					onChange={setImportDraft}
+					onLettersWrong={handleLettersWrong}
+					onImport={(plan) => handleImportConfirm(importDraft, plan)}
+					onCancel={() => setImportDraft(null)}
+				/>
+			) : (
+				lastImport && (
+					<ImportResult
+						finished={lastImport}
+						lists={lists}
+						onSaveLeftOut={() => handleSaveLeftOut(lastImport)}
+						onDismiss={() => setLastImport(null)}
+					/>
+				)
 			)}
 
 			{lastResult && (
@@ -712,7 +681,7 @@ export function CustomersPage() {
 					<table className="table customers-table">
 						<thead>
 							<tr>
-								<th scope="col">{t("list.columns.reference")}</th>
+								<th scope="col">{t("list.columns.customer")}</th>
 								<th scope="col">{t("list.columns.screening")}</th>
 								<th scope="col">{t("list.columns.status")}</th>
 								<th scope="col">{t("list.columns.risk")}</th>

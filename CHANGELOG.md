@@ -8,6 +8,42 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Names, customer numbers and birth dates arrive from a file as they are written in
+  it.** A plain UTF-8 CSV, which is what web shops and Google Sheets save, was read in the
+  wrong alphabet: "Iván" was stored as "IvÃ¡n", and of 32 people on the lists 18 came
+  back as "No matches". `00123` became `123`, and the next customer with number 123 was
+  dropped as a duplicate. East of London every birth date moved back by a day, and
+  `04/03/1980` always meant 3 April. Now UTF-8 and UTF-16 arrive as written, a reference
+  keeps its zeros, and a date never passes through the computer's time zone. The page
+  shows the first customers before anything is saved. It asks when some letters may be
+  wrong, lets you choose which day `04/03/1980` means, and names the columns it doesn't
+  use.
+
+  **Customers you imported before this version stay as they were stored**, with wrong
+  letters in a name, without the zeros of a reference, or with a birth date one day early.
+  Importing the file again corrects nobody today. A wrong name you can correct with Edit.
+  For a wrong reference or birth date: if you haven't decided anything about that customer
+  yet, delete the customer and import the file again. If you have, leave it. A coming
+  update corrects such customers without deleting anything.
+- **Nobody is left out of an import unseen.** After an import the page lists every row
+  that stayed out, with the reason, and says that those customers are not checked. You can
+  save these rows as a file, correct them and import that file. A row now also stays out
+  when a comma may have cut its name in two, when a quotation mark in it is never closed
+  (that used to take the rows after it along), when a cell shows an error such as
+  `#VALUE!`, and when its number and name are already there with another birth date.
+- **The customers table shows names.** It listed customers by reference only. The name now
+  comes first, with the reference under it.
+- **A report carries your name, not a made-up one.** Every new suspicious activity report
+  came filled in with "GainRatio Compliance Ops" and an email address that doesn't exist,
+  and both went into the exported file. The fields now start empty, a report can't be
+  saved without them, and the next report starts with what you wrote on the last one. A
+  report that still has the made-up names can't be finished or exported any more. Its row
+  says what to do.
+- **A report no longer takes over details from the one before.** The amount, the kind of
+  activity and the date typed for one customer were still in the form for the next.
+- **Settings shows the lists without downloading them.** The first visit to Settings on a
+  phone fetched 1,428 files and 49.5 MB to show four names. It now reads only the signed
+  list of lists.
 - **A decision you made is never deleted by a check.** Turning a list off, opening the
   app on a phone, a stricter setting, a new copy of a list or a corrected name used to
   delete a match somebody had decided about, and the row could turn green. The match now
@@ -183,6 +219,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   does, what it costs, what it downloads, how recent the lists are and that no search finds
   every spelling. The description, the link preview and `llms.txt` start with the same
   sentence, and a test compares them.
+- **A README for the person who has to check customers.** It says in at most 600 words what
+  the app does, how to try it and what it can't do. `docs/QUICKSTART.md` is now a guide to
+  every page of the app; a test compares the buttons it names with the app's own words. The
+  technical parts are in the other pages under `docs/`, each with a plain first paragraph.
+  The commands for developers were run from a fresh clone, and the wrong ones corrected.
+- **A link to the site shows a picture in other apps.** It pointed to an SVG, which
+  WhatsApp, LinkedIn, X and Slack leave out. `share.png` has the headline in it;
+  `node scripts/share-card.mjs` draws it again when the headline changes.
 
 - **`@gainratio/errors` bumped to `^0.3.1`** (0.3.1 makes a namespaced key with no
   translation fall back to English, not the raw key).
