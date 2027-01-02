@@ -32,7 +32,7 @@ test.describe("public landing (/)", () => {
 			page.getByRole("region", { name: /customer records/i }),
 		).toBeVisible();
 		await expect(
-			page.getByText(/searches public sanctions data entirely/i),
+			page.getByText(/the lists come from the US Treasury/i),
 		).toBeVisible();
 		// A live product, not a demo: no "demo" wording anywhere on the landing.
 		await expect(page.locator("main")).not.toContainText(/\bdemo\b/i);

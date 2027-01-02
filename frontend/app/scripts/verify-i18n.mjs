@@ -51,7 +51,7 @@ const CASES = [
 		lang: "en",
 		strings: [
 			// common namespace — the public footer.
-			"AML-Filter searches public sanctions data entirely in this browser tab",
+			"The lists come from the US Treasury (OFAC)",
 			// landing namespace — headline marketing copy (exact en/landing.json
 			// values: hero.title via <Trans> + hero.ctaPrimary).
 			"Check a name against the",
@@ -124,12 +124,9 @@ try {
 
 		await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
 		await page
-			.waitForSelector(
-				"text=AML-Filter searches public sanctions data entirely in this browser tab",
-				{
-					timeout: 15000,
-				},
-			)
+			.waitForSelector("text=The lists come from the US Treasury (OFAC)", {
+				timeout: 15000,
+			})
 			.catch(() => {});
 
 		const bodyText = await page.evaluate(() => document.body.innerText);

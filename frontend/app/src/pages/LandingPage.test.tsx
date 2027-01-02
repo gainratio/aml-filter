@@ -26,13 +26,23 @@ function renderPage(source: CatalogSource = stubSource()) {
 	);
 }
 
-function list(id: string, title: string, entitiesCount: number) {
-	return { id, title, entitiesCount } as CatalogListInfo;
+/** An instant in the middle of a day, so that it is that day in any time zone. */
+function noon(year: number, month: number, day: number): string {
+	return new Date(year, month - 1, day, 12).toISOString();
+}
+
+function list(
+	id: string,
+	title: string,
+	entitiesCount: number,
+	fetchedAt = noon(2027, 1, 1),
+) {
+	return { id, title, entitiesCount, fetchedAt } as CatalogListInfo;
 }
 
 const LIVE_LISTS = [
 	list("OFAC_SDN", "OFAC SDN", 18_000),
-	list("EU_CONSOLIDATED", "EU consolidated", 5_000),
+	list("EU_CONSOLIDATED", "EU consolidated", 5_000, noon(2026, 12, 29)),
 	list("UN_CONSOLIDATED", "UN consolidated", 1_000),
 	list("UK_OFSI", "UK sanctions", 8_325),
 ];
@@ -60,34 +70,48 @@ describe("LandingPage", () => {
 		expect(screen.queryByRole("main")).toBeNull();
 	});
 
-	it("says what the first visit costs, in two short sentences", () => {
+	it("says what the first search costs", () => {
 		const { container } = renderPage();
 		const note = container.querySelector(".landing__footnote");
-		expect(note).toHaveTextContent(/first visit downloads about 80 MB/i);
-		expect(note).toHaveTextContent(/after that the page opens in seconds/i);
-		// A phone searches one list until asked: nobody may find that out late.
-		expect(note).toHaveTextContent(/a phone starts with just the US list/i);
-		expect(note?.textContent?.match(/\.(\s|$)/g)).toHaveLength(2);
+		expect(note).toHaveTextContent(/first search downloads about 80 MB/i);
+		// "Usually": when a list has changed, a later visit downloads that part.
+		expect(note).toHaveTextContent(/usually opens in seconds/i);
 	});
 
-	it("says who it is for, and that it does not meet a legal obligation", () => {
+	it("tells a phone user before the buttons that the search starts with one list", () => {
+		// Nobody may find out afterwards that three lists were not searched.
 		renderPage();
-		const audience = screen.getByText(/made for small businesses/i);
-		expect(audience).toHaveTextContent(/not legal advice/i);
-		expect(audience).toHaveTextContent(/not a compliance product/i);
-		expect(audience).toHaveTextContent(
-			/don't rely on it to meet a legal obligation/i,
+		const note = screen.getByText(/on a phone.*starts with the US list/i);
+		expect(note).toHaveTextContent(/one tap adds the EU, UN and UK lists/i);
+		const button = screen.getByRole("link", { name: /check a name now/i });
+		expect(note.compareDocumentPosition(button)).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING,
 		);
 	});
 
-	it("says the person in the example is made up", () => {
+	it("says what a result does not prove, and that it does not meet a legal obligation", () => {
+		renderPage();
+		const limits = screen.getByText(/made for small businesses/i);
+		expect(limits).toHaveTextContent(
+			/find nothing, the person may still be on a list/i,
+		);
+		expect(limits).toHaveTextContent(/someone else with the same name/i);
+		expect(limits).toHaveTextContent(/not legal advice/i);
+		expect(limits).toHaveTextContent(/not a compliance product/i);
+		expect(limits).toHaveTextContent(
+			/the law may ask for more, so don't rely on it to meet a legal obligation/i,
+		);
+	});
+
+	it("says the person in the example is made up, and what to do about a real one", () => {
 		// The card names someone as "on the US list". Nobody real may be shown that
 		// way; tests/e2e-bundle/bundle-boot.spec.ts holds the card to what the app
-		// really answers for this name on the made-up sample list.
-		const { container } = renderPage();
-		const example = container.querySelector(".landing__dossier");
-		expect(example).toHaveTextContent(/made-up person/i);
+		// answers for this name on the made-up sample list.
+		renderPage();
+		const example = screen.getByRole("figure");
+		expect(example).toHaveTextContent(/made-up person, not on the real lists/i);
 		expect(example).toHaveTextContent("Fakovich");
+		expect(example).toHaveTextContent(/get advice before you do business/i);
 	});
 
 	it("links the primary CTA to in-browser screening at /screen", () => {
@@ -125,6 +149,22 @@ describe("LandingPage", () => {
 		).toBeInTheDocument();
 	});
 
+	it("dates the lists by the oldest of the copies", async () => {
+		renderPage(stubSource(Promise.resolve(LIVE_LISTS)));
+		const band = screen.getByRole("region", { name: /metrics/i });
+		expect(
+			await within(band).findByText("as of 29 December 2026"),
+		).toBeInTheDocument();
+	});
+
+	it("gives no date when one of the copies has none that can be read", async () => {
+		const undated = list("UK_OFSI", "UK sanctions", 8_325, "no date");
+		renderPage(stubSource(Promise.resolve([...LIVE_LISTS, undated])));
+		const band = screen.getByRole("region", { name: /metrics/i });
+		await within(band).findByText("40,650");
+		expect(within(band).queryByText(/as of/i)).toBeNull();
+	});
+
 	it("shows a number-free list statement while the catalog is loading", () => {
 		renderPage();
 		const band = screen.getByRole("region", { name: /metrics/i });
@@ -160,13 +200,15 @@ describe("LandingPage", () => {
 		renderPage();
 		const why = screen.getByRole("region", { name: /why/i });
 		expect(
-			within(why).getByText("Your customer list stays yours"),
+			within(why).getByText("We never see your customers' names"),
 		).toBeInTheDocument();
 		expect(
 			within(why).getByText("It looks for other spellings too"),
 		).toBeInTheDocument();
 		expect(
-			within(why).getByText("It won't search a bad list"),
+			within(why).getByText(
+				"If a list is damaged, the app stops and tells you",
+			),
 		).toBeInTheDocument();
 	});
 
@@ -209,6 +251,27 @@ describe("LandingPage", () => {
 		);
 	});
 
+	it("says what the customer page can miss", () => {
+		// Two things a green row does not tell: that page misses names the search
+		// finds, and on a small device it checks one list until told otherwise.
+		renderPage();
+		const records = screen.getByRole("region", { name: /customer records/i });
+		expect(records).toHaveTextContent(
+			/can miss names the search finds, so search for each name too/i,
+		);
+		expect(records).toHaveTextContent(
+			/on a phone.*checked against the US list only, until you turn on the others in settings/i,
+		);
+	});
+
+	it("says which columns a spreadsheet needs", () => {
+		renderPage();
+		const records = screen.getByRole("region", { name: /customer records/i });
+		expect(records).toHaveTextContent(
+			/spreadsheet with Reference and Name columns/i,
+		);
+	});
+
 	it("says customer records live in this browser only, and links to /customers", () => {
 		renderPage();
 		const records = screen.getByRole("region", { name: /customer records/i });
@@ -223,12 +286,13 @@ describe("LandingPage", () => {
 		expect(cta).toHaveAttribute("href", "/customers");
 	});
 
-	it("renders the footer credit without calling the product a demo", () => {
+	it("credits the sources of the lists without calling the product a demo", () => {
 		renderPage();
 		const footer = screen.getByRole("contentinfo");
-		expect(
-			within(footer).getByText(/searches public sanctions data entirely/i),
-		).toBeInTheDocument();
+		expect(footer).toHaveTextContent(
+			/the lists come from the US Treasury \(OFAC\), the EU, the UN and the UK government/i,
+		);
+		expect(footer).toHaveTextContent(/not legal or compliance advice/i);
 		expect(footer.textContent).not.toMatch(/\bdemo\b/i);
 	});
 });

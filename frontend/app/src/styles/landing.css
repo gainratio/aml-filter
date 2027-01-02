@@ -193,9 +193,16 @@
 	text-wrap: pretty;
 }
 
-.landing__audience {
+.landing__phone {
+	max-width: 62ch;
+	margin: 14px 0 0;
+	font-size: 14.5px;
+	line-height: 1.5;
+}
+
+.landing__limits {
 	max-width: 58ch;
-	margin: 16px 0 0;
+	margin: 18px 0 0;
 	padding: 11px 16px;
 	border-left: 3px solid var(--landing-teal);
 	background: var(--landing-paper-raise);
@@ -203,15 +210,14 @@
 	box-shadow: 0 1px 2px rgba(16, 42, 43, 0.04);
 	color: var(--landing-abyss);
 	font-size: 14.5px;
-	font-weight: 600;
-	line-height: 1.45;
+	line-height: 1.5;
 }
 
 .landing__cta {
 	display: flex;
 	gap: 12px;
 	align-items: center;
-	margin: 24px 0 10px;
+	margin: 18px 0 10px;
 	flex-wrap: wrap;
 }
 
@@ -276,11 +282,12 @@
 		0 2px 4px rgba(16, 42, 43, 0.04),
 		0 20px 44px rgba(16, 42, 43, 0.09);
 	overflow: hidden;
-	margin-top: 4px;
+	margin: 4px 0 0;
 }
 
 .landing__dossier-head {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
@@ -329,20 +336,10 @@
 }
 
 .landing__dossier-label {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
 	font-size: 12px;
 	font-weight: 700;
 	color: var(--landing-muted);
 	margin-bottom: 4px;
-}
-
-.landing__dossier-egress {
-	color: var(--landing-teal);
-	background: var(--landing-teal-soft);
-	padding: 1px 7px;
-	border-radius: 999px;
 }
 
 .landing__dossier-query-val {
@@ -434,11 +431,6 @@
 }
 
 .landing__band-head {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 12px;
 	padding: 15px 22px 13px;
 	border-bottom: 1px solid var(--landing-line);
 	background: color-mix(
@@ -451,17 +443,6 @@
 .landing__band-title {
 	font-size: 20px;
 	margin: 0;
-}
-
-.landing__band-note {
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.04em;
-	color: var(--landing-teal);
-	background: var(--landing-teal-soft);
-	border: 1px solid rgba(15, 118, 110, 0.2);
-	padding: 3px 10px;
-	border-radius: 999px;
 }
 
 .landing__tiles {
@@ -478,9 +459,9 @@
 	border-right: none;
 }
 
+/* The body face: the display fallback, Georgia, draws 0 like the letter o. */
 .landing__tile-num {
-	font-family: var(--landing-font-display);
-	font-weight: 600;
+	font-weight: 700;
 	font-size: clamp(28px, 3vw, 36px);
 	line-height: 1;
 	letter-spacing: -0.02em;
@@ -492,8 +473,6 @@
 	color: var(--landing-teal);
 }
 
-/* The "~" approximator on a measured tile. Its own span (so the number stays a
-   discrete text node the tests assert against), but visually part of the number. */
 .landing__tile-label {
 	font-size: 13.5px;
 	font-weight: 600;
@@ -629,15 +608,6 @@
 	box-shadow: var(--landing-shadow-lift);
 }
 
-.landing__workstation-kicker {
-	font-size: 11px;
-	letter-spacing: 0.16em;
-	text-transform: uppercase;
-	color: #5eead4;
-	font-weight: 700;
-	margin-bottom: 10px;
-}
-
 .landing .landing__workstation-title {
 	font-family: var(--landing-font-body);
 	font-size: clamp(24px, 3.5vw, 32px);
@@ -657,34 +627,24 @@
 	color: #e2ecef;
 }
 
-.landing__workstation-flow {
-	display: flex;
-	gap: 10px;
-	flex-wrap: wrap;
-	align-items: center;
-	list-style: none;
-	margin: 22px 0 26px;
-	padding: 0;
-}
-
-.landing__workstation-step {
-	display: inline-flex;
-	gap: 10px;
-	align-items: center;
-}
-
-.landing__workstation-pill {
-	font-size: 13px;
-	font-weight: 600;
+.landing .landing__workstation-subtitle {
+	font-family: var(--landing-font-body);
+	font-size: 16px;
+	margin: 22px 0 8px;
 	color: #fff;
-	background: rgba(255, 255, 255, 0.09);
-	border: 1px solid rgba(255, 255, 255, 0.2);
-	border-radius: 999px;
-	padding: 8px 15px;
 }
 
-.landing__workstation-arrow {
-	color: rgba(255, 255, 255, 0.5);
+.landing__workstation-limits {
+	max-width: 64ch;
+	margin: 0 0 26px;
+	padding-left: 20px;
+	font-size: 15px;
+	line-height: 1.55;
+	color: #e2ecef;
+}
+
+.landing__workstation-limits li + li {
+	margin-top: 6px;
 }
 
 .landing__btn--invert {
@@ -712,6 +672,20 @@
 }
 
 @media (max-width: 720px) {
+	/* The bar above already shows the logo and the name. Without this row both
+	   buttons are on the first screen of an iPhone, Safari's own bars included. */
+	.landing__wordmark {
+		display: none;
+	}
+
+	.landing__wrap {
+		padding-top: 0;
+	}
+
+	.landing .landing__title {
+		margin-top: 0;
+	}
+
 	.landing__tiles {
 		grid-template-columns: 1fr;
 	}
