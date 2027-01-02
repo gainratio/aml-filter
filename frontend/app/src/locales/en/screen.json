@@ -12,8 +12,6 @@
 		"allUnknown": "Searching every list in the signed catalog.",
 		"listsLabel": "Sanctions lists",
 		"usOnly": "Searching US OFAC only on this device, to save memory.",
-		"includeAll": "Search all {{count}} lists (about {{size}} the first time)",
-		"includeAllUnknown": "Search all lists",
 		"streamingNote": "Each search takes a few seconds on this device, because the lists are checked one at a time to save memory."
 	},
 	"sync": {
@@ -61,11 +59,7 @@
 		"searchError": "Screening failed — this name was NOT cleared. {{detail}}. Edit the name to try again.",
 		"noMatch_one": "No match for “{{query}}” on the {{lists}} list.",
 		"noMatch_other": "No match for “{{query}}” on the {{lists}} lists.",
-		"listDates": "Lists updated: {{dates}}",
 		"strictHides": "“Strict” hides weaker matches. Choose “Balanced” to see them.",
-		"noNewerCopy": "Our website had no newer copy when we last looked. Look the name up on the official list too.",
-		"newerCopyUnreachable": "We could not reach our website to look for a newer copy. You may be offline.",
-		"lookForNewerCopy": "Look for a newer copy",
 		"matchCount": "{{n}} potential match{{suffix}} at the {{level}} threshold — screened in {{ms}} ms, in your browser.",
 		"noPrimaryMatch": "No match above the {{level}} threshold for “{{query}}”. Screened in {{ms}} ms.",
 		"lowConfidenceCount": "{{n}} low-confidence candidate{{suffix}} (below {{level}} threshold)",

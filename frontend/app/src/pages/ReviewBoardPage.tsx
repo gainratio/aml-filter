@@ -3,11 +3,14 @@
  * evidence inspection, and local-first FinCEN SAR regulatory reporting.
  */
 
+import type { CatalogListInfo } from "@amlfilter/browser";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ShortChecksNote } from "../components/ShortChecksNote";
 import {
 	apiClient,
 	type CreateSarPayload,
+	type CustomerResponse,
 	type MatchTier,
 	type ReviewMatch,
 	type ReviewMatchListParams,
@@ -15,6 +18,8 @@ import {
 	type SarRecord,
 } from "../lib/api";
 import { resolutionLabel, tierLabel } from "../lib/plainLabels";
+import { checkedLists, NO_CHECK_ON_RECORD } from "../lib/screeningWords";
+import { workstation } from "../lib/workstation";
 import {
 	type HistoryEntry,
 	MatchRow,
@@ -35,6 +40,23 @@ const STATUS_FILTERS: ReviewResolutionStatus[] = [
 ];
 
 type ViewFilter = "ALL" | "NEEDS_REVIEW" | "CHANGED";
+
+/** The customers, and every list the website offers (null when unreadable). */
+interface Book {
+	readonly customers: ReadonlyArray<CustomerResponse>;
+	readonly catalog: ReadonlyArray<CatalogListInfo> | null;
+}
+
+/** Reads the catalog alone: this page never starts the engine. */
+async function loadBook(): Promise<Book> {
+	const [customers, catalog] = await Promise.all([
+		apiClient.listCustomers(),
+		workstation()
+			.then((handle) => handle.publishedLists())
+			.catch(() => null),
+	]);
+	return { customers, catalog };
+}
 
 type QueueTabId =
 	| "ALL"
@@ -97,6 +119,7 @@ export function ReviewBoardPage() {
 	const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
 	const [history, setHistory] = useState<Record<string, HistoryEntry>>({});
 	const [sarModalMatch, setSarModalMatch] = useState<ReviewMatch | null>(null);
+	const [book, setBook] = useState<Book>({ customers: [], catalog: null });
 
 	const loadSars = useCallback(async () => {
 		if (typeof apiClient.listSars !== "function") return;
@@ -130,6 +153,12 @@ export function ReviewBoardPage() {
 	useEffect(() => {
 		loadSars();
 	}, [loadSars]);
+
+	useEffect(() => {
+		loadBook().then(setBook, (err: unknown) =>
+			setError(errorMessage(err, t("status.loadFailed"))),
+		);
+	}, [t]);
 
 	const selectQueueTab = (tab: QueueTabId) => {
 		if (tab === "SARS") {
@@ -287,6 +316,17 @@ export function ReviewBoardPage() {
 		(m) => m.resolution_status === "TRUE_POSITIVE",
 	).length;
 	const activeTab = deriveQueueTab(panel, tier, status, view);
+	const lastCheck = useMemo(
+		() =>
+			checkedLists(
+				book.customers.find(
+					({ customer_id }) => customer_id === sarModalMatch?.customer_id,
+				) ?? NO_CHECK_ON_RECORD,
+				book.catalog,
+				t,
+			),
+		[book, sarModalMatch, t],
+	);
 
 	const queueTabs: { id: QueueTabId; label: string; count?: number }[] = [
 		{ id: "ALL", label: t("queues.all"), count: matches.length },
@@ -310,6 +350,8 @@ export function ReviewBoardPage() {
 					<p className="text-muted">{t("header.subtitle")}</p>
 				</div>
 			</header>
+
+			<ShortChecksNote {...book} />
 
 			<section className="review-kpi-strip" aria-label={t("kpis.ariaLabel")}>
 				<div className="review-kpi-card">
@@ -495,6 +537,7 @@ export function ReviewBoardPage() {
 
 			<SarFilingModal
 				match={sarModalMatch}
+				lastCheck={lastCheck}
 				defaultOfficer={
 					sarModalMatch
 						? draftFor(sarModalMatch.match_id).reviewer_id ||

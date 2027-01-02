@@ -19,16 +19,17 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { CacheRecovery } from "../components/CacheRecovery";
+import {
+	CoverageActions,
+	type CoverageActionsProps,
+	SearchAllButton,
+} from "../components/CoverageActions";
 import { CoverageNote } from "../components/CoverageNote";
 import { Footer } from "../components/Footer";
 import { SigningKeyNotice } from "../components/SigningKeyNotice";
 import { listAgeText, listDates, listNames } from "../lib/coverageText";
 import { formatBytes } from "../lib/formatBytes";
-import {
-	downloadBytes,
-	type ListCoverage,
-	listCoverage,
-} from "../lib/listCoverage";
+import { type ListCoverage, listCoverage } from "../lib/listCoverage";
 import { listName } from "../lib/plainLabels";
 import {
 	type BundleCacheRecovery,
@@ -231,31 +232,6 @@ function SyncStatusLine({
 	);
 }
 
-/** One tap to search every list, with the size of the download it needs. */
-function SearchAllButton({
-	total,
-	missing,
-	onClick,
-	t,
-}: {
-	/** How many lists there are; 0 when the catalog could not be read. */
-	readonly total: number;
-	readonly missing: ReadonlyArray<CatalogListInfo>;
-	readonly onClick: () => void;
-	readonly t: TFunction;
-}) {
-	return (
-		<button type="button" className="screen-pill" onClick={onClick}>
-			{total === 0
-				? t("scope.includeAllUnknown")
-				: t("scope.includeAll", {
-						count: total,
-						size: formatBytes(downloadBytes(missing)),
-					})}
-		</button>
-	);
-}
-
 /** Says which lists the search covers. On a phone that starts US-only, it offers
  * the one-tap switch to every list; once there is a result, the result does. */
 function ScopeLine({
@@ -281,7 +257,6 @@ function ScopeLine({
 						total={lists.length}
 						missing={lists.filter((list) => list.id !== US_LIST_ID)}
 						onClick={onSearchAll}
-						t={t}
 					/>
 				)}
 			</p>
@@ -866,57 +841,7 @@ function stageMessage(stage: BootStage, t: TFunction): string {
 }
 
 /** What a result needs to offer a way out of a partial or outdated search. */
-interface NoteActions {
-	/** False when the last look for newer lists got no answer from the website. */
-	readonly reachedWebsite: boolean;
-	readonly onSearchAll: () => void;
-	readonly onLookForNewer: () => void;
-}
-
-/** What the result on screen leaves out, and the button that fixes it. */
-function ResultNote({
-	coverage,
-	lead,
-	reachedWebsite,
-	onSearchAll,
-	onLookForNewer,
-}: NoteActions & {
-	readonly coverage: ListCoverage;
-	readonly lead?: string | undefined;
-}) {
-	const { t } = useTranslation("screen");
-	const { kind, searched, notSearched } = coverage;
-	return (
-		<CoverageNote coverage={coverage} lead={lead}>
-			{notSearched.length > 0 && (
-				<SearchAllButton
-					total={searched.length + notSearched.length}
-					missing={notSearched}
-					onClick={onSearchAll}
-					t={t}
-				/>
-			)}
-			{kind === "outOfDate" && (
-				<>
-					<p>
-						{t(
-							reachedWebsite
-								? "results.noNewerCopy"
-								: "results.newerCopyUnreachable",
-						)}
-					</p>
-					<button
-						type="button"
-						className="screen-pill"
-						onClick={onLookForNewer}
-					>
-						{t("results.lookForNewerCopy")}
-					</button>
-				</>
-			)}
-		</CoverageNote>
-	);
-}
+type NoteActions = Omit<CoverageActionsProps, "coverage">;
 
 interface ResultsProps extends NoteActions {
 	readonly query: string;
@@ -1000,7 +925,9 @@ function Results({
 					})}
 				</p>
 			)}
-			<ResultNote coverage={coverage} {...noteActions} />
+			<CoverageNote coverage={coverage}>
+				<CoverageActions coverage={coverage} {...noteActions} />
+			</CoverageNote>
 			{primary.length > 0 && (
 				<ul className="screen-results__list">
 					{primary.map((match) => (
@@ -1078,7 +1005,9 @@ function NoMatch({
 					<span aria-hidden="true">✓ </span>
 					{noMatch}
 				</p>
-				<p>{t("results.listDates", { dates: listDates(searched, t) })}</p>
+				<p>
+					{t("common:coverage.listDates", { dates: listDates(searched, t) })}
+				</p>
 			</div>
 		);
 	}
@@ -1088,11 +1017,12 @@ function NoMatch({
 			{kind === "full" ? (
 				<p className="screen-results__none">{lead}</p>
 			) : (
-				<ResultNote
+				<CoverageNote
 					coverage={coverage}
 					lead={searched.length === 0 ? undefined : lead}
-					{...noteActions}
-				/>
+				>
+					<CoverageActions coverage={coverage} {...noteActions} />
+				</CoverageNote>
 			)}
 		</div>
 	);

@@ -132,7 +132,8 @@ const BUNDLE_ERROR_CATALOG = {
 	"net.unreachable": {
 		...starterPack["net.unreachable"],
 		match: (raw: unknown) =>
-			httpStatusOf(raw) === undefined && NETWORK_TEXT.test(messageOf(raw)),
+			nameOf(raw) === "ListsUnreachableError" ||
+			(httpStatusOf(raw) === undefined && NETWORK_TEXT.test(messageOf(raw))),
 	},
 	"bundle.download_failed": {
 		...starterPack["bundle.download_failed"],

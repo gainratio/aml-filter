@@ -106,7 +106,15 @@
 		"unknown": "We don't know which lists this was checked against. Check again.",
 		"catalogUnknown": "We could not see whether there are more lists. Reload the page and check again.",
 		"datedList": "{{list}} ({{date}})",
-		"dateUnknown": "date not known"
+		"dateUnknown": "date not known",
+		"searchAll": "Search all {{count}} lists (about {{size}} the first time)",
+		"searchAllUnknown": "Search all lists",
+		"noNewerCopy": "Our website had no newer copy when we last looked. Look the name up on the official list too.",
+		"newerCopyUnreachable": "We could not reach our website to look for a newer copy. You may be offline.",
+		"lookForNewerCopy": "Look for a newer copy",
+		"listDates": "Lists updated: {{dates}}",
+		"noLists": "none",
+		"listsNotKnown": "not known"
 	},
 	"listAge": {
 		"fresh": "updated {{age}} ({{date}})",
@@ -114,6 +122,12 @@
 		"old": "Not updated for {{age}} (last update {{date}})",
 		"oldWithReason": "Not updated for {{age}} (last update {{date}}) — {{reason}}",
 		"unknown": "Age unknown — this list cannot say when it was last refreshed"
+	},
+	"listsInUse": {
+		"names_one": "Your customers are checked against the {{lists}} list.",
+		"names_other": "Your customers are checked against the {{lists}} lists.",
+		"working": "Loading the lists and checking your customers…",
+		"nothingChanged": "Nothing was changed."
 	},
 	"actions": {
 		"retry": "Retry",

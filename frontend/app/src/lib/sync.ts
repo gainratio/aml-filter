@@ -24,6 +24,20 @@ import {
 import { i18n } from "../i18n";
 import type { WorkstationHandle } from "./workstation";
 
+const rescreenListeners = new Set<() => void>();
+
+/**
+ * Hear when the customers were compared with the loaded lists, whoever started
+ * it, so an open page never goes on showing the result of an older check.
+ * Returns the unsubscribe function.
+ */
+export function onRescreen(listener: () => void): () => void {
+	rescreenListeners.add(listener);
+	return () => {
+		rescreenListeners.delete(listener);
+	};
+}
+
 /**
  * Sync the in-tab KYC records against the currently-loaded watchlist version.
  * Returns null when the engine has not booted yet (no version to sync against);
@@ -36,7 +50,11 @@ export async function runWatchlistSync(
 	if (version === null) {
 		return null;
 	}
-	return handle.rescan.syncWatchlist(version);
+	const result = await handle.rescan.syncWatchlist(version);
+	for (const listener of rescreenListeners) {
+		listener();
+	}
+	return result;
 }
 
 /**
@@ -80,7 +98,9 @@ export async function checkForWatchlistUpdates(
 		// (fail-closed verify) so the re-screen runs against the new entities.
 		await handle.reloadWatchlist();
 	}
-	return handle.rescan.syncWatchlist(published);
+	// Recorded is what was loaded, never what was announced: a check may only
+	// speak for the lists it really went through.
+	return runWatchlistSync(handle);
 }
 
 /**

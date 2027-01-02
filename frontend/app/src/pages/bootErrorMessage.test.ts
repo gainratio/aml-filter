@@ -1,6 +1,7 @@
 import {
 	DeviceUnsupportedError,
 	EngineOperationError,
+	ListsUnreachableError,
 	QuotaError,
 } from "@amlfilter/browser";
 import { IntegrityError } from "@amlfilter/browser/engine";
@@ -40,6 +41,13 @@ describe("bootErrorMessage", () => {
 		expect(result.recovery).toMatch(/reload/i);
 		expect(result.recovery).toMatch(/desktop/i);
 		expect(result.technicalDetail).toContain("WebAssembly.Memory.grow");
+	});
+
+	it("tells a visitor without a connection to check it", () => {
+		expect(userFacingBootError(new ListsUnreachableError())).toMatchObject({
+			title: "Screening list could not be loaded",
+			recovery: "Check your connection, then retry the local download.",
+		});
 	});
 
 	it("keeps unrelated unknown failures on the generic recovery path", () => {

@@ -76,6 +76,9 @@ function makeDeps(store: WorkstationStore): WorkstationDeps {
 					catalogList("OFAC_SDN", "OFAC SDN"),
 					catalogList("EU_CONSOLIDATED", "EU Consolidated"),
 				]),
+			catalogOnlyLists: vi
+				.fn()
+				.mockResolvedValue([catalogList("UN_CONSOLIDATED", "UN Consolidated")]),
 			catalogListIds: vi
 				.fn()
 				.mockResolvedValue(["OFAC_SDN", "EU_CONSOLIDATED"]),
@@ -263,6 +266,29 @@ describe("workstation boot", () => {
 			catalogList("OFAC_SDN", "OFAC SDN"),
 			catalogList("EU_CONSOLIDATED", "EU Consolidated"),
 		]);
+	});
+
+	it("publishedLists reads the catalog alone, so no list is downloaded for it", async () => {
+		const deps = makeDeps(makeStore());
+		const handle = await workstation(deps);
+		const lists = await handle.publishedLists();
+		expect(lists.map(({ id }) => id)).toEqual(["UN_CONSOLIDATED"]);
+		expect(deps.runtime.catalogLists).not.toHaveBeenCalled();
+		expect(deps.runtime.bootstrap).not.toHaveBeenCalled();
+	});
+
+	it("reachedWebsite is false only when the saved lists stood in for the website's", async () => {
+		const deps = makeDeps(makeStore());
+		const handle = await workstation(deps);
+		expect(handle.reachedWebsite()).toBe(true);
+		const stats = {
+			version: "1",
+			chunksFetched: 0,
+			chunksReused: 0,
+			bytesFetched: 0,
+		};
+		deps.runtime.syncStats = () => ({ ...stats, reachedServer: false });
+		expect(handle.reachedWebsite()).toBe(false);
 	});
 
 	it("clearListCache delegates to the runtime", async () => {

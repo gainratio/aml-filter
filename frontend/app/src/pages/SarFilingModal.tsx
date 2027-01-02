@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
+	CheckedLists,
 	CreateSarPayload,
 	ReviewMatch,
 	SarActivityCategory,
@@ -26,6 +27,7 @@ export function buildDefaultNarrative(
 	match: ReviewMatch,
 	sourceText: string,
 	signalList: string,
+	lastCheck: CheckedLists,
 ): string {
 	const custRef = match.customer_reference ?? match.match_id;
 	const custName = match.customer_name ?? "Unknown subject";
@@ -34,7 +36,7 @@ export function buildDefaultNarrative(
 	return [
 		`1. WHO (Subject): Customer ${custName} (Ref: ${custRef}).`,
 		`2. WHAT (Instrument / Match): Deterministic screening hit against ${match.sanctioned_name} (${entityId}) on ${sourceText} at ${scorePct}% similarity.`,
-		`3. WHEN (Detection): Detected ${match.detected_at}.`,
+		`3. WHEN (Detection): Detected ${match.detected_at}. Lists searched in the last check: ${lastCheck.lists_searched}. Lists not searched: ${lastCheck.lists_not_searched}.`,
 		`4. WHERE (Jurisdiction / Channel): Local KYC Compliance Workstation onboarding / continuous rescan.`,
 		`5. WHY (Suspicious Indicators): Corroborating match signals (${signalList || "name similarity"}) exceed institutional escalation thresholds and require regulatory reporting.`,
 	].join("\n");
@@ -42,6 +44,8 @@ export function buildDefaultNarrative(
 
 interface SarFilingModalProps {
 	match: ReviewMatch | null;
+	/** What the customer's last check covered, for the report to state. */
+	lastCheck: CheckedLists;
 	defaultOfficer?: string;
 	onClose: () => void;
 	onSubmit: (payload: CreateSarPayload) => Promise<void>;
@@ -56,6 +60,7 @@ interface FormErrors {
 
 export function SarFilingModal({
 	match,
+	lastCheck,
 	defaultOfficer = "",
 	onClose,
 	onSubmit,
@@ -71,18 +76,15 @@ export function SarFilingModal({
 	const [startDate, setStartDate] = useState(
 		new Date().toISOString().slice(0, 10),
 	);
-	const [narrative, setNarrative] = useState("");
+	// Null until the officer types: the suggested text then still follows the
+	// facts, which can arrive after the form has opened.
+	const [editedNarrative, setEditedNarrative] = useState<string | null>(null);
 	const [errors, setErrors] = useState<FormErrors>({});
 	const [submitting, setSubmitting] = useState(false);
 
 	useEffect(() => {
 		if (!match) return;
-		const signals = (match.reasons ?? [])
-			.map((r) => reasonLabel(r.signal, t))
-			.join(", ");
-		setNarrative(
-			buildDefaultNarrative(match, listName(match.source_list, t), signals),
-		);
+		setEditedNarrative(null);
 		if (defaultOfficer) setOfficer(defaultOfficer);
 		setErrors({});
 		const el = dialogRef.current;
@@ -92,9 +94,18 @@ export function SarFilingModal({
 		} else {
 			el.setAttribute("open", "");
 		}
-	}, [match, defaultOfficer, t]);
+	}, [match, defaultOfficer]);
 
 	if (!match) return null;
+
+	const narrative =
+		editedNarrative ??
+		buildDefaultNarrative(
+			match,
+			listName(match.source_list, t),
+			(match.reasons ?? []).map((r) => reasonLabel(r.signal, t)).join(", "),
+			lastCheck,
+		);
 
 	const validate = (): FormErrors => {
 		const next: FormErrors = {};
@@ -129,6 +140,7 @@ export function SarFilingModal({
 				filing_officer: officer,
 				contact_email: email,
 				narrative,
+				last_check: lastCheck,
 				status,
 			});
 			onClose();
@@ -288,7 +300,7 @@ export function SarFilingModal({
 					className="form-input sar-textarea"
 					value={narrative}
 					aria-invalid={Boolean(errors.narrative)}
-					onChange={(e) => setNarrative(e.target.value)}
+					onChange={(e) => setEditedNarrative(e.target.value)}
 				/>
 				{errors.narrative && <p className="form-error">{errors.narrative}</p>}
 			</fieldset>

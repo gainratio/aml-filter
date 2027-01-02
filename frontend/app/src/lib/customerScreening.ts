@@ -4,11 +4,13 @@
  * The onboarding status (`PENDING_REVIEW`, `ACTIVE`, …) is a KYC approval step,
  * not a screening result: a customer with no matches is still awaiting approval.
  * Showing that status alone made a clean customer read as "pending review". This
- * module derives the screening result from the customer's review matches, so
- * the row can say "No matches" for a clean customer and a count for one that
- * still has matches to decide.
+ * module derives the screening result from the customer's review matches and from
+ * the lists the last check went through, so the row can say "No matches" for a
+ * clean customer and a count for one that still has matches to decide.
  */
+import type { CatalogListInfo } from "@amlfilter/browser";
 import type { ReviewMatch, ReviewMatchListParams } from "./api";
+import { checkCoverage, type ListCoverage } from "./listCoverage";
 
 /** Rows per review-match page; the store paginates (default 100). */
 export const REVIEW_PAGE_SIZE = 500;
@@ -17,14 +19,20 @@ export const REVIEW_PAGE_SIZE = 500;
 export type MatchState = "clear" | "toReview" | "confirmed" | "cleared";
 
 /**
- * What the row may claim. "clear" and "cleared" need positive proof: the
- * customer was screened against exactly the lists loaded now. Without it the
- * row says "notScreened" (or "listsLoading" before the lists are known, or
- * "unknown" when the matches could not be read) — never "No matches".
+ * What the row may claim. "clear" and "cleared" need positive proof: the last
+ * check went through the lists in use now, they are all the lists there are, and
+ * none of them is out of date. Short of that the row says what is missing:
+ *
+ * - "partial" / "partialCleared": a list was left out, or is out of date;
+ * - "checkAgain": other lists are in use now, or nobody recorded which were;
+ * - "listsLoading": the lists are not known yet;
+ * - "unknown": the matches could not be read.
  */
 export type ScreeningState =
 	| MatchState
-	| "notScreened"
+	| "partial"
+	| "partialCleared"
+	| "checkAgain"
 	| "listsLoading"
 	| "unknown";
 
@@ -92,6 +100,8 @@ export function screeningSummaries(
 export interface ScreeningView {
 	readonly state: ScreeningState;
 	readonly open: number;
+	/** What the last check went through; null while that cannot be said. */
+	readonly coverage: ListCoverage | null;
 }
 
 /** The screening proof fields a customer row carries. */
@@ -100,25 +110,51 @@ export interface ScreeningProof {
 	readonly screened_list_version: string | null;
 }
 
+/** The lists this device checks against, and every list the website offers. */
+export interface ListsInUse {
+	/** Stamp of the loaded lists; null while there are none. */
+	readonly version: string | null;
+	/** Null when the website's list of lists could not be read. */
+	readonly catalog: ReadonlyArray<CatalogListInfo> | null;
+	/** The engine could not start, so no check can be vouched for. */
+	readonly failed: boolean;
+}
+
+/** What a clean result is worth when the check left something out. */
+const SHORT_OF_CLEAR = {
+	clear: "partial",
+	cleared: "partialCleared",
+} as const satisfies Partial<Record<MatchState, ScreeningState>>;
+
 /**
  * The row's screening state. Open or confirmed matches are real whatever the
  * proof says, so they always show. A clean or all-dismissed result is only
- * claimed when the customer's screen ran against `currentListVersion`.
+ * claimed when the check covered every list, with no list out of date.
  */
 export function screeningStateFor(
 	summaries: ReadonlyMap<string, ScreeningSummary> | null,
 	customer: ScreeningProof,
-	currentListVersion: string | null,
+	{ version, catalog, failed }: ListsInUse,
+	now?: Date,
 ): ScreeningView {
-	if (summaries === null) return { state: "unknown", open: 0 };
-	const summary = screeningSummaryFor(summaries, customer.customer_id);
-	if (summary.state === "toReview" || summary.state === "confirmed") {
-		return summary;
+	if (summaries === null) return { state: "unknown", open: 0, coverage: null };
+	const { state, open } = screeningSummaryFor(summaries, customer.customer_id);
+	const stamp = customer.screened_list_version;
+	const coverage = version === null ? null : checkCoverage(stamp, catalog, now);
+	if (state === "toReview" || state === "confirmed") {
+		return { state, open, coverage };
 	}
-	if (currentListVersion === null) return { state: "listsLoading", open: 0 };
-	return customer.screened_list_version === currentListVersion
-		? summary
-		: { state: "notScreened", open: 0 };
+	if (coverage === null) {
+		return { state: failed ? "unknown" : "listsLoading", open, coverage };
+	}
+	if (stamp === null || stamp !== version) {
+		return { state: "checkAgain", open, coverage };
+	}
+	return {
+		state: coverage.kind === "full" ? state : SHORT_OF_CLEAR[state],
+		open,
+		coverage,
+	};
 }
 
 /** A customer with no review matches at all is clear. */
