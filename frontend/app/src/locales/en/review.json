@@ -138,7 +138,7 @@
 		"amountLabel": "Amount involved (USD, optional)",
 		"amountPlaceholder": "e.g. 25000.00",
 		"startDateLabel": "Date of the activity (optional)",
-		"narrativeLegend": "What happened (who, what, when, where and why)",
+		"narrativeLegend": "What happened",
 		"narrativeLabel": "Your report",
 		"narrativeHint": "The app filled in what it knows. Check it, and replace the parts in [brackets] with your own words.",
 		"draft": {

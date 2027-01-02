@@ -59,6 +59,9 @@ function suggestedNarrative(
 	].join("\n");
 }
 
+/** Enough to show the whole suggested text on a computer, with its [brackets]. */
+const NARRATIVE_ROWS = 9;
+
 interface SarFilingModalProps {
 	match: ReviewMatch | null;
 	/** What the customer's last check covered, for the report to state. */
@@ -300,7 +303,7 @@ export function SarFilingModal({
 				</p>
 				<textarea
 					id="sar-narrative"
-					rows={5}
+					rows={NARRATIVE_ROWS}
 					className="form-input sar-textarea"
 					value={narrative}
 					aria-invalid={Boolean(errors.narrative)}
