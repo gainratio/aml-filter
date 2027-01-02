@@ -10,9 +10,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Names, customer numbers and birth dates arrive from a file as they are written in
   it.** A plain UTF-8 CSV, which is what web shops and Google Sheets save, was read in the
-  wrong alphabet: "Дмитрий" was stored as "Ð”Ð¼Ð¸Ñ‚Ñ€Ð¸Ð¹", and of 32 people on the lists
-  18 came back as "No matches". `00123` became `123`, and the next customer with number
-  123 was dropped as a duplicate. East of London every birth date moved back by a day, and
+  wrong alphabet: "Iván" was stored as "IvÃ¡n", and of 32 people on the lists 18 came
+  back as "No matches". `00123` became `123`, and the next customer with number 123 was
+  dropped as a duplicate. East of London every birth date moved back by a day, and
   `04/03/1980` always meant 3 April. Now UTF-8 and UTF-16 arrive as written, a reference
   keeps its zeros, and a date never passes through the computer's time zone. Where the
   file leaves something open, the page asks: whether a few names look right when it had to
