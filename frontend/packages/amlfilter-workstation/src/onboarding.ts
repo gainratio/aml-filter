@@ -30,7 +30,7 @@ export interface NameScreener {
 /**
  * Record which lists a finished screen went through. Call only AFTER its matches
  * are stored, so any failure on the way leaves the customer unproven. A screen
- * that searched no list proves nothing: the last real check stays on record.
+ * that searched no list proves nothing, so it never replaces an earlier check.
  */
 export async function recordProof(
 	store: WorkstationStore,
@@ -38,7 +38,7 @@ export async function recordProof(
 	{ lists_searched }: ScreenResponse,
 ): Promise<CustomerRow> {
 	const stamp = compositeVersion(lists_searched);
-	return stamp === ""
+	return stamp === "" && customer.screened_list_version !== null
 		? customer
 		: store.markScreened(customer.customer_id, stamp);
 }

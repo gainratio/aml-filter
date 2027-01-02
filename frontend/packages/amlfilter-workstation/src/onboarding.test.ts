@@ -216,14 +216,13 @@ describe("LocalOnboardingService", () => {
 		expect(result.customer).toEqual(stamped);
 	});
 
-	it("a check that searched no list proves nothing, so nothing is marked", async () => {
+	it("with every list switched off, records that no list was searched", async () => {
 		const store = makeStore();
-		const result = await new LocalOnboardingService(
-			store,
-			makeScreener([], {}),
-		).onboard({ customer_reference: "R-1", name: "Ann" });
-		expect(store.markScreened).not.toHaveBeenCalled();
-		expect(result.customer.screened_list_version).toBeNull();
+		await new LocalOnboardingService(store, makeScreener([], {})).onboard({
+			customer_reference: "R-1",
+			name: "Ann",
+		});
+		expect(store.markScreened).toHaveBeenCalledWith("c-1", "");
 	});
 
 	it("marks only after the matches are stored", async () => {

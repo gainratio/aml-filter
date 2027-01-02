@@ -35,6 +35,17 @@ async function searchFor(page: Page, name: string): Promise<void> {
 	await box.fill(name);
 }
 
+async function startReviewing(page: Page): Promise<void> {
+	await page.locator("#analyst-name").fill("Phone Analyst");
+	await page.getByRole("button", { name: /start reviewing/i }).click();
+}
+
+async function onboard(page: Page, name: string): Promise<void> {
+	await page.locator("#customer-reference").fill(REFERENCE);
+	await page.locator("#customer-name").fill(name);
+	await page.getByRole("button", { name: "Onboard" }).click();
+}
+
 test("a name that is only on the EU list never looks clear on the search page", async ({
 	page,
 }) => {
@@ -59,6 +70,32 @@ test("a name that is only on the EU list never looks clear on the search page", 
 	expect(errors).toEqual([]);
 });
 
+test("asking for the other lists without a connection says so, and clears nobody", async ({
+	context,
+	page,
+}) => {
+	await onADayWithFreshLists(page);
+	await page.goto("/screen");
+	await searchFor(page, EU_ONLY);
+	const searchAll = page.getByRole("button", { name: SEARCH_ALL });
+	await expect(searchAll).toBeVisible();
+
+	await context.setOffline(true);
+	await searchAll.click();
+	const problem = page.locator(".screen-banner--error");
+	await expect(problem).toContainText("Check your connection");
+	await expect(problem).not.toContainText("another AML-Filter tab");
+	await expect(page.locator(".screen-results")).toHaveCount(0);
+
+	// Back online, Retry brings back the list this phone had.
+	await context.setOffline(false);
+	await problem.getByRole("button", { name: "Retry" }).click();
+	await expect(page.locator(".screen-results")).toContainText(
+		"Not a full check",
+		{ timeout: FIRST_CHECK_MS },
+	);
+});
+
 test("lists that are months old never look clear, even when all were searched", async ({
 	page,
 }) => {
@@ -75,17 +112,47 @@ test("lists that are months old never look clear, even when all were searched", 
 	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
 });
 
+test("with every list turned off, a new customer is not cleared", async ({
+	page,
+}) => {
+	await onADayWithFreshLists(page);
+	await page.goto("/customers");
+	await startReviewing(page);
+	await page.goto("/settings");
+	for (const list of [
+		"OFAC SDN",
+		"EU Consolidated",
+		"UN Consolidated",
+		"UK OFSI",
+	]) {
+		const choice = page.getByRole("checkbox", { name: list });
+		await expect(choice).toBeEnabled();
+		await choice.uncheck();
+	}
+	await page.getByRole("button", { name: "Apply" }).click();
+	await expect(page.locator(".alert-success")).toBeVisible({
+		timeout: FIRST_CHECK_MS,
+	});
+
+	await page.goto("/customers");
+	await onboard(page, EU_ONLY);
+	await expect(
+		page.locator(".alert-warning", { hasText: REFERENCE }),
+	).toContainText("No list was searched.", { timeout: FIRST_CHECK_MS });
+	await expect(page.locator(".alert-success")).toHaveCount(0);
+	const row = page.locator("tbody tr", { hasText: REFERENCE });
+	await expect(row).toContainText("No list was searched.");
+	await expect(row.locator(".badge-success")).toHaveCount(0);
+});
+
 test("a customer checked against one list reads that way, and keeps the alerts of lists that are turned off later", async ({
 	page,
 }) => {
 	const errors = collectErrors(page);
 	await onADayWithFreshLists(page);
 	await page.goto("/customers");
-	await page.locator("#analyst-name").fill("Phone Analyst");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
-	await page.locator("#customer-reference").fill(REFERENCE);
-	await page.locator("#customer-name").fill(EU_ONLY);
-	await page.getByRole("button", { name: "Onboard" }).click();
+	await startReviewing(page);
+	await onboard(page, EU_ONLY);
 
 	// The message and the row say the same: this was the US list only.
 	await expect(page.locator(".alert-warning")).toContainText(NOT_SEARCHED, {
