@@ -48,6 +48,18 @@ export function onRescreen(listener: RescreenListener): () => void {
 }
 
 /**
+ * Run a check of many customers. It counts as running until every open page has
+ * read the results, so no page asks for a check that was just made.
+ */
+export function checkForAllPages<T>(check: () => Promise<T>): Promise<T> {
+	return whileChecking(async () => {
+		const result = await check();
+		await Promise.all([...rescreenListeners].map((listener) => listener()));
+		return result;
+	});
+}
+
+/**
  * Sync the in-tab KYC records against the currently-loaded watchlist version.
  * Returns null when the engine has not booted yet (no version to sync against);
  * otherwise the SyncResult (changed:false when already current).
@@ -59,11 +71,7 @@ export async function runWatchlistSync(
 	if (version === null) {
 		return null;
 	}
-	return whileChecking(async () => {
-		const result = await handle.rescan.syncWatchlist(version);
-		await Promise.all([...rescreenListeners].map((listener) => listener()));
-		return result;
-	});
+	return checkForAllPages(() => handle.rescan.syncWatchlist(version));
 }
 
 /** Did this sync re-screen somebody because the lists, or the way names are

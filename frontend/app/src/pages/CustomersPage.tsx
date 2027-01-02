@@ -29,6 +29,7 @@ import { saveFile } from "../lib/saveFile";
 import { screeningWords } from "../lib/screeningWords";
 import { UNREADABLE_LETTERS } from "../lib/spreadsheetText";
 import {
+	checkForAllPages,
 	checkForWatchlistUpdates,
 	onRescreen,
 	reportUserSync,
@@ -195,11 +196,10 @@ export function CustomersPage() {
 		}
 	};
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: an import adds customers, also one that ends after the page was closed and opened again
 	useEffect(() => {
 		loadCustomers();
 		return onRescreen(loadCustomers);
-	}, [loadCustomers, lastImport]);
+	}, [loadCustomers]);
 
 	const handleOnboard = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -338,15 +338,16 @@ export function CustomersPage() {
 		setIsImporting(true);
 		setError(null);
 		try {
-			const { screening: check } = await apiClient.importCustomers(
-				plan.accepted.map((row) => ({
-					customer_reference: row.customer_reference,
-					name: row.name,
-					onboarded_by: row.onboarded_by,
-					...(row.country ? { country: row.country } : {}),
-					...(row.dob ? { dob: row.dob } : {}),
-					id_documents: [...row.id_documents],
-				})),
+			const newCustomers = plan.accepted.map((row) => ({
+				customer_reference: row.customer_reference,
+				name: row.name,
+				onboarded_by: row.onboarded_by,
+				...(row.country ? { country: row.country } : {}),
+				...(row.dob ? { dob: row.dob } : {}),
+				id_documents: [...row.id_documents],
+			}));
+			const { screening: check } = await checkForAllPages(() =>
+				apiClient.importCustomers(newCustomers),
 			);
 			setImportDraft(null);
 			setLastImport({ fileName, sheet, plan, isChecked: check !== null });

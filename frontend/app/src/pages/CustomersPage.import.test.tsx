@@ -584,6 +584,27 @@ describe("the result of an import", () => {
 		expect(await screen.findByText("Customers (1)")).toBeInTheDocument();
 	});
 
+	it("is awaited as a check that is running, by whoever comes back too early", async () => {
+		let finish = () => {};
+		mockClient.importCustomers.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () => resolve({ customers: [], screening: null });
+			}),
+		);
+		const { goElsewhere, comeBack } = await renderPage();
+		await importFile(MIXED, "Import 2 customers");
+		goElsewhere();
+		mockClient.listCustomers.mockResolvedValue([TAMSIN]);
+		comeBack();
+
+		expect(await screen.findByText("Checking 1 customer…")).toBeVisible();
+		expect(screen.queryByRole("button", { name: /^Check \d/ })).toBeNull();
+
+		finish();
+		await result();
+		expect(screen.queryByText("Checking 1 customer…")).toBeNull();
+	});
+
 	it("makes room for the next file, and is back when that one is cancelled", async () => {
 		await renderPage();
 		await importFile(MIXED, "Import 2 customers");
