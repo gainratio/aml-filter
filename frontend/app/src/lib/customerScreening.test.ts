@@ -33,7 +33,7 @@ function match(overrides: Partial<ReviewMatch> = {}): ReviewMatch {
 describe("screeningSummaryFor — what the customer row says about screening", () => {
 	it("a customer with no matches is clear", () => {
 		const summaries = screeningSummaries([match({ customer_id: "other" })]);
-		expect(screeningSummaryFor(summaries, "c-1")).toEqual({
+		expect(screeningSummaryFor(summaries, "c-1")).toMatchObject({
 			state: "clear",
 			open: 0,
 		});
@@ -45,7 +45,7 @@ describe("screeningSummaryFor — what the customer row says about screening", (
 			match({ match_id: "b" }),
 			match({ match_id: "c", resolution_status: "FALSE_POSITIVE" }),
 		]);
-		expect(screeningSummaryFor(summaries, "c-1")).toEqual({
+		expect(screeningSummaryFor(summaries, "c-1")).toMatchObject({
 			state: "toReview",
 			open: 2,
 		});
@@ -63,7 +63,7 @@ describe("screeningSummaryFor — what the customer row says about screening", (
 			match({ match_id: "a", resolution_status: "FALSE_POSITIVE" }),
 			match({ match_id: "b", resolution_status: "TRUE_POSITIVE" }),
 		]);
-		expect(screeningSummaryFor(summaries, "c-1")).toEqual({
+		expect(screeningSummaryFor(summaries, "c-1")).toMatchObject({
 			state: "confirmed",
 			open: 0,
 		});

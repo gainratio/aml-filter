@@ -448,6 +448,7 @@ describe("customer transfer", () => {
 					{
 						customer_id: "cust-1",
 						resolution_status: "PENDING",
+						source_list: "OFAC_SDN",
 					} as ReviewMatch,
 				],
 			);

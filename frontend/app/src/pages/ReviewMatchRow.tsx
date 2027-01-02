@@ -14,6 +14,8 @@ import type {
 	ReviewResolutionStatus,
 	SarRecord,
 } from "../lib/api";
+import { olderMatchSentences } from "../lib/coverageText";
+import { olderMatches } from "../lib/listCoverage";
 import {
 	listName,
 	matchEventLabel,
@@ -71,6 +73,8 @@ function formatEventAt(at: string): string {
 
 export interface MatchRowProps {
 	match: ReviewMatch;
+	/** The lists this customer's last check went through; null when unknown. */
+	searched: ReadonlyArray<string> | null;
 	draft: ResolveDraft;
 	filedSar?: SarRecord | undefined;
 	onChange: (field: keyof ResolveDraft, value: string) => void;
@@ -85,6 +89,7 @@ export interface MatchRowProps {
 
 export function MatchRow({
 	match,
+	searched,
 	draft,
 	filedSar,
 	onChange,
@@ -152,8 +157,12 @@ export function MatchRow({
 							</span>
 						</div>
 					)}
-					{match.review_state === "NOT_FOUND" && (
-						<div className="mt-sm text-sm">{t("card.notFound")}</div>
+					{olderMatchSentences(olderMatches([match], searched), t).map(
+						(sentence) => (
+							<div key={sentence} className="mt-sm text-sm">
+								{sentence}
+							</div>
+						),
 					)}
 					{filedSar && (
 						<div className="mt-sm">

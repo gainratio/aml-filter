@@ -72,7 +72,6 @@
 		"score": "{{score}}%",
 		"namedAs": "Has every word you typed: {{name}}",
 		"changedBadge": "CHANGED — needs re-review",
-		"notFound": "Not in the results of the last check.",
 		"emptyReviewer": "-",
 		"fileSar": "File SAR",
 		"fileSarAria": "File SAR for {{ref}}",

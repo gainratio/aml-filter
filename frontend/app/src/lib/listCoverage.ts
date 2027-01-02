@@ -9,6 +9,7 @@ import {
 	type CatalogListInfo,
 	parseCompositeVersion,
 } from "@amlfilter/browser";
+import type { ReviewMatch } from "./api";
 import { listAge } from "./listAge";
 
 /**
@@ -138,6 +139,38 @@ export function checkCoverage(
 		catalog,
 		now,
 	);
+}
+
+/** The lists the check that left `stamp` went through; null when nobody knows. */
+export function searchedIds(
+	stamp: string | null,
+): ReadonlyArray<string> | null {
+	const versions = stamp === null ? null : parseCompositeVersion(stamp);
+	return versions === null ? null : Object.keys(versions);
+}
+
+/** Why a check found none of some matches itself. */
+export interface OlderMatches {
+	/** The lists they are on, when it left out all of those. */
+	readonly leftOut: ReadonlyArray<string>;
+	/** It looked, and did not find them again. */
+	readonly gone: boolean;
+}
+
+/** Compare `matches` with a check that went through the lists `searched`. */
+export function olderMatches(
+	matches: ReadonlyArray<ReviewMatch>,
+	searched: ReadonlyArray<string> | null,
+): OlderMatches {
+	const wasSearched = (id: string) =>
+		searched === null || searched.includes(id);
+	const lists = [...new Set(matches.map(({ source_list }) => source_list))];
+	if (!lists.some(wasSearched)) return { leftOut: lists, gone: false };
+	const foundAgain = matches.some(
+		({ source_list, review_state }) =>
+			wasSearched(source_list) && review_state !== "NOT_FOUND",
+	);
+	return { leftOut: [], gone: !foundAgain };
 }
 
 /** About how much searching `lists` as well downloads. */

@@ -15,6 +15,22 @@ const TODAY = "2027-01-01";
 const LISTS = publishedLists(TODAY);
 const US_ONLY = stampOf([publishedList("OFAC_SDN", TODAY)]);
 
+type Decision = ReviewMatch["resolution_status"];
+
+/** A match of this customer, found on the US list unless it says otherwise. */
+function match(
+	resolution_status: Decision,
+	overrides: Partial<ReviewMatch> = {},
+): ReviewMatch {
+	return {
+		customer_id: "c-1",
+		source_list: "OFAC_SDN",
+		review_state: "CURRENT",
+		resolution_status,
+		...overrides,
+	} as ReviewMatch;
+}
+
 function words(
 	stamp: string | null,
 	{
@@ -26,7 +42,7 @@ function words(
 	}: {
 		loaded?: string | null;
 		catalog?: ReadonlyArray<CatalogListInfo>;
-		matches?: ReadonlyArray<ReviewMatch["resolution_status"]>;
+		matches?: ReadonlyArray<Decision | ReviewMatch>;
 		leftOut?: number;
 		checking?: boolean;
 	} = {},
@@ -34,9 +50,8 @@ function words(
 	return screeningWords(
 		screeningStateFor(
 			screeningSummaries(
-				matches.map(
-					(resolution_status) =>
-						({ customer_id: "c-1", resolution_status }) as ReviewMatch,
+				matches.map((found) =>
+					typeof found === "string" ? match(found) : found,
 				),
 			),
 			{
@@ -186,6 +201,74 @@ describe("screeningWords", () => {
 		expect(words(US_ONLY, { matches: ["PENDING", "PENDING"] })).toEqual({
 			badge: "2 to review",
 			details: ["The UN, EU and UK lists were not searched."],
+		});
+	});
+
+	it("a match on a list the last check left out says so, and names that list once", () => {
+		const onEu = { source_list: "EU_CONSOLIDATED" };
+		expect(words(US_ONLY, { matches: [match("TRUE_POSITIVE", onEu)] })).toEqual(
+			{
+				badge: "Confirmed match",
+				details: [
+					"Found on the EU list, which the last check did not search.",
+					"The UN and UK lists were not searched.",
+				],
+			},
+		);
+		expect(
+			words(US_ONLY, {
+				matches: [
+					match("PENDING", onEu),
+					match("PENDING", { source_list: "UK_OFSI" }),
+					match("PENDING", { source_list: "UN_CONSOLIDATED" }),
+				],
+			}),
+		).toEqual({
+			badge: "3 to review",
+			details: [
+				"Found on the EU, UK and UN lists, which the last check did not search.",
+			],
+		});
+	});
+
+	it("does not say so when the last check found one of them itself", () => {
+		const matches = [
+			match("PENDING", { source_list: "EU_CONSOLIDATED" }),
+			match("PENDING"),
+		];
+		expect(words(US_ONLY, { matches }).details).toEqual([
+			"The UN, EU and UK lists were not searched.",
+		]);
+	});
+
+	it("speaks of the matches the badge speaks of, not of those already dismissed", () => {
+		const matches = [
+			match("TRUE_POSITIVE", { source_list: "EU_CONSOLIDATED" }),
+			match("FALSE_POSITIVE"),
+		];
+		expect(words(US_ONLY, { matches }).details).toContain(
+			"Found on the EU list, which the last check did not search.",
+		);
+	});
+
+	it("a confirmed match that is on its list no more stays, and says so", () => {
+		const gone = match("TRUE_POSITIVE", { review_state: "NOT_FOUND" });
+		expect(words(stampOf(LISTS), { matches: [gone] })).toEqual({
+			badge: "Confirmed match",
+			details: ["Not in the results of the last check."],
+		});
+		// One of two is still listed: then the check did confirm the badge.
+		expect(
+			words(stampOf(LISTS), { matches: [gone, match("TRUE_POSITIVE")] }),
+		).toEqual({ badge: "Confirmed match", details: [] });
+	});
+
+	it("claims nothing about the lists when nobody can tell which were searched", () => {
+		expect(words("unreadable", { matches: ["TRUE_POSITIVE"] })).toEqual({
+			badge: "Confirmed match",
+			details: [
+				"We don't know which lists this was checked against. Check again.",
+			],
 		});
 	});
 

@@ -21,6 +21,7 @@ import {
 	EMPTY_BOOK,
 	readCustomerBook,
 } from "../lib/customerBook";
+import { searchedIds } from "../lib/listCoverage";
 import { resolutionLabel, tierLabel } from "../lib/plainLabels";
 import {
 	belongsTo,
@@ -292,6 +293,17 @@ export function ReviewBoardPage() {
 		return map;
 	}, [sars]);
 
+	const searchedFor = useMemo(
+		() =>
+			new Map(
+				book.customers.map((customer) => [
+					customer.customer_id,
+					searchedIds(customer.screened_list_version),
+				]),
+			),
+		[book],
+	);
+
 	const { filter, decided } = worklist;
 	const count = (queue: ReviewFilter) =>
 		matches.filter((match) => belongsTo(match, queue)).length;
@@ -510,6 +522,9 @@ export function ReviewBoardPage() {
 										<MatchRow
 											key={match.match_id}
 											match={match}
+											searched={
+												searchedFor.get(match.customer_id ?? "") ?? null
+											}
 											draft={draftFor(match)}
 											filedSar={sarByMatchId.get(match.match_id)}
 											onChange={(field, value) =>
