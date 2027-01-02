@@ -1,201 +1,241 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // README contract, enforced inside `pnpm gate`.
 //
-// The README is written for a compliance person at a small company, not an
-// engineer: what it is, the problem, a live "Try it" with a real sanctioned name,
-// how it works in plain words, which lists, what it does not do, then how to run
-// it. It drifts the moment nobody checks it: a tagline edited in the README but
-// not in package.json, a section reordered, internal jargon creeping back in, a
-// relative link to a file that moved. Deliberately dumb: string and regex checks
-// only, no markdown parser. It guards shape and a few load-bearing facts, not prose.
+// The README is for the owner of a small business who was told to check customers
+// against the sanctions lists. These checks catch what a careless edit breaks: the
+// sentence that every other page repeats, the order of the sections, the limits, a
+// docs page that nobody can reach, a link to something that moved. String and regex
+// checks only, no Markdown parser. They guard facts and shape, not the prose.
 
 const repoRoot = resolve(
 	dirname(fileURLToPath(import.meta.url)),
-	"..",
-	"..",
-	"..",
-	"..",
+	"../../../..",
 );
-const readme = readFileSync(resolve(repoRoot, "README.md"), "utf8");
+const README = join(repoRoot, "README.md");
+const DOCS = join(repoRoot, "docs");
+const ARCHITECTURE_MAP = join(DOCS, "architecture/index.html");
+/** The guide that goes through the app page by page. */
+const GUIDE = join(DOCS, "QUICKSTART.md");
+const APP_TEXTS = join(repoRoot, "frontend/app/src/locales/en");
 
-/** The workspace root and the app both publish the tagline as their description. */
+/** Both publish the README's first sentence as their description. */
 const PACKAGE_JSONS = ["frontend/package.json", "frontend/app/package.json"];
 
-const TRY_IT = "## Try it";
-const HOW_IT_WORKS = "## How it works";
-const LISTS = "## Which lists, and how fresh";
-const LIMITS = "## What it does not do";
-const RUN_IT = "## Run it yourself";
-const UNDER_THE_HOOD = "## Under the hood (for developers)";
-const DEVELOP = "## Develop";
-const MORE_DETAIL = "## More detail";
-const SECTION_ORDER = [
-	TRY_IT,
-	HOW_IT_WORKS,
-	LISTS,
-	LIMITS,
-	RUN_IT,
-	UNDER_THE_HOOD,
-	DEVELOP,
-	MORE_DETAIL,
-];
+const MAX_BADGES = 3;
+/** Long enough to explain the app, short enough to be read to the end. */
+const MIN_WORDS = 300;
+const MAX_WORDS = 600;
 
-/** The prominent docs line under the intro, pinned verbatim. */
-const TECH_DOCS_LINE =
-	"**Technical docs:** [Getting started for developers](docs/GETTING_STARTED.md) · " +
-	"[Architecture](docs/ARCHITECTURE.md) · " +
-	"[How matching works](docs/ARCHITECTURE.md#retrieval-and-scoring-in-one-paragraph) · " +
-	"[Watchlist format](docs/WATCHLIST_FORMAT.md) · [Deploy](docs/DEPLOY.md)";
+const FIRST_SECTION = "Try it";
+const LAST_SECTIONS = ["When to use it", "What it does not do", "Learn more"];
+/** Between the two, the README says what the app can do. */
+const MAX_FEATURE_SECTIONS = 2;
 
-/** Every technical doc must be reachable from "More detail". */
-const MORE_DETAIL_TARGETS = [
-	"docs/GETTING_STARTED.md",
-	"docs/QUICKSTART.md",
-	"docs/ARCHITECTURE.md",
-	"docs/WATCHLIST_FORMAT.md",
-	"docs/RECALL.md",
-	"docs/MEMORY-ARCHITECTURE.md",
-	"docs/DEPLOY.md",
-	"docs/OPERATIONS.md",
-	"SECURITY.md",
-	"CONTRIBUTING.md",
-	"CHANGELOG.md",
-];
-
-/** Internal vocabulary and hype that make a README hard to read. */
+/** Engineering words and hype. What they mean is said in plain words instead. */
 const BANNED =
-	/northstar|\bseams?\b|\blego\b|trust envelope|fail[- ]closed|\bgate\b|\bfleet\b|portfolio|production[- ]ready|blazing|\brobust\b|enterprise[- ]grade|seamless|receipt/i;
+	/fail[- ]closed|\bgate\b|portfolio|production[- ]ready|blazing|\brobust\b|enterprise[- ]grade|seamless|receipt|client[- ]side|in[- ]tab|on[- ]device|\bedge\b(?! or)|cryptograph|attest|embedding|\bSQLite\b|\bWASM\b/i;
 
-/** README prose with fenced and inline code removed (commands may say `pnpm gate`). */
-const prose = (): string =>
-	readme.replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
+/** A size or a count that is wrong again next month. */
+const NUMBER_THAT_CHANGES = /\d\s?(?:MB|GB)\b|\b\d{1,3}(?:,\d{3})+\b/;
 
-const at = (needle: string): number => readme.indexOf(needle);
+const page = (path: string): string => readFileSync(path, "utf8");
 
-function description(path: string): string {
-	const pkg = JSON.parse(readFileSync(resolve(repoRoot, path), "utf8")) as {
-		description?: string;
-	};
-	return pkg.description ?? "";
+const withoutCodeBlocks = (markdown: string): string =>
+	markdown.replace(/^```[\s\S]*?^```/gm, "");
+
+/** What a reader reads: no code blocks, no pictures, no link targets. */
+const prose = (markdown: string): string =>
+	withoutCodeBlocks(markdown)
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+		.replace(/\]\([^)]*\)/g, "]");
+
+const headings = (markdown: string): string[] =>
+	[...withoutCodeBlocks(markdown).matchAll(/^#{1,6} (.+)$/gm)].map(
+		(match) => match[1] ?? "",
+	);
+
+/** The address GitHub gives a heading. */
+const anchor = (heading: string): string =>
+	heading
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.trim()
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}_\s-]/gu, "")
+		.replace(/\s/g, "-");
+
+function section(heading: string): string {
+	const [, rest = ""] = readme.split(`\n## ${heading}\n`);
+	return rest.split("\n## ")[0] ?? "";
 }
 
-/** The first non-empty line after the title that is not a badge or a comment. */
-function tagline(): string | undefined {
-	return readme
-		.split("\n")
-		.slice(1)
-		.map((line) => line.trim())
-		.find((l) => l !== "" && !l.startsWith("[![") && !l.startsWith("<!--"));
+/** Every text that the app shows, with "{{count}}" where it puts a number. */
+const textsIn = (node: unknown): string[] =>
+	typeof node === "string"
+		? [node]
+		: Object.values(node as object).flatMap(textsIn);
+
+/** What a page tells the reader to look for in the app: a button, a field, a page.
+ * It is in bold, like links, quotes and whole sentences, which are left out here. */
+const labelsIn = (markdown: string): string[] =>
+	[...prose(markdown).matchAll(/\*\*([^*]+)\*\*/g)]
+		.map((match) => (match[1] ?? "").replace(/\s+/g, " "))
+		.filter((label) => !/[[".]/.test(label));
+
+interface Link {
+	readonly from: string;
+	readonly target: string;
+	readonly file: string;
 }
 
-/** Every `](target)` link outside fenced code blocks. */
-function linkTargets(): string[] {
-	const prose = readme.replace(/^```[\s\S]*?^```/gm, "");
-	return [...prose.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].map(
-		(m) => m[1] ?? "",
+/** Every link from a page to something in this repository. */
+function linksFrom(path: string): Link[] {
+	return [
+		...withoutCodeBlocks(page(path)).matchAll(
+			/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
+		),
+	]
+		.map((match) => match[1] ?? "")
+		.filter((target) => !/^[a-z][a-z0-9+.-]*:/i.test(target))
+		.map((target) => {
+			const [name = ""] = target.split("#");
+			return {
+				from: relative(repoRoot, path),
+				target,
+				file: name === "" ? path : resolve(dirname(path), name),
+			};
+		});
+}
+
+/** Follows the links from the README, page by page. */
+function linksFromReadme(): { links: Link[]; files: Set<string> } {
+	const links: Link[] = [];
+	const files = new Set([README]);
+	for (const path of files) {
+		if (!path.endsWith(".md") || !existsSync(path)) {
+			continue;
+		}
+		for (const link of linksFrom(path)) {
+			links.push(link);
+			files.add(link.file);
+		}
+	}
+	return { links, files };
+}
+
+function works({ target, file }: Link): boolean {
+	const [, heading] = target.split("#");
+	if (!existsSync(file)) {
+		return false;
+	}
+	return (
+		heading === undefined ||
+		!file.endsWith(".md") ||
+		headings(page(file)).some((text) => anchor(text) === heading)
 	);
 }
 
-const isExternal = (target: string): boolean =>
-	/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#");
+const readme = page(README);
 
 describe("README contract", () => {
-	it("opens with '# <Name>' and a tagline equal to every package description", () => {
-		expect(readme.split("\n")[0]).toMatch(/^# \S/);
-		const line = tagline();
-		expect(line?.length ?? 0).toBeGreaterThan(0);
-		expect(line?.length ?? 0).toBeLessThanOrEqual(120);
+	it("opens with the name and the sentence that every package repeats", () => {
+		const [title, sentence] = readme
+			.split("\n")
+			.filter((line) => line.trim() !== "");
+		expect(title).toBe("# AML-Filter");
 		for (const path of PACKAGE_JSONS) {
-			expect(description(path), path).toBe(line);
+			const { description } = JSON.parse(page(join(repoRoot, path))) as {
+				description?: string;
+			};
+			expect(description, path).toBe(sentence);
 		}
 	});
 
-	it("shows at most two badges before 'Try it'", () => {
-		expect(at(TRY_IT)).toBeGreaterThan(0);
-		const badges = readme.slice(0, at(TRY_IT)).split("[![").length - 1;
-		expect(badges).toBeLessThanOrEqual(2);
+	it("is short enough to be read to the end, with few badges", () => {
+		const words = prose(readme)
+			.split(/\s+/)
+			.filter((word) => /\w/.test(word));
+		expect(words.length).toBeGreaterThanOrEqual(MIN_WORDS);
+		expect(words.length).toBeLessThanOrEqual(MAX_WORDS);
+		expect(readme.split("[![").length - 1).toBeLessThanOrEqual(MAX_BADGES);
 	});
 
-	it("orders Try it, How it works, lists, limits, then Run it yourself", () => {
-		const positions = SECTION_ORDER.map((heading) => at(heading));
-		expect(positions.every((p) => p > 0)).toBe(true);
-		expect([...positions].sort((x, y) => x - y)).toEqual(positions);
-	});
-
-	it("puts the technical docs line directly under the intro, before 'Try it'", () => {
-		const line = at(TECH_DOCS_LINE);
-		expect(line).toBeGreaterThan(0);
-		expect(readme.slice(line + TECH_DOCS_LINE.length, at(TRY_IT)).trim()).toBe(
-			"",
+	it("starts with trying it and ends with the limits and where to read on", () => {
+		const sections = [...readme.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+		expect(sections[0]).toBe(FIRST_SECTION);
+		expect(sections.slice(-LAST_SECTIONS.length)).toEqual(LAST_SECTIONS);
+		expect(sections.length).toBeLessThanOrEqual(
+			1 + MAX_FEATURE_SECTIONS + LAST_SECTIONS.length,
 		);
 	});
 
-	it("links the developer guide from 'Develop'", () => {
-		const develop = readme.slice(at(DEVELOP), at(MORE_DETAIL));
-		expect(develop).toContain("](docs/GETTING_STARTED.md)");
-	});
-
-	it("links every technical doc from 'More detail'", () => {
-		const more = readme.slice(at(MORE_DETAIL));
-		const missing = MORE_DETAIL_TARGETS.filter(
-			(t) => !more.includes(`](${t})`),
-		);
-		expect(missing).toEqual([]);
-	});
-
-	it("puts the live site and a real sanctioned name with its screenshot in 'Try it'", () => {
-		const tryIt = readme.slice(at(TRY_IT), at(HOW_IT_WORKS));
-		expect(tryIt).toContain("https://aml-filter.com/screen");
+	it("lets a visitor try the live page with a listed name, on a phone too", () => {
+		const tryIt = section(FIRST_SECTION);
+		expect(tryIt).toContain("](https://aml-filter.com/screen)");
 		expect(tryIt).toContain("`Vladimir Putin`");
-		expect(tryIt).toContain("](docs/assets/screen-putin.png)");
+		expect(tryIt).toMatch(/phone or tablet starts with the US\s+list/i);
 	});
 
-	// CONTRACT CHANGE: this pinned "The search page checks only the US list
-	// (OFAC)." The search page now covers every list on a computer and starts a
-	// phone on OFAC with a one-tap switch (pages/screenScope.ts).
-	it("says the search page checks all four lists, and what a phone does", () => {
-		expect(readme).toContain(
-			"On a computer the search page checks all four lists, and each result names its list.",
+	it("says what the app can't do, and never the opposite", () => {
+		const limits = section("What it does not do");
+		expect(limits).toMatch(
+			/not legal advice and not a compliance product[\s\S]*Someone qualified has to compare\s+each match with the official list and decide\. Don't rely on it to meet a legal obligation\./,
 		);
-		expect(readme).toContain(
-			"On a phone it starts with the US list (OFAC) to save memory; tap **Search all 4 lists** to add the rest.",
-		);
-		expect(readme).not.toContain("checks only the US list");
-	});
-
-	it("never claims the app works with no network", () => {
-		// There is no service worker: list caching is not offline support.
-		const limits = readme.slice(at(LIMITS), at(RUN_IT));
+		expect(limits).toContain("It can't clear anyone.");
+		expect(limits).toMatch(/politicians \(PEPs\), news reports/);
+		// The lists are cached, but there is no service worker: no network, no page.
 		expect(limits).toContain("There is no offline mode.");
-		expect(readme).not.toMatch(/works offline|offline-capable|offline first/i);
-	});
-
-	it("keeps internal jargon and hype out of the README", () => {
-		expect(prose()).not.toMatch(BANNED);
-	});
-
-	it("links the interactive architecture map, whose source exists", () => {
-		expect(readme).toMatch(
-			/\[\*{0,2}Explore the interactive architecture map[^\]]*\]\(docs\/architecture\/index\.html\)/,
+		expect(prose(readme)).toMatch(/no search finds every\s+spelling/i);
+		expect(prose(readme)).not.toMatch(
+			/works offline|offline[- ]capable|offline first|never miss|can't miss/i,
 		);
-		expect(
-			existsSync(
-				resolve(repoRoot, "docs/architecture/runtime.architecture.json"),
-			),
-		).toBe(true);
 	});
 
-	it("resolves every relative link to a path in the repo", () => {
-		const relative = linkTargets().filter((t) => !isExternal(t));
-		expect(relative.length).toBeGreaterThan(0);
-		const missing = relative.filter((target) => {
-			const path = decodeURIComponent(target.split("#")[0] ?? "");
-			return !existsSync(resolve(repoRoot, path));
-		});
-		expect(missing).toEqual([]);
+	it("says where the customer page checks less than the search", () => {
+		const kept = section("What it keeps for you");
+		expect(kept).toMatch(/can miss names the search\s+finds/);
+		expect(kept).toMatch(
+			/phone, a tablet or\s+a computer with little memory, it checks the US list only/,
+		);
+	});
+
+	it("names only pages, buttons and fields that the app has", () => {
+		const texts = readdirSync(APP_TEXTS).flatMap((name) =>
+			textsIn(JSON.parse(page(join(APP_TEXTS, name)))),
+		);
+		const inTheApp = (label: string) => {
+			const wanted = label.replace(/\d+/, "{{count}}");
+			return texts.some(
+				(text) => text === wanted || text.startsWith(`${wanted} (`),
+			);
+		};
+		for (const path of [README, GUIDE]) {
+			const labels = labelsIn(page(path));
+			expect(labels, path).toContain("Search all 4 lists");
+			expect(
+				labels.filter((label) => !inTheApp(label)),
+				path,
+			).toEqual([]);
+		}
+	});
+
+	it("uses no engineering words and no number that changes", () => {
+		expect(prose(readme)).not.toMatch(BANNED);
+		expect(prose(readme)).not.toMatch(NUMBER_THAT_CHANGES);
+	});
+
+	it("leads to every page in docs/, by links that work", () => {
+		const { links, files } = linksFromReadme();
+		expect(links.filter((link) => !works(link))).toEqual([]);
+		const pages = readdirSync(DOCS)
+			.filter((name) => name.endsWith(".md"))
+			.map((name) => join(DOCS, name));
+		expect(pages.length).toBeGreaterThan(0);
+		expect(
+			[...pages, ARCHITECTURE_MAP].filter((path) => !files.has(path)),
+		).toEqual([]);
 	});
 });

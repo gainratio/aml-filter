@@ -31,7 +31,7 @@ notes unless you prefer to remain anonymous.
 
 ## Supported versions
 
-aml-filter is an engineering-portfolio demo. Security fixes land on `main` and ship in the
+AML-Filter is a software demonstration. Security fixes land on `main` and ship in the
 next release. We support the **latest released version**; please upgrade to it before
 reporting, in case the issue is already fixed.
 

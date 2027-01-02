@@ -1,11 +1,13 @@
-# Signed Watchlist Format (the bundle wire contract)
+# How the lists are packed, signed and checked
 
-**TL;DR** — the app downloads its sanctions lists as a single **signed,
-content-addressed bundle** served as plain static files (any host/CDN, no backend).
-Trust is end-to-end via Ed25519: a tiny **signed pointer** names a **content-hashed
-manifest**, the manifest lists every file as **content-hashed chunks**, and the
-browser delta-syncs + verifies all of it **fail-closed** in a Web Worker before a
-single byte is parsed. This document is the single source of truth for that artifact.
+This page describes the files that the app downloads when it loads the sanctions lists. You need it
+to publish your own lists, or to check ours.
+
+The lists are split into small parts, so an update downloads only the parts that changed. A short
+signed file, `latest`, names a **manifest**, and the manifest names every part by the hash of its
+content. The browser checks the Ed25519 signature and every hash in a Web Worker before it reads
+any of it, and stops with an error if one is wrong. The files are static, so any web host can serve
+them. This page is the single source of truth for the format.
 
 The legacy flat JSON wire (`watchlist.json` / `catalog.json` + detached `.sig`,
 fetched directly) has been **retired** as a distribution path — the app no longer
@@ -168,9 +170,10 @@ catalog + per-list files, all consumed in-tab:
   `frontend/app/public/public.key` (pinned, served same-origin — never from the list
   origin). The signing **private** key never lives in the repo or the app; production
   signs in CI (the `WATCHLIST_SIGNING_KEY` secret). The committed **demo** bundle is
-  signed with a clearly-labeled non-production demo key whose public half is
-  `public.key`. Build the committed demo bundle with
-  `pnpm --filter @amlfilter/publisher run build-demo-bundle`.
+  signed with a demo key whose public half is
+  [`fixtures/demo-public.key`](../frontend/packages/amlfilter-publisher/fixtures/README.md).
+  How to build that bundle is in the
+  [publisher's README](../frontend/packages/amlfilter-publisher/README.md).
 
 ## Legacy: the flat JSON wire (retired)
 

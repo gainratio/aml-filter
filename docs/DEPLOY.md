@@ -1,14 +1,13 @@
-# Deploy
+# Host your own copy
 
-> aml-filter is a portfolio demo, **not** a compliance product. Do not deploy it as a
-> production sanctions-screening control. See [`../NOTICE`](../NOTICE).
+This page shows you how to build the app, sign the sanctions lists with your own key, and put
+both on your own web address. The result is a folder of files. Any web host can serve it
+(Netlify, Vercel, GitHub Pages, S3 + CloudFront, Cloudflare Pages, …), and there is no server
+program or database to run. The address has to start with `https://`, because browsers only check
+signatures and keep private files there.
 
-**TL;DR.** aml-filter is a **static single-page app** plus a **signed catalog of static
-watchlist files**. There is no server-side database or service to provision. Build it,
-then host the output directory on any static host or CDN
-(Netlify, Vercel, GitHub Pages, S3 + CloudFront, Cloudflare Pages, …). The only hard
-requirement is that it be served over a **secure context (HTTPS)** so the browser can do
-WebCrypto signature verification and use private browser storage.
+> AML-Filter is **not** a compliance product. Do not deploy it as a production
+> sanctions-screening control. See [`../NOTICE`](../NOTICE).
 
 ## 1. Build the static site
 
@@ -339,7 +338,7 @@ There are no secrets in the app: it holds only the public verification key.
 | `VITE_MODEL_LOAD_IDLE_TIMEOUT_MS` | `90000` | How long model loading may make no progress before boot fails loudly. |
 | `VITE_BOOT_TIMEOUT_MS` | `900000` | Upper bound for the whole boot (list sync + verify + model warm-up) before `/screen` fails loudly. |
 
-Per-list thresholds, strictness, list selection, and the analyst name are set in the
+Per-list thresholds, strictness, list selection, and your name are set in the
 app's **Settings** page and stored in the browser. Publishing signed lists needs a
 private signing key, which is never committed. The pre-rotation seed that did leak is
 recorded in [SECURITY.md](../SECURITY.md#key-history); see [Operations](OPERATIONS.md).
@@ -365,6 +364,5 @@ the existing repository commands.
 - **Same embedder on both sides.** The publisher precomputes name vectors with the same
   MiniLM model the app loads at query time. They must match, or vector similarity is
   meaningless — don't swap one without re-publishing.
-- **This is a demo.** Re-read [`../NOTICE`](../NOTICE): not legal advice, not a
-  compliance product. Every match must be reviewed by qualified compliance personnel
+- **This is not a compliance product**, and not legal advice. Re-read [`../NOTICE`](../NOTICE). Every match must be reviewed by qualified compliance personnel
   against the official OFAC source.

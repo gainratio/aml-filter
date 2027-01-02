@@ -1,10 +1,14 @@
-# Security, privacy, reliability, and performance contract
+# Keeping it running: privacy, security, limits and releases
 
-**TL;DR.** AML-Filter is a static site with two trust domains: public signed
-watchlist/model bytes arrive from the same-origin CDN, while customer names and review
-data stay inside the browser. A release is blocked if signed data can roll back, typed
-queries make a network request, customer deletion leaves review history behind, any
-operation is unbounded, or the deployed site cannot prove its exact Git commit.
+This page is for whoever runs a copy of AML-Filter. It says where each kind of data goes, what
+protects it, how slow or large anything may get, how to recover when something breaks, and how to
+release a new version.
+
+In short: the lists and the program that compares names come from the site's own address, and
+customer names and decisions stay in the browser. A release is stopped if an older list could
+replace a newer one, if typing a name makes a network request, if deleting a customer leaves their
+review history behind, if anything can run or grow without a limit, or if the live site can't say
+which commit it was built from.
 
 ## Threat and privacy data flow
 

@@ -6,9 +6,11 @@ const APP_ROOT = join(import.meta.dirname, "..");
 const PUBLIC_ROOT = join(APP_ROOT, "public");
 const ORIGIN = "https://aml-filter.com";
 const REPO_URL = "https://github.com/gainratio/aml-filter";
-/** What the project is, in the one sentence it uses everywhere. */
-const SENTENCE =
-	"A free web app that checks a customer's name against the US, EU, UN and UK sanctions lists, in your own browser.";
+/** What the project is, in the one sentence it uses everywhere. The README test
+ * compares it with the README's first line. */
+const { description: SENTENCE } = JSON.parse(readAppFile("package.json")) as {
+	readonly description: string;
+};
 /** Static acquisition/trust pages. No executable JS, no inline styles: the CSP allows neither. */
 const GUIDE_ROUTES = [
 	"/ofac-check/",
@@ -17,6 +19,13 @@ const GUIDE_ROUTES = [
 	"/eu-sanctions-list/",
 	"/trust/",
 ] as const;
+
+/** Every page that somebody may send to somebody else. */
+const SHARED_PAGES = [
+	"index.html",
+	"screen.html",
+	...GUIDE_ROUTES.map((route) => `public${route}index.html`),
+];
 
 function readAppFile(relativePath: string): string {
 	return readFileSync(join(APP_ROOT, relativePath), "utf8");
@@ -35,6 +44,14 @@ function parseHtml(relativePath: string): Document {
 
 function metaContent(document: Document, selector: string): string | null {
 	return document.querySelector<HTMLMetaElement>(selector)?.content ?? null;
+}
+
+/** The home page's headline, as a reader sees it. */
+function headline(): string {
+	const { hero } = JSON.parse(readAppFile("src/locales/en/landing.json")) as {
+		readonly hero: { readonly title: string };
+	};
+	return hero.title.replace(/<[^>]+>/g, "");
 }
 
 /** The link preview and the home page, before and after the app has started. */
@@ -142,7 +159,6 @@ describe("static discovery artifacts", () => {
 			metaContent(document, 'meta[property="og:description"]'),
 		).toBeTruthy();
 		expect(metaContent(document, 'meta[property="og:url"]')).toBe(`${ORIGIN}/`);
-		expect(metaContent(document, 'meta[name="twitter:card"]')).toBe("summary");
 		expect(metaContent(document, 'meta[name="twitter:title"]')).toBe(
 			document.title,
 		);
@@ -176,6 +192,29 @@ describe("static discovery artifacts", () => {
 		expect(String(structured.keywords ?? "")).toContain(
 			"zero-egress AML screening",
 		);
+	});
+
+	test("the picture for shared links is one that other apps can show", () => {
+		// WhatsApp, LinkedIn, X and Slack show a PNG of this size, and no SVG.
+		const png = readFileSync(join(PUBLIC_ROOT, "share.png"));
+		expect(png.toString("latin1", 1, 4)).toBe("PNG");
+		expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+	});
+
+	test.each(SHARED_PAGES)("%s shows that picture when it is shared", (page) => {
+		const document = parseHtml(page);
+		const meta = (name: string) =>
+			metaContent(document, `meta[property="${name}"], meta[name="${name}"]`);
+
+		expect(meta("og:image")).toBe(`${ORIGIN}/share.png`);
+		expect(meta("og:image:width")).toBe("1200");
+		expect(meta("og:image:height")).toBe("630");
+		expect(meta("twitter:image")).toBe(`${ORIGIN}/share.png`);
+		expect(meta("twitter:card")).toBe("summary_large_image");
+		// The headline is in the picture too. When it changes, run
+		// scripts/share-card.mjs to draw the picture again.
+		expect(meta("og:image:alt")).toContain(headline());
+		expect(meta("twitter:image:alt")).toContain(headline());
 	});
 
 	test("robots.txt permits search and AI crawlers and advertises the sitemap", () => {

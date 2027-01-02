@@ -150,6 +150,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   does, what it costs, what it downloads, how recent the lists are and that no search finds
   every spelling. The description, the link preview and `llms.txt` start with the same
   sentence, and a test compares them.
+- **A README for the person who has to check customers.** It says in at most 600 words what
+  the app does, how to try it and what it can't do. `docs/QUICKSTART.md` is now a guide to
+  every page of the app; a test compares the buttons it names with the app's own words. The
+  technical parts are in the other pages under `docs/`, each with a plain first paragraph.
+  The commands for developers were run from a fresh clone, and the wrong ones corrected.
+- **A link to the site shows a picture in other apps.** It pointed to an SVG, which
+  WhatsApp, LinkedIn, X and Slack leave out. `share.png` has the headline in it;
+  `node scripts/share-card.mjs` draws it again when the headline changes.
 
 - **`@gainratio/errors` bumped to `^0.3.1`** (0.3.1 makes a namespaced key with no
   translation fall back to English, not the raw key).

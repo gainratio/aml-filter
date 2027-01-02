@@ -1,229 +1,146 @@
-# Quickstart
+# How to use AML-Filter, page by page
 
-aml-filter is a **zero-server, in-browser** watchlist-filtering and KYC-review app: a
-static React SPA that syncs a **signed catalog of sanctions lists** (OFAC, EU, UN,
-UK asset-freeze) into the tab and screens names locally — embedding, search, and the explainable
-scorer all run in the browser. No server-side database or service to provision; private
-customer state uses local SQLite-WASM on OPFS.
+This page shows you how to check a name, read the answer, save your customers, and record what
+you decided about each match. You do all of it at [aml-filter.com](https://aml-filter.com), so
+there is nothing to install. To run the app from its code, read
+[Getting started for developers](GETTING_STARTED.md) instead.
 
-Clone → install → run → screen a name → work it in the review board. About **ten
-minutes**, most of it the first run fetching the ~23 MB embedding-model weights.
+AML-Filter is not legal advice and not a compliance product. A match means "look closer". "No
+match" doesn't prove that somebody is on no list. The full disclaimer is in
+[NOTICE](../NOTICE).
 
-The repository is public and MIT-licensed:
-<https://github.com/gainratio/aml-filter>. No account, key, or collaborator access is
-needed to clone it and run everything below.
+## Check a name
 
-> Reminder: aml-filter is a portfolio demo, **not** a compliance product. See
-> [`../NOTICE`](../NOTICE).
+Open [aml-filter.com/screen](https://aml-filter.com/screen). On the first visit your browser
+downloads the lists and a program that compares names, so use Wi-Fi on a phone. Later visits
+usually open in seconds.
 
-## Prerequisites
+1. Type a name. The results appear while you type.
+2. Fill in the date of birth if you know it. If the list has the same date, that entry moves up.
+3. The lines above the search box say which lists are searched, and how old each one is.
 
-- **Node 22.13.0** (see [`../frontend/.nvmrc`](../frontend/.nvmrc); `nvm use` picks it
-  up). Any Node ≥ 22.13 runs the app; the `pnpm gate` step below additionally requires
-  the exact `.nvmrc` version, because that is what CI runs.
-- **pnpm** (`corepack enable` provides the pinned version)
-- **Internet access on the first run** — the first `dev` or `build` downloads the
-  MiniLM embedding weights (~23 MB, SHA-256-pinned) into `frontend/app/public/models/`
-  so the browser never fetches a model from a CDN at runtime. Every later run reuses
-  them, and the dev server then serves everything from your machine. The app is not an
-  offline app, though: it has no service worker, so a browser tab still has to reach the
-  server to load the page.
-- **A supported desktop browser** — current or previous Chrome, Edge, Firefox, or
-  Safari 17+, with module Workers, private browser storage, WebCrypto, and Web Locks.
-  The KYC workstation additionally needs OPFS for SQLite.
+On a computer the app searches all four lists. A phone or tablet starts with the US list, to save
+memory. Tap **Search all 4 lists** to add the others; each search then takes a few seconds. Once
+such a search has worked, this device keeps using all four lists, for your customers too.
 
-That's the whole list. There is no backend, database, API key, or account to set up.
+![The Screen page after a search for Vladimir Putin. Above the search box it says which lists are searched and how old they are. He comes up first, and "Why this score?" is open.](assets/screen-putin.png)
 
-## 1. Clone, install, run
+### What the answer means
 
-All commands run from `frontend/` — there is no root `package.json`.
+| The page says | What it means |
+| --- | --- |
+| "25 potential matches" | These names come close, the closest first. Look at each one. Many are other people with a similar name. |
+| "No match for … on the US, EU, UN and UK lists." | Nothing close was found. Try another spelling before you move on. |
+| "No close match for …" | Some names are a little alike. Choose **Lenient** to see them. |
+| "Not a full check" | Some lists were not searched. The box names them, and a button adds them. |
+| "Not up to date" | A list is older than it should be. People put on it since then are not in our copy. |
+| "Nothing was checked" | No list was searched, so this is not an answer. |
+| "The search failed, so this name was NOT cleared." | Something went wrong. Change the name a little to try again. |
 
-```bash
-git clone https://github.com/gainratio/aml-filter.git
-cd aml-filter/frontend
-corepack enable                       # provides the pnpm version pinned in package.json
-pnpm install
-pnpm --filter aml-filter-app dev      # stages the model weights, then starts Vite
-```
+No search finds every spelling. Try a name with and without the middle name, in another
+spelling, and in its own alphabet.
 
-The first `dev` run stages three things before Vite starts — the MiniLM weights, the
-onnxruntime WASM runtime, and the landing page's measured stats — so `/screen` works
-on a cold clone with nothing else to do. Expect a couple of minutes the first time and
-about a second every time after.
+### Look at one match
 
-Open the printed URL (default <http://localhost:5173>). Use **`localhost`**, not a LAN
-IP — a secure context is required for the in-tab WebCrypto signature check and private
-browser storage.
+A card shows what the list says about somebody: the name, other names, date of birth, country,
+address and ID numbers. Compare that with what you know about your customer.
 
-> **Which signing key does local use?** The bundle under
-> `frontend/app/public/bundle/origin/` is the committed *demo* bundle, signed with a
-> throwaway demo key that is deliberately **not** the production trust root. So a local
-> `vite dev` / `vite preview` server serves that demo verify key at `/public.key`, and
-> prints one line saying so when it starts. The deployed site pairs
-> the production bundle with the production pin in `frontend/app/public/public.key`;
-> `vite build` copies that file into `dist/` untouched.
+- **Why this score?** shows what was alike, such as the spelling, another name on the list, or
+  the date of birth. The score goes from 0 to 1. The higher it is, the closer the match.
+- **Score unaltered** means that nobody changed the score after the app gave it. It says nothing
+  about the person. Your browser signs every score and checks that signature when it shows the
+  card. If something was changed, the card says "Score altered — don't rely on it". The details are
+  under **Score proof**.
 
-## 2. Screen a name (`/screen`)
+### Choose how strict the search is
 
-Go to **`/screen`**. On first visit the page:
+Start with **Balanced**. **Lenient** shows more names, also ones that are less alike. **Strict**
+shows only very close ones, so it can hide somebody who is on a list.
 
-1. boots the **MiniLM** embedder once (cached after the first load),
-2. syncs the committed **signed bundle** into the tab — it verifies the Ed25519
-   `latest` pointer, content-addressed manifest and compressed chunks before parsing
-   the materialized `catalog.json` and enabled lists (fail-closed — a tampered,
-   oversized, stale, or unsigned artifact aborts the load),
-3. is then ready to screen names across all enabled lists entirely in-tab.
+## Save your customers
 
-Type a sanctioned-ish name (something close to a demo entry) and submit. You get an
-**Assay-computed result with a `reasons[]` breakdown and a plain-language explanation** —
-which name signals fired (name similarity, alias, country, DOB), how they rolled up
-into the score, and which **source list** the match came from. Adjust the strictness
-slider (Lenient / Balanced / Strict) to see the match threshold tighten. See
-[`ARCHITECTURE.md`](ARCHITECTURE.md) for the scoring contract.
+Open **Customers**. The first time, the app asks for your name and saves it with each decision,
+so you can see later who decided what.
 
-Every result also has a **Score proof**. The engine signs each score it gives, and the
-card checks that signature in your browser, with no server asked. Open **Score proof** to
-see the signed details: algorithm, signer key, payload hash, signature, score, strength,
-engine version, list version, and the five parts of the score. If any of it had been
-changed after it was signed, the card itself would warn **Score altered — don't rely on
-it**.
+**Add one customer.** Type a reference, such as your own customer number, and a name. Add the
+country and the date of birth if you have them. Click **Save customer**, and the customer is
+checked right away.
 
-That key belongs to this browser. To keep it when you clear browser data or move to a
-new computer, open **`/settings` → Key for score proofs → Export the key**, pick a
-passphrase (12+ characters), and keep the file. **Import a key** on the new browser
-restores it, so your old score proofs can still be checked there. **Reset signing key**
-makes a new key; after that, earlier score proofs can only be checked with the public key
-you saved.
+**Import a spreadsheet.** Click **Import CSV/XLS/XLSX**. Your file needs a column called
+`reference` and one called `name`. It can also have `country`, as two letters such as `DE`, and
+`date_of_birth`. Write dates as `1971-03-14`, so that the day and the month can't be mixed up.
+Before anything is saved you see how many rows are ready, how many you already have, and which
+rows have a mistake. A file can hold up to 5,000 customers and 10 MB.
 
-## 3. Choose lists and sensitivity (`/settings`)
+The **Screening** column says how the last check went:
 
-Go to **`/settings`** to configure the screening run. It persists to the local SQLite
-`settings` table (not the server — there is no server):
+| It says | What it means |
+| --- | --- |
+| "2 to review" | Two possible matches wait for you on the **Review** page. |
+| "No matches" | This check found nothing. That is no proof: read the next paragraph. |
+| "Confirmed match" or "Cleared after review" | You have decided. |
+| "US list only", "Old lists", "Not checked" or "Check again" | This was not a full check. The row says what is missing. |
 
-- **Screening sensitivity** — Strict / Balanced / Lenient. This is the global match
-  threshold; Strict surfaces fewer, higher-confidence matches.
-- **Watchlists** — tick the lists to screen against (OFAC SDN, EU, UN, UK asset-freeze). A list
-  you turn off is left out of later checks, so no customer shows as clear while it is
-  off. Matches already found on it stay.
-- **Per-list overrides** — tighten or loosen the threshold for one list independently.
-- **Your name** — saved with each decision you record.
-- **Clear cached lists** — drops the durable signed-bundle cache; the next load
-  re-fetches and re-verifies fail-closed.
+This page can miss names the search finds, so search for each name on the **Screen** page too.
 
-## 4. Add a customer and decide about a match (`/customers` → `/review`)
+When a list changes, your customers are checked again the next time you open this page. While it
+stays open, it looks for new lists every 30 minutes. **Check for updates** does it right away. On
+a phone, a tablet or a computer with little memory, your customers are checked against the US list
+only, until you tap **Search all 4 lists**.
 
-The app is a small **local-first KYC workstation** on top of screening. Its store is a
-SQLite-WASM database persisted in your browser's OPFS — local to the tab, no server.
+## Decide about each match
 
-1. Go to **`/customers`**, fill in a customer (name, and optionally country / DOB), and click
-   **Save customer**.
-   The customer is **auto-screened on the spot** across all enabled lists; any hits are
-   saved with the customer.
-2. Go to **`/review`** to work the resulting matches. They are tiered
-   (STRONG / POSSIBLE / WEAK) and carry a **Source** column naming the list. Use the
-   **View filter** (All / Needs review / Changed only) to focus; open the per-match
-   **History drawer** to read the audit trail; read a match's reasons, choose
-   **Confirmed match**, **Not a match** or **Closed**, add a note, and click **Save
-   decision**.
-3. **Re-screen behavior.** When a list version advances (or you edit the customer), the
-   match is re-screened. If nothing material changed, the match keeps your prior
-   disposition and stays suppressed — you don't re-review it. If the matched entity's
-   identity data changed, the match is flagged **CHANGED — needs re-review** (keeping the
-   prior disposition) and shows up under "Needs review" / "Changed only". Every
-   transition is appended to the `match_events` audit trail. Deleting that customer
-   atomically removes the customer, matches, reviewer notes, and event history from the
-   application database. The persistent connection enables SQLite `secure_delete` and
-   disables reusable WAL journaling; browser/OS forensic remnants remain outside the
-   app's guarantee, so clear this origin's site data for the device-level reset.
+Open **Review**. The strongest matches come first.
 
-Everything — adding customers, screening, and the review decision — happens in the browser
-against the in-tab database and the signed lists.
+![The table on the Review page with three matches for a customer called Vladimir Putin, from the UK, US and EU lists. Each one waits for a decision.](assets/review-putin.png)
 
-### Move customer tables between devices
+1. Compare the person on the list with your customer.
+2. Choose **Confirmed match**, **Not a match** or **Closed**, and write down why under **Notes**.
+3. Click **Save decision**.
 
-On `/customers`, use **Import CSV/XLS/XLSX** to preview a customer spreadsheet before
-committing it. Parsing stays local, accepts at most 10 MB / 5,000 rows, validates the
-identity fields, skips duplicate references, and commits accepted rows in one SQLite
-transaction before a serial re-screen. **Export XLSX** saves the customer table locally.
-This spreadsheet is not a full backup: matches, audit events, settings, and the signed
-watchlist cache remain in the browser and are not included.
+You decide about a match once. It comes back only if your customer's details or the entry on the
+list change, and then it says "CHANGED — needs re-review". **History** shows when a match was
+found, who decided what, and when.
 
-## 5. Build a demo bundle
+**Write SAR** helps you write a suspicious activity report. It doesn't send it: even after
+**Save final report** the report is only saved in your browser, and nobody gets it. If you have to file
+one, do it yourself through the official system.
 
-The repo already ships a committed **demo** bundle (the signed, content-addressed
-distribution under `frontend/app/public/bundle/origin/` — the `latest` pointer +
-`manifest/<hash>` + `chunk/<hash>` CAS) so `/screen` works on a cold clone. To rebuild it:
+## Change what is checked
 
-```bash
-cd frontend
-pnpm --filter @amlfilter/publisher run build-demo-bundle
-```
+**Settings** changes how your customers are checked. The search page has its own buttons. Click
+**Apply** when you are done, and your customers are checked again.
 
-This regenerates the signed `latest` pointer, the content-hashed manifest, and the chunk
-store the browser delta-syncs (carrying `catalog.json` + each list's `entities.jsonl` /
-`vectors.f32` / `meta.json`). For building lists from your own exports, and for refreshing
-the live data, see [`DEPLOY.md`](DEPLOY.md) and the wire format in
-[`WATCHLIST_FORMAT.md`](WATCHLIST_FORMAT.md).
+- **Screening sensitivity** sets how close a name must be before a customer gets a match. You
+  can set it for one list only under **Sensitivity for one list**.
+- **Watchlists** turns a list on or off. While a list is off, no customer shows as clear.
+- **Clear cached lists** deletes the downloaded lists. The next visit downloads them again. Your
+  customers and decisions stay.
 
-## 6. Run the gate
+## Keep your records safe
 
-Run the same canonical gate CI runs, from `frontend/`. It refuses to run on any Node
-other than the exact `.nvmrc` version, because a gate green on a runtime CI never uses
-is not evidence:
+Your customers, decisions and notes are saved in this browser, on this device, and nowhere else.
+If you clear the browser's data for aml-filter.com, they are gone, and nobody can get them back.
 
-```bash
-cd frontend
-nvm use          # or: nvm install $(cat .nvmrc)
-pnpm gate
-```
+- **Export XLSX** saves your customers, the result of each one's last check, and the lists it
+  covered. Your decisions, notes and history are not in the file, so it isn't a full backup.
+- To move your customers to another computer, export them, open the app there, and import the
+  file. They are checked again.
+- Deleting a customer also deletes their matches, your decisions and the history. A suspicious
+  activity report that you wrote about them stays.
+- Each browser signs its score proofs with its own key. If you want to check old proofs on a new
+  computer, export the key under **Settings** first. You choose a passphrase of at least 12
+  characters, and nobody can recover it for you.
 
-This runs lint, strict typechecking, thresholded coverage, production builds, i18n
-verification, and all three real-browser lanes. The golden parity tests guard the
-in-browser scorer and tier classifier against their frozen reference output.
+## If something goes wrong
 
-### End-to-end browser lanes
+- **"The sanctions lists did not download".** Check your connection and click **Retry**. You need to
+  be online to open the app.
+- **"We couldn't confirm the sanctions lists are genuine".** The copy on your device was damaged or changed, and the
+  app won't search it. Click **Clear cached lists** and load them again.
+- **"Could not open your saved customers".** Only one tab can open your customers at a time. Close other
+  AML-Filter tabs and reload the page.
+- **"This browser can't run AML-Filter".** Use a current Chrome, Edge or Firefox, or
+  Safari 17 or later.
 
-Three Playwright lanes drive the **real minified build** against the **committed signed
-demo bundle** in real Chromium (from `frontend/app`):
-
-```bash
-cd frontend/app
-pnpm test:e2e:c1     # the in-tab C1 screening lane (boot → verify → screen)
-pnpm test:e2e:kyc    # the backend-free KYC journey: add a customer → auto-screen → review → decide
-pnpm test:e2e:bundle # signed-bundle delta sync: verify → durable cache → offline reload
-pnpm test:e2e:mobile:ci # iPhone WebKit + Android/desktop cold boot and reload
-```
-
-CI runs all four. A green build is **not** proof the app works — these lanes are the
-guard that the actual demo bundle verifies and screens in a real browser.
-
-## Production build + preview (browser-validation path)
-
-To exercise exactly what ships (and what the e2e lanes drive):
-
-```bash
-cd frontend
-pnpm --filter aml-filter-app build      # runs tsc --noEmit && vite build;
-                                        #   a prebuild hook stages the same model
-                                        #   weights, WASM runtime, and demo stats
-pnpm --filter aml-filter-app preview    # serves the dist/ build; open the printed URL
-```
-
-## Troubleshooting
-
-- **`/screen` never becomes ready** — it boots the embedder and verifies the signed
-  watchlist bundle on first load; give the model fetch a moment on a cold cache, and
-  confirm a clean browser console.
-- **"AML-Filter could not start" on a fresh clone** — check the terminal: the
-  `dev` script stages the model weights and WASM runtime before Vite starts, and it
-  fails loudly if a download or hash check fails. Re-run
-  `pnpm --filter aml-filter-app dev`; it resumes and skips whatever is already staged
-  and hash-correct.
-- **"signature verification failed"** — verification is fail-closed by design. Serve the
-  app through `pnpm dev` or `pnpm preview` (which pair the committed demo bundle with
-  its demo verify key), over a secure context (`localhost` or HTTPS) — not a LAN IP, and
-  not a bare static file server, which would serve the production pin against a
-  demo-signed bundle. The same check runs over cached bytes, so a stale/corrupt cache
-  also fails closed; use **Clear cached lists** in `/settings` to force a re-fetch.
-- **No matches ever** — screen a name that's actually close to one on an enabled list
-  (the committed demo lists are small), and confirm the list is enabled in `/settings`.
+How all of this works inside is in [Architecture](ARCHITECTURE.md).

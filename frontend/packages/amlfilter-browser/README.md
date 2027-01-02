@@ -14,7 +14,7 @@ their document-frequency filtering and deterministic lookup. Verified bundle byt
 cached durably in the OPFS-first public store; customer queries and the separate private
 KYC SQLite/OPFS database never enter that cache.
 
-> aml-filter is an engineering-portfolio demonstration. It is **not** legal advice and **not** a compliance product — see the root `NOTICE` and `LICENSE`.
+> AML-Filter is a software demonstration. It is **not** legal advice and **not** a compliance product — see the root `NOTICE` and `LICENSE`.
 
 ## Two export surfaces
 

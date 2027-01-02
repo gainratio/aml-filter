@@ -1,27 +1,38 @@
-# Architecture
+# How AML-Filter works
 
-**TL;DR.** aml-filter is a **zero-server, pure-TypeScript** app. It screens a name
-against **multiple sanctions lists** (OFAC SDN, EU, UN, UK asset-freeze) and returns a
-**scored, explained** result entirely in the browser tab, with no application backend
-or screening API. A small **publisher** turns each official list into a signed,
-self-contained file and registers them in a signed **catalog**; the **browser engine**
-verifies the catalog and every list and screens across all enabled lists in-tab; the
-**workstation** app stores KYC customers, matches, settings, and audit events in a
-local SQLite-WASM database and wraps them in an auditable review workflow. Public
-retrieval uses the shared `@gainratio/browser` Worker with SQLite 3.53.4 (the latest
-stable release when this contract was updated) and sqlite-vector 1.1.2. One derived
-in-memory database per immutable signed list owns both vector rows and bounded exact
-canonical-token/Double-Metaphone postings. TypeScript generates the keys and preserves
-the transparent final scoring contract. One screening pipeline, one explainable scoring
-contract, three TypeScript units.
+This page explains how the app checks a name without a server, where the lists come from, and
+how your browser can tell that they are genuine. It's for developers, and for anybody who wants
+to check what we claim. To learn how to use the app, read
+[How to use AML-Filter](QUICKSTART.md).
 
-There is no Python, Postgres, or Docker in the product runtime, and no HTTP screening endpoint (the CI/release tooling is a Python Dagger module). The lists ship as
-a signed, content-addressed bundle of static files you can host on any CDN, delta-synced
-and cached durably in the browser so a repeat visit does not re-download them; the trust comes from
-an Ed25519 signature the browser checks — over fetched *and* cached bytes — before it
-will load a single byte.
+1. Every day a scheduled job downloads the official sanctions lists, puts them in one format and
+   signs the result.
+2. Your browser downloads the signed lists. It checks the signature and every part of the
+   download before it uses them. If anything was changed, you get an error, not a result.
+3. When you type a name, the browser looks for names that are spelled alike or sound alike, and
+   gives each one a score with the reasons.
+4. If you save customers, they go into a small database inside your browser. They are never
+   sent to us.
 
-## Why zero-server
+The code has three parts, all in TypeScript: the **publisher** (step 1), the **browser engine**
+(steps 2 and 3), and the **workstation** with the app's pages (step 4). The running product has no
+Python, Postgres or Docker, and no API for checking names. (The tooling for tests and releases is
+a Python Dagger module.) To see how the parts connect, open
+[the interactive architecture map](architecture/index.html) in a browser.
+
+## Which lists, and what is left out
+
+| List | Published by | Left out |
+| --- | --- | --- |
+| US OFAC SDN list | US Treasury. We read it from the Commerce Department's Consolidated Screening List; [NOTICE](../NOTICE) says why. | OFAC's other lists |
+| EU consolidated list | European Union | |
+| UN consolidated list | UN Security Council | |
+| UK Sanctions List | UK government (FCDO) | entries without an asset freeze, such as ships that are only banned from ports |
+
+The lists are rebuilt every day. If a source can't be downloaded, its last good copy stays in use,
+and the app says "Not updated for" and how long.
+
+## Why there is no server
 
 Sanctions screening usually means standing up a service, a vector database, and an
 ingestion pipeline. But the major sanctions lists are small — each on the order of ~10⁴
@@ -83,7 +94,7 @@ normalize → embed → SQLite vector + lexical retrieve → explainable weighte
    signal: its value, weight, contribution, and a plain-language description), the
    `source_list` it came from, plus a single plain-language `explanation`. It also
    carries `retrieved_via` — the retrieval channels (`vector`, `token`, `phonetic`)
-   that reached it — which the dossier shows as "Found via" context. Provenance never
+   that reached it — which the card shows as "Found by: …". Provenance never
    enters the score, reasons, receipt, or material fingerprint.
 
 ## Scoring & explainability contract
@@ -199,9 +210,9 @@ The boot + screen flow:
    postings share that database, while SQLite and sqlite-vector execute in a Worker.
    On the public `/screen` route (`pages/screenScope.ts`), a desktop eagerly awaits all
    four catalog databases before reporting Ready, while a phone or tablet starts with the
-   OFAC database and offers a one-tap switch to all four lists, which is saved for the
-   whole app. Static Worker/WASM assets and vector rows are therefore local before a user
-   types; search causes no network request.
+   OFAC database and offers a one-tap switch to all four lists. Once a search through all
+   four has worked, that choice is saved for the whole app. Static Worker/WASM assets and
+   vector rows are therefore local before a user types; search causes no network request.
 4. **Embed** the query name in-tab through the `Embedder` seam (`engine/embedder.ts`;
    stubbable for tests via `createEmbedder`) — **once**, then reused across all lists.
 5. **Retrieve + score + merge**: the `ScreeningEngine` unions sqlite-vector neighbours
@@ -295,13 +306,17 @@ new list and everyone is re-checked against it.
 
 #### What a check may claim
 
-Only a check of **every list the website offers, with no copy out of date**, may look
-clear (green, "No matches"). `listCoverage.ts` in the app decides this in one place for
-the search page, the customer rows, the review board and every exported file:
+Green means that one check found nothing, or that a reviewer dismissed everything it found.
+It never means that somebody is on no list. The Customers page can even miss names that the
+search page finds.
+
+Only a check of **every list the website offers, with no copy out of date**, may be green.
+`listCoverage.ts` in the app decides this in one place for the search page, the customer
+rows, the review board and every exported file:
 
 | The check | What the reader sees |
 |---|---|
-| searched every list, all up to date | "No matches", with the date of the lists |
+| searched every list, all up to date, and found nothing | green: "No match for …" with the day of the lists on the search page, "No matches" in a customer's row |
 | left lists out | the lists that were and were not searched, and a button to search all |
 | used a copy from two or more days ago (`OLD_LIST_AFTER_DAYS`) | the date of that copy, and a button to look for a newer one |
 | had no list to search, because all are turned off | "No list was searched." |
@@ -341,7 +356,7 @@ trail (`appendEvent` is INSERT-only; explicit customer deletion removes that cus
 events, reviewer identity, and notes in the same transaction): event types
 are `DETECTED`, `DISPOSITIONED`, `REOPENED`, `CHANGED`, `SUPPRESSED`. The review board's
 per-match **History drawer** reads this trail; `/settings` configures sensitivity,
-per-list thresholds, list selection, and the analyst name (persisted in the SQLite
+per-list thresholds, list selection, and your name (persisted in the SQLite
 `settings` table).
 
 ## Signed-list trust model
@@ -368,8 +383,9 @@ check runs over durably cached bytes, so a poisoned cache entry is never trusted
 bundle then materializes into `catalog.json` + the per-list files the engine reads.
 
 The signing **private** key never lives in the repo or the app — it is held only in CI
-(the `WATCHLIST_SIGNING_KEY` secret); the committed demo bundle is signed with a
-clearly-labeled non-production demo key whose public half is the pinned `public.key`.
+(the `WATCHLIST_SIGNING_KEY` secret). The committed demo bundle is signed with a demo key
+that anyone can read in this repository. Only the local servers (`dev` and `preview`) trust
+it. The live app has the real key, so it refuses a list signed with the demo key.
 
 The exact wire format (the signed `VersionPointer`, the content-addressed `IndexManifest`
 + `FileEntry`/`ChunkRef`, the per-list materialized files, the base64/Float32 vector
@@ -531,13 +547,12 @@ tables that hold the workstation's state:
   why `deleteCustomer` deletes the customer *before* its events — that order is the
   only sequence the trigger permits. `PRAGMA recursive_triggers` is set and verified
   in `migrate()`, because `INSERT OR REPLACE` otherwise skips the delete trigger and
-  would swap a forged row in under an existing `event_id`. See the README for what
-  this does **not** claim (there is no hash chain, and a local operator can drop the
-  triggers).
+  would swap a forged row in under an existing `event_id`. This does
+  **not** make the trail tamper-evident: there is no hash chain, and somebody with access
+  to the browser can drop the triggers (see the [security summary](#security-summary)).
 - **`settings`** — `key` (PK), `value` (NOT NULL). Holds
   `last_synced_watchlist_version` (the rescan version pointer above), the screening
-  sensitivity / per-list overrides, the enabled-watchlist selection, and the analyst
-  name.
+  sensitivity / per-list overrides, the enabled-watchlist selection, and your name.
 
 The production OPFS connection enables SQLite `secure_delete`, truncates a legacy WAL,
 and requires rollback-journal `DELETE` mode before opening the schema. That overwrites
@@ -561,24 +576,27 @@ Boundaries are inclusive on the lower edge of each tier. The TS implementation i
 
 ## Search-layer strictness (`/screen` presentation)
 
-`app/src/pages/strictness.ts` owns the public screen's Lenient / Balanced / Strict
-control. Like tiering, it layers **on top of** the scoring contract — it never changes
-a score, and it never drops a match the engine returned:
+`app/src/pages/strictness.ts` owns the Lenient / Balanced / Strict buttons on the search
+page. They sit **on top of** the scoring contract: they never change a score, they only
+decide which matches the page shows.
 
-| level | engine floor | min `name_sequence` | display line |
+| level | lowest score | lowest `name_sequence` | shown as a card |
 | --- | --- | --- | --- |
-| lenient | 0.30 | — | — (every match is a primary card) |
-| balanced | 0.30 | 0.35 | 0.40 (`BALANCED_LOW_CONFIDENCE_LINE`) |
-| strict | 0.40 | 0.50 | — (engine floor already enforces 0.40) |
+| lenient | 0.30 | — | every match |
+| balanced | 0.30 | 0.35 | from 0.40 up (`BALANCED_LOW_CONFIDENCE_LINE`) |
+| strict | 0.40 | 0.50 | every match that is left |
 
-A Balanced result below the display line passed the search gate but sits in the
-0.30–0.40 band that is mostly embedding-baseline fuzz, so it renders **grouped under a
-collapsed "low-confidence candidates" disclosure** instead of as a primary match card —
-recall preserved (the analyst expands to inspect every kept candidate), junk
-de-emphasized. Lenient keeps the classic show-everything rendering; Strict is
-unchanged. The token-containment escape hatch (a query token exactly matching an
-entity-name token, e.g. `bank`) keeps a match in the results but does **not** exempt it
-from the display line.
+- **Spelling.** A match whose `name_sequence` is too low is left out, unless one whole word
+  is the same as in one of its published names (`bank`, for example). The model finds any
+  two short names a little alike, so without this rule strangers would fill the page.
+- **The line on Balanced.** Scores from 0.30 to 0.40 are mostly noise too. Such a match goes
+  under a closed line such as "4 low-confidence candidates (below Balanced threshold)" if one
+  whole word is the same, and is left out if not.
+- **What the page says then.** If Balanced finds only matches under that line, the answer is
+  not green. It says "No close match for …" and "Choose “Lenient” to see them." Strict is
+  never green when it finds nothing: it says that it hides weaker matches.
+
+Lenient shows everything the engine returned.
 
 ## Parity / correctness
 
@@ -654,7 +672,7 @@ TypeScript creates the lookup keys and applies the transparent final policy;
 `@gainratio/assay` combines vector similarity, sequence similarity, alias, date-of-birth,
 and country evidence. Phonetics can widen the candidate set but cannot by itself declare
 a match. Each result records `retrieved_via` (which channels reached it); the "Why this
-score?" panel shows it as "Found via" context, and it is never a score term. Each result
+score?" panel shows it as "Found by: …", and it is never a score term. Each result
 includes ordered contributions and a stable input hash, and the signed score receipt
 seals that evidence. Frozen golden fixtures lock score and tier behaviour; the recall
 gate measures retrieval against the real OFAC corpus and fails below its published
@@ -704,8 +722,9 @@ Report a vulnerability through [SECURITY.md](../SECURITY.md).
 | A phone tab survives the model and lists | `pnpm test:e2e:mobile:ci` (iPhone-shaped WebKit, Android Chromium) |
 
 `pnpm gate` runs strict type checks, lint, unit and coverage suites, production builds,
-the recall and evaluation gates, translation checks, signed-bundle contracts, and the
-real-browser KYC, receipt, bundle, and mobile lanes.
+the recall and evaluation gates, translation checks, signed-bundle contracts, and seven
+real-browser runs: receipt, search, customers, signed lists, phones, memory, and the browser
+matrix.
 
 It does **not** prove behaviour on a physical iPhone (checked by hand), that the lists
 are complete or legally sufficient for your obligations, or that a match or non-match
@@ -715,5 +734,6 @@ is correct. It proves the software does what it says with the lists it was given
 
 - [`WATCHLIST_FORMAT.md`](WATCHLIST_FORMAT.md) — the exact signed catalog + per-list
   wire contract (the single source of truth for the published artifacts).
+- [`MEMORY-ARCHITECTURE.md`](MEMORY-ARCHITECTURE.md) — how the app fits into a phone's memory.
 - [`../NOTICE`](../NOTICE) — OFAC attribution and the not-a-compliance-product
   disclaimer.

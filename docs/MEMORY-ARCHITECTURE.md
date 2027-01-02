@@ -1,12 +1,14 @@
-# Browser memory architecture
+# How the app fits into a phone's memory
 
-**TL;DR.** AML-Filter uses SQLite for two separate jobs without mixing their trust
-boundaries. Public retrieval runs in a Worker through `@gainratio/browser`, SQLite 3.53.4
-(the latest stable release when this contract was updated), and sqlite-vector 1.1.2;
-each immutable signed list gets one derived in-memory database containing vectors and
-bounded exact token/Double-Metaphone postings. The verified bundle remains durably
-cached in the public OPFS-first bundle store. Private KYC records live in a different
-SQLite-WASM database persisted to OPFS.
+A phone closes a web page that uses too much memory. This page explains what the app keeps in
+memory, what it does differently on a phone, and what we measured.
+
+In short: the lists and your customers live in two separate SQLite databases. Searching the public
+lists happens in a Worker through `@gainratio/browser`, SQLite 3.53.4 (the latest stable release
+when this page was updated) and sqlite-vector 1.1.2. Each signed list gets its own in-memory
+database with the vectors and a limited index of exact words and sounds (Double Metaphone). The
+checked download stays in the browser's private file storage (OPFS). Customer records are in a
+different SQLite database, also in OPFS.
 
 ## What is resident
 

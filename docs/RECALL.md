@@ -1,12 +1,13 @@
-# Retrieval recall — how well does this actually find people?
+# How often does it find the right name?
 
-**TL;DR.** AML-Filter exists to find a sanctioned entity when you spell the name
-differently. Until now, nothing measured whether it does. This document describes
-the harness that measures it, the numbers it currently produces, and the CI gate
-that stops those numbers from getting worse.
+A name can be written in many ways. This page shows how we measure whether the search still finds
+the right person or company, what the numbers are, and which test fails if they get worse.
 
-The current measurement, against the frozen 19,181-entity OFAC SDN snapshot, at
-the parameters the live `/screen` page actually sends:
+The numbers are for the US list and the search page only. The Customers page flags only close
+matches, so it finds fewer.
+
+This is the current measurement, on a saved copy of the OFAC SDN list with 19,181 entries and with
+the settings that the live `/screen` page uses:
 
 Every labelled query, no sampling. "Before" is vector-only retrieval, which is
 what the first measurement found; "now" unions sqlite-vector neighbours with bounded
@@ -60,7 +61,7 @@ through the unchanged transparent scorer. A phonetic collision can therefore ret
 a row, but cannot declare a sanctions match.
 
 Every match carries `retrieved_via` provenance (`vector`, `token`, `phonetic`, in that
-order), shown in the UI as "Found via", so a hit reached only by pronunciation is
+order), shown in the app as "Found by: …", so a hit reached only by pronunciation is
 visible to the reviewer. The labels come from a separate per-namespace read of the same
 capped key list; the candidate set, its order, and therefore every recall number here
 are unchanged, and phonetics still never decide.
