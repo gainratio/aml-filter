@@ -21,8 +21,8 @@ import type { SheetText } from "../lib/spreadsheetText";
 
 /** Enough rows to see that letters, numbers and dates are right. */
 const ROWS_SHOWN = 5;
-/** Enough rows to correct in one go; the next import names the others. */
-const LEFT_OUT_SHOWN = 20;
+/** Enough rows to see what is wrong; the next import names the others. */
+const LEFT_OUT_SHOWN = 10;
 const DATE_ORDERS: ReadonlyArray<DateOrder> = ["dayFirst", "monthFirst"];
 
 /** A file that was read but not imported yet, and the answers about it. */
@@ -185,8 +185,11 @@ function FirstRows({ rows }: { rows: ReadonlyArray<CustomerImportRow> }) {
 	if (rows.length === 0) return null;
 	return (
 		<>
-			<table className="table customers-table">
-				<caption>{t("transfer.check")}</caption>
+			<p id="transfer-check">{t("transfer.check")}</p>
+			<table
+				className="table customers-table"
+				aria-describedby="transfer-check"
+			>
 				<thead>
 					<tr>
 						<th scope="col">{t("list.columns.reference")}</th>
@@ -223,7 +226,7 @@ function LeftOutRows({ rows }: { rows: ReadonlyArray<CustomerImportError> }) {
 	return (
 		<>
 			<h3>{t("transfer.leftOutTitle")}</h3>
-			<ul className="transfer-issues text-sm">
+			<ul className="text-sm">
 				{rows.slice(0, LEFT_OUT_SHOWN).map((row) => (
 					<li key={row.rowNumber}>
 						{t(row.name ? "transfer.issue" : "transfer.issueWithoutName", {

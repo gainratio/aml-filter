@@ -140,15 +140,15 @@ describe("the preview of a customer import", () => {
 		]);
 	});
 
-	it("lists twenty rows that stay out and counts the others", async () => {
+	it("lists ten rows that stay out and counts the others", async () => {
 		await renderPage();
 		chooseCsv([
 			"Reference,Name",
-			...Array.from({ length: 23 }, (_, n) => `R-${n},`),
+			...Array.from({ length: 13 }, (_, n) => `R-${n},`),
 		]);
 
 		const region = await preview();
-		expect(within(region).getAllByRole("listitem")).toHaveLength(20);
+		expect(within(region).getAllByRole("listitem")).toHaveLength(10);
 		expect(within(region).getByText("and 3 more")).toBeInTheDocument();
 		expect(within(region).queryByRole("table")).toBeNull();
 		expect(
