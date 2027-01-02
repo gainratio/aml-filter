@@ -147,7 +147,7 @@ test("lists that are months old never look clear, even when all were searched", 
 	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
 });
 
-test("with every list turned off, a new customer is not cleared", async ({
+test("with every list turned off, settings and a new customer both say so", async ({
 	page,
 }) => {
 	await onADayWithFreshLists(page);
@@ -165,9 +165,11 @@ test("with every list turned off, a new customer is not cleared", async ({
 		await choice.uncheck();
 	}
 	await page.getByRole("button", { name: "Apply" }).click();
-	await expect(page.locator(".alert-success")).toBeVisible({
-		timeout: FIRST_CHECK_MS,
-	});
+	await expect(page.locator(".alert-warning")).toContainText(
+		"nobody was checked",
+		{ timeout: FIRST_CHECK_MS },
+	);
+	await expect(page.locator(".alert-success")).toHaveCount(0);
 
 	await page.goto("/customers");
 	await onboard(page, EU_ONLY);
