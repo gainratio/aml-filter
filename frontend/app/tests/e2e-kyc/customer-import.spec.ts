@@ -7,7 +7,7 @@ import {
 	test,
 } from "@playwright/test";
 import * as XLSX from "xlsx";
-import { CHECK_TIMEOUT_MS, importToFinish } from "./customers";
+import { CHECK_TIMEOUT_MS, goTo, importToFinish } from "./customers";
 
 /**
  * What a person sees in a customer file is what AML-Filter keeps and checks:
@@ -460,6 +460,53 @@ test("a date that fits only one order is a proposal, which a person can turn dow
 	await expect(both.getByRole("radio")).toHaveCount(0);
 	await expect(both.getByRole("listitem")).toHaveText([
 		/^Row 4 · Zoë Müller: “03\/04\/1971” can be 3 April 1971 or 4 March 1971,/,
+	]);
+	expect(errors).toEqual([]);
+	await page.context().close();
+});
+
+test("after a wrong answer an import is undone, all but whoever was decided about", async ({
+	browser,
+}) => {
+	test.setTimeout(CHECK_TIMEOUT_MS * 3);
+	const { page, errors } = await openCustomers(browser, {});
+	page.on("dialog", (dialog) => dialog.accept());
+	const file = csv([
+		"Reference,Name,DOB",
+		`R-1,${LISTED},04/03/1980`,
+		"R-2,Olga Notrealova,05/06/1975",
+	]);
+	await (await choose(page, file)).getByLabel("3 April 1980").check();
+	const result = await importAll(page, 2);
+
+	// A decision comes first, and then somebody sees the wrong dates.
+	await goTo(page, "Review");
+	const match = page.locator("tbody tr", { hasText: "R-1" });
+	await match.getByRole("combobox").selectOption("TRUE_POSITIVE");
+	await match.locator("button.btn-primary").click();
+	await expect(match).toContainText("Confirmed match");
+	await goTo(page, "Customers");
+	await result.getByRole("button", { name: "Undo this import" }).click();
+
+	const undone = page.getByRole("region", { name: "Import undone" });
+	await expect(undone.getByRole("status")).toHaveText(
+		"1 customer was taken out. You can import the file again.",
+	);
+	await expect(undone.getByRole("listitem")).toHaveText([`R-1 · ${LISTED}`]);
+	await expect(customerRow(page, "R-1")).toContainText("Confirmed match");
+	await expect(customerRow(page, "R-2")).toHaveCount(0);
+
+	// The same file with the right answer.
+	const again = await choose(page, file);
+	await again.getByLabel("4 March 1980").check();
+	await expect(again.getByRole("listitem")).toHaveText([
+		`Row 2 · ${LISTED}: Already here with the birth date 3 April 1980. Nothing was changed.`,
+	]);
+	await importAll(page, 1);
+	await expect(customerRow(page, "R-2")).toContainText("1 to review");
+	expect(await exported(page)).toEqual([
+		["R-1", LISTED, "1980-04-03"],
+		["R-2", "Olga Notrealova", "1975-06-05"],
 	]);
 	expect(errors).toEqual([]);
 	await page.context().close();
