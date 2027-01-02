@@ -184,6 +184,7 @@ export class ScreeningEngine {
 			request_id: crypto.randomUUID(),
 			matches: top.map((s) => s.match),
 			list_versions_used: this.#versionsOf(top),
+			lists_searched: { [this.#meta.list_id]: this.#meta.version },
 			execution_time_ms: Date.now() - start,
 		};
 	}

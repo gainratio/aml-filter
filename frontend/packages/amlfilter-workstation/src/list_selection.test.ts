@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	ENABLED_WATCHLISTS_KEY,
+	loadChosenLists,
 	loadEnabledLists,
 	saveEnabledLists,
 	toListThresholds,
@@ -21,6 +22,23 @@ function fakeStore(): WorkstationStore {
 }
 
 const CATALOG = ["OFAC_SDN", "EU_CONSOLIDATED", "UN_CONSOLIDATED", "UK_OFSI"];
+
+describe("loadChosenLists", () => {
+	it("gives the lists somebody chose, also when that is none", async () => {
+		const store = fakeStore();
+		await saveEnabledLists(store, ["UK_OFSI"]);
+		expect(await loadChosenLists(store)).toEqual(["UK_OFSI"]);
+		await saveEnabledLists(store, []);
+		expect(await loadChosenLists(store)).toEqual([]);
+	});
+
+	it("is null when nobody chose, or nobody can read what", async () => {
+		const store = fakeStore();
+		expect(await loadChosenLists(store)).toBeNull();
+		await store.setSetting(ENABLED_WATCHLISTS_KEY, "{not json");
+		expect(await loadChosenLists(store)).toBeNull();
+	});
+});
 
 describe("loadEnabledLists", () => {
 	it("defaults to ALL catalog ids when unset", async () => {

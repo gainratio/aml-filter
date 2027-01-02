@@ -123,9 +123,10 @@ test("settings defers model/WASM allocation on mobile profiles", async ({
 
 /**
  * The search scope per device. A phone starts on US OFAC only (all four lists
- * eagerly ran iOS Safari out of memory, PR #71) and SAYS so, with a one-tap
- * switch to every list; that switch uses bounded streaming residency and must
- * find a name that exists only on the UK list. The desktop control searches all
+ * eagerly ran iOS Safari out of memory, PR #71) and SAYS so, above the search box
+ * and in the answer: a name that exists only on the UK list must not look clear.
+ * The answer carries a one-tap switch to every list; that switch uses bounded
+ * streaming residency and must find the name. The desktop control searches all
  * four from the start.
  */
 test("a phone says it searches US OFAC only and can include every list in one tap", async ({
@@ -142,18 +143,25 @@ test("a phone says it searches US OFAC only and can include every list in one ta
 	const search = page.getByLabel("Search the sanctions list", { exact: true });
 	await expect(search).toBeEnabled({ timeout: 120_000 });
 	const scope = page.locator(".screen-scope");
+	const result = page.locator(".screen-results");
+	await search.fill("Imaginary Logistics Ltd");
 
 	if (testInfo.project.name !== "desktop-control") {
 		await expect(scope).toContainText(
 			"Searching US OFAC only on this device, to save memory.",
 		);
-		await scope.getByRole("button", { name: "Search all 4 lists" }).click();
-		await expect(search).toBeEnabled({ timeout: 120_000 });
-		await expect(scope).toContainText("Each search takes a few seconds");
+		await expect(result).toContainText("Not a full check", { timeout: 60_000 });
+		await expect(result).toContainText(
+			"The EU, UN and UK lists were not searched.",
+		);
+		await expectNoHorizontalOverflow(page);
+		await result.getByRole("button", { name: "Search all 4 lists" }).click();
+		await expect(scope).toContainText("Each search takes a few seconds", {
+			timeout: 120_000,
+		});
 	}
 	await expect(scope).toContainText("Searching 4 lists:");
 
-	await search.fill("Imaginary Logistics Ltd");
 	const top = page.locator(".match-card:has(.match-card__score)").first();
 	await expect(top.locator(".match-card__name")).toHaveText(
 		"Imaginary Logistics Ltd",

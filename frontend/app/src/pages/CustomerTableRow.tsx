@@ -13,8 +13,9 @@ import type {
 	KycRiskRating,
 	OnboardingStatus,
 } from "../lib/api";
-import type { ScreeningView } from "../lib/customerScreening";
+import type { ScreeningState, ScreeningView } from "../lib/customerScreening";
 import { actorLabel, kycRiskLabel, onboardingLabel } from "../lib/plainLabels";
+import { screeningWords } from "../lib/screeningWords";
 
 export const ONBOARDING_STATUSES: ReadonlyArray<OnboardingStatus> = [
 	"DRAFT",
@@ -65,22 +66,44 @@ function riskBadgeClass(rating: string | null): string {
 	return "badge badge-muted";
 }
 
-const SCREENING_BADGE: Readonly<Record<ScreeningView["state"], string>> = {
+const SCREENING_BADGE: Readonly<Record<ScreeningState, string>> = {
 	clear: "badge badge-success",
 	cleared: "badge badge-success",
 	toReview: "badge badge-warning",
 	confirmed: "badge badge-danger",
-	notScreened: "badge badge-warning",
+	partial: "badge badge-warning",
+	partialCleared: "badge badge-warning",
+	checkAgain: "badge badge-warning",
 	listsLoading: "badge badge-muted",
 	unknown: "badge badge-muted",
 };
 
-function ScreeningBadge({ view }: { readonly view: ScreeningView }) {
+/** The icon says the same as the colour, for people who cannot tell them apart. */
+const SCREENING_ICON: Readonly<Partial<Record<ScreeningState, string>>> = {
+	clear: "✓",
+	cleared: "✓",
+	partial: "⚠",
+	partialCleared: "⚠",
+	checkAgain: "⚠",
+};
+
+/** The result of the last check, and under it what that check left out. */
+function ScreeningResult({ view }: { readonly view: ScreeningView }) {
 	const { t } = useTranslation("customers");
+	const { badge, details } = screeningWords(view, t);
+	const icon = SCREENING_ICON[view.state];
 	return (
-		<span className={SCREENING_BADGE[view.state]}>
-			{t(`list.screening.${view.state}`, { count: view.open })}
-		</span>
+		<div className="screening-result">
+			<span className={SCREENING_BADGE[view.state]}>
+				{icon !== undefined && <span aria-hidden="true">{`${icon} `}</span>}
+				{badge}
+			</span>
+			{details.map((detail) => (
+				<p key={detail} className="screening-detail">
+					{detail}
+				</p>
+			))}
+		</div>
 	);
 }
 
@@ -132,8 +155,11 @@ export function CustomerTableRow({
 	return (
 		<tr>
 			<td data-label={t("list.columns.reference")}>{reference}</td>
-			<td data-label={t("list.columns.screening")}>
-				<ScreeningBadge view={screening} />
+			<td
+				data-label={t("list.columns.screening")}
+				className="customer-screening-cell"
+			>
+				<ScreeningResult view={screening} />
 			</td>
 			<td data-label={t("list.columns.status")}>
 				<span className={statusBadgeClass(customer.onboarding_status)}>

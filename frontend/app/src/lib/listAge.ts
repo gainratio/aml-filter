@@ -31,6 +31,14 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** "1 January 2027" on the reader's own clock, or null when there is no such day. */
+export function dayText(instant: string | number | null): string | null {
+	const day = new Date(instant ?? Number.NaN);
+	return Number.isNaN(day.getTime())
+		? null
+		: day.toLocaleDateString("en-GB", { dateStyle: "long" });
+}
+
 /** The coarsest unit that does not exaggerate, plus how many of them elapsed. */
 function bucket(elapsedMs: number): { value: number; unit: AgeUnit } {
 	if (elapsedMs < MINUTE) {
@@ -53,8 +61,8 @@ function bucket(elapsedMs: number): { value: number; unit: AgeUnit } {
  * fail-closed bundle guard should make that unreachable for a verified bundle —
  * this is the same rule enforced again at the render boundary.
  *
- * A `fetchedAt` in the future (clock skew) is clamped to zero rather than
- * reported as a negative age.
+ * An instant after `now` is `null` too: then the clock of this device is wrong,
+ * and any age worked out with it would be a guess.
  */
 export function listAge(
 	fetchedAt: string | null | undefined,
@@ -64,11 +72,11 @@ export function listAge(
 	if (typeof fetchedAt !== "string") {
 		return null;
 	}
-	const fetchedMs = Date.parse(fetchedAt);
-	if (!Number.isFinite(fetchedMs)) {
+	const elapsedMs = now.getTime() - Date.parse(fetchedAt);
+	if (Number.isNaN(elapsedMs) || elapsedMs < 0) {
 		return null;
 	}
-	const { value, unit } = bucket(Math.max(0, now.getTime() - fetchedMs));
+	const { value, unit } = bucket(elapsedMs);
 	return {
 		value,
 		unit,

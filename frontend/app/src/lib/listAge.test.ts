@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { listAge } from "./listAge";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dayText, listAge } from "./listAge";
 
 // A fixed "now" so every boundary is exact and nothing depends on the wall clock.
 const NOW = new Date("2026-08-01T12:00:00Z");
@@ -50,11 +50,6 @@ describe("listAge — unit selection at the boundaries", () => {
 			unit: "day",
 		});
 	});
-
-	it("clamps a future fetchedAt to zero rather than reporting a negative age", () => {
-		const future = new Date(NOW.getTime() + DAY).toISOString();
-		expect(listAge(future, NOW)).toMatchObject({ value: 0, unit: "second" });
-	});
 });
 
 describe("listAge — human phrasing", () => {
@@ -95,7 +90,32 @@ describe("listAge — unusable input yields null, never a fabricated age", () =>
 		expect(listAge("last Tuesday", NOW)).toBeNull();
 	});
 
+	// REVERSED CONTRACT: this used to read as "fetched this second". A list from
+	// the future means that the clock is wrong, and then any age is a guess.
+	it("returns null for an instant that is still to come", () => {
+		expect(listAge(ago(-1), NOW)).toBeNull();
+		expect(listAge(ago(-DAY), NOW)).toBeNull();
+	});
+
 	it("returns null for a non-string", () => {
 		expect(listAge(1_782_000_000_000 as unknown as string, NOW)).toBeNull();
+	});
+});
+
+describe("dayText — the day on the reader's own clock", () => {
+	afterEach(() => vi.unstubAllEnvs());
+
+	it.each([
+		["America/Los_Angeles", "1 January 2027"],
+		["Asia/Tokyo", "2 January 2027"],
+	])("names the day it was in %s", (zone, day) => {
+		vi.stubEnv("TZ", zone);
+		expect(dayText("2027-01-02T03:25:00Z")).toBe(day);
+	});
+
+	it("names no day for an instant that cannot be read", () => {
+		expect(dayText("no date")).toBeNull();
+		expect(dayText(Number.NaN)).toBeNull();
+		expect(dayText(null)).toBeNull();
 	});
 });
