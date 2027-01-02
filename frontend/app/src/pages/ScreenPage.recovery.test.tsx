@@ -92,7 +92,7 @@ describe("ScreenPage — in-app recovery from a refused bundle", () => {
 	it("warns on a rollback, clears only after a confirm, then re-boots", async () => {
 		render(<ScreenPage />);
 		const alert = await waitFor(() => screen.getByRole("alert"));
-		expect(alert.textContent).toMatch(/older version of the screening lists/i);
+		expect(alert.textContent).toMatch(/older version of the sanctions lists/i);
 		expect(
 			screen.getByRole("link", { name: /open settings/i }).getAttribute("href"),
 		).toBe("/settings");
@@ -116,7 +116,7 @@ describe("ScreenPage — in-app recovery from a refused bundle", () => {
 		// The boot-failure card is gone (the empty mock catalog's own "age unknown"
 		// list notice is a different, expected alert).
 		expect(
-			screen.queryByText(/older version of the screening lists/i),
+			screen.queryByText(/older version of the sanctions lists/i),
 		).toBeNull();
 		expect(screen.queryByTestId("cache-recovery")).toBeNull();
 	});

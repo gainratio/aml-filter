@@ -30,7 +30,7 @@ test("a UK-only name is found from /screen and tagged with its list in plain wor
 
 	await page.goto("/screen");
 	const search = page.getByRole("searchbox", {
-		name: "Search the sanctions list",
+		name: "Search the sanctions lists",
 	});
 	await expect(search).toBeEnabled({ timeout: MODEL_LOAD_TIMEOUT_MS });
 

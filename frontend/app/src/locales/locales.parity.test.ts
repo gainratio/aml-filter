@@ -38,11 +38,11 @@ function keys(value: unknown, prefix = ""): string[] {
 	return [prefix];
 }
 
-/** Every text a visitor can read in a catalog. */
+/** Every text a visitor can read in a catalog, without the names of its blanks. */
 function texts(value: unknown): string[] {
 	return value !== null && typeof value === "object"
 		? Object.values(value).flatMap(texts)
-		: [String(value)];
+		: [String(value).replaceAll(/\{\{.*?\}\}/g, "")];
 }
 
 const localeDirs = readdirSync(LOCALES_DIR, { withFileTypes: true })
@@ -66,15 +66,21 @@ describe("i18n locale parity", () => {
 		}
 	});
 
-	// The buttons say "Save customer" and "Save decision". A second word for the same
-	// thing makes a newcomer wonder whether it is something else.
-	it("calls saving a customer and saving a decision by one name each", () => {
-		const others = namespaces.flatMap((ns) =>
-			texts(loadNamespace(BASE, ns)).filter((text) =>
-				/onboard|resolve|disposition/i.test(text),
-			),
+	// A second word for the same thing makes a newcomer wonder whether it is
+	// something else, and most people read "screen" as the thing they look at.
+	// "Screening services" is what the trade calls itself.
+	it.each([
+		["Save customer", /onboard/i],
+		["Save decision", /resolve|disposition/i],
+		["Search and Check", /screen(?!ing services)/i],
+		["Sanctions list", /watchlist/i],
+		["an entry on a list", /\bentit(y|ies)\b/i],
+		["Strictness", /sensitivity/i],
+	])("calls one thing by one name: %s", (_name, others) => {
+		const found = namespaces.flatMap((ns) =>
+			texts(loadNamespace(BASE, ns)).filter((text) => others.test(text)),
 		);
-		expect(others).toEqual([]);
+		expect(found).toEqual([]);
 	});
 
 	for (const locale of localeDirs.filter((dir) => dir !== BASE)) {

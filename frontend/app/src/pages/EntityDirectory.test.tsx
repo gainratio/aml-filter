@@ -48,13 +48,13 @@ describe("EntityDirectory", () => {
 		expect(screen.getByText("Sanctions entity 1")).toBeTruthy();
 		expect(screen.getByText("Sanctions entity 24")).toBeTruthy();
 		expect(screen.queryByText("Sanctions entity 25")).toBeNull();
-		expect(screen.getByText("Showing 1–24 of 31,348 entities")).toBeTruthy();
+		expect(screen.getByText("Showing 1–24 of 31,348 entries")).toBeTruthy();
 	});
 
 	it("exposes semantic pagination and moves deterministically between pages", () => {
 		render(<EntityDirectory entities={realisticDirectory()} />);
 		const pagination = screen.getByRole("navigation", {
-			name: "Watchlist directory pages",
+			name: "Pages of the lists",
 		});
 		const previous = within(pagination).getByRole("button", {
 			name: "Previous page",
@@ -71,7 +71,7 @@ describe("EntityDirectory", () => {
 		expect(screen.getByText("Sanctions entity 48")).toBeTruthy();
 		expect(screen.queryByText("Sanctions entity 1")).toBeNull();
 		expect(screen.getByRole("status").textContent).toContain(
-			"Showing 25–48 of 31,348 entities",
+			"Showing 25–48 of 31,348 entries",
 		);
 		expect(previous).toHaveProperty("disabled", false);
 	});

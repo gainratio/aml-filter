@@ -37,7 +37,7 @@ function collectErrors(page: Page): string[] {
 
 async function searchFor(page: Page, name: string): Promise<void> {
 	const box = page.getByRole("searchbox", {
-		name: "Search the sanctions list",
+		name: "Search the sanctions lists",
 	});
 	await expect(box).toBeEnabled({ timeout: FIRST_CHECK_MS });
 	await box.fill(name);

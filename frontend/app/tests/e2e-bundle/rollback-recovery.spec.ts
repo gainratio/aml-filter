@@ -108,7 +108,7 @@ test("a refused rollback offers a warned, confirmed clear that restores the list
 	await expect(card).toContainText("refusing rollback");
 	// The plain-language warning is on screen BEFORE anything can be cleared.
 	await expect(recovery).toContainText(
-		"The server offered an older version of the screening lists than the one you already have.",
+		"The server offered an older version of the sanctions lists than the one you already have.",
 	);
 	await expect(recovery).toContainText("Only clear if you trust this.");
 	await expect(

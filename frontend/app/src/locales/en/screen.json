@@ -1,11 +1,11 @@
 {
 	"header": {
-		"title": "Search the sanctions list",
+		"title": "Search the sanctions lists",
 		"lede": "Type a name to check it against the sanctions lists below. The search runs in your browser, so nothing you type leaves your device. A match means “look closer”. It does not prove this is the same person."
 	},
 	"search": {
 		"placeholder": "Search a name, e.g. Ivan Fakovich",
-		"ariaLabel": "Search the sanctions list"
+		"ariaLabel": "Search the sanctions lists"
 	},
 	"scope": {
 		"all_one": "Searching {{count}} list: {{names}}",
@@ -22,11 +22,6 @@
 		"newer": "Looking for a newer copy…",
 		"tooMany": "This device can't search the other lists. Use a computer.",
 		"notReached": "We could not get the other lists from our website. You may be offline."
-	},
-	"sync": {
-		"patchApplied": "Lists updated and checked · {{fetched}} parts downloaded, {{reused}} already on this device",
-		"cached": "Lists checked · all {{reused}} parts were already on this device, nothing downloaded",
-		"initial": "Lists downloaded and checked · {{fetched}} parts"
 	},
 	"dob": {
 		"label": "Date of birth (optional)"
@@ -57,9 +52,9 @@
 	},
 	"results": {
 		"browsing": "Browsing all {{total}} entries on the lists.",
-		"directoryRange": "Showing {{start}}–{{end}} of {{total}} entities",
+		"directoryRange": "Showing {{start}}–{{end}} of {{total}} entries",
 		"pagination": {
-			"ariaLabel": "Watchlist directory pages",
+			"ariaLabel": "Pages of the lists",
 			"previous": "Previous page",
 			"next": "Next page",
 			"page": "Page {{page}} of {{total}}"

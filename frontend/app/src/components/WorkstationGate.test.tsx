@@ -396,7 +396,7 @@ describe("EngineStatusStrip — in-app recovery from a refused bundle", () => {
 			/couldn't confirm the sanctions lists are genuine/i,
 		);
 		expect(
-			screen.getByText(/older version of the screening lists/i),
+			screen.getByText(/older version of the sanctions lists/i),
 		).toBeInTheDocument();
 		expect(clearListCache).not.toHaveBeenCalled();
 

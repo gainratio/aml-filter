@@ -14,14 +14,17 @@
 		"issue": "Row {{rowNumber}} · {{field}}: {{message}}",
 		"confirm": "Import {{count}} customer(s)",
 		"importing": "Importing…",
-		"imported": "Imported {{imported}} customer(s); {{duplicates}} duplicate(s) skipped; {{screening}}.",
-		"screened": "screened {{customers}} customer(s), results in the table below",
-		"screeningPending": "screening is pending",
-		"exported": "Exported {{total}} customer(s) locally."
+		"imported_one": "Imported {{count}} customer.",
+		"imported_other": "Imported {{count}} customers.",
+		"skipped_one": "Skipped {{count}} duplicate.",
+		"skipped_other": "Skipped {{count}} duplicates.",
+		"checked": "The table below shows what the check found.",
+		"checkFailed": "The check did not finish.",
+		"exported_one": "Saved {{count}} customer to a file on this device.",
+		"exported_other": "Saved {{count}} customers to a file on this device."
 	},
 	"sync": {
-		"enginePending": "Screening engine is still starting — try again shortly.",
-		"lastSynced": "Last synced: {{version}} · {{time}}"
+		"listsLoading": "The lists are still loading. Try again in a moment."
 	},
 	"alerts": {
 		"error": "Error: {{error}}"
@@ -64,7 +67,7 @@
 		"empty": "You have no customers here yet. Add one to get started.",
 		"columns": {
 			"reference": "Reference",
-			"screening": "Screening",
+			"screening": "Last check",
 			"status": "Approval",
 			"risk": "Risk",
 			"onboardedBy": "Added by",
@@ -134,7 +137,7 @@
 		"delete": "Failed to delete customer",
 		"checkUpdates": "Failed to check for updates",
 		"save": "Failed to save customer",
-		"screen": "Failed to screen customers",
+		"screen": "Could not check the customers",
 		"import": "Failed to read customer spreadsheet",
 		"export": "Failed to export customers"
 	}

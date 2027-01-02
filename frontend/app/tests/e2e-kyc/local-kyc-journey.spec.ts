@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Route, test } from "@playwright/test";
@@ -46,6 +46,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // The committed v2 bundle fixture (version "demo-2", OFAC bumped) routed in once
 // `servePublishV2` flips — the SAME fixture the bundle delta-sync e2e uses.
 const V2_ORIGIN = join(HERE, "../e2e-bundle/fixtures/bundle-v2/origin");
+/** What only the newer publish has: its US list, and the catalog that names it. */
+const NEWER_FILES = readdirSync(join(V2_ORIGIN, "chunk"))
+	.map((name) => `chunk/${name}`)
+	.filter(
+		(tail) => !existsSync(join(HERE, "../../public/bundle/origin", tail)),
+	);
 
 /** Path tail after `/bundle/origin/` for a routed request, or null if not ours. */
 function bundleTail(url: string): string | null {
@@ -93,6 +99,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	//     CAS layout, so each intercepted request tail maps 1:1 to a fixture file.
 	//     (This is exactly how delta-sync.spec.ts flips to the v2 bundle.) -------
 	let servePublishV2 = false;
+	const downloaded = new Set<string>();
 	await page.route("**/bundle/origin/**", async (route: Route) => {
 		if (!servePublishV2) {
 			await route.continue();
@@ -108,6 +115,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 			await route.continue();
 			return;
 		}
+		downloaded.add(tail);
 		const body = readFileSync(join(V2_ORIGIN, tail));
 		const contentType =
 			tail === "latest" ? "application/json" : "application/octet-stream";
@@ -163,7 +171,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// =======================================================================
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	await page.locator("#status-filter").selectOption("PENDING");
 	const row = page.locator("tbody tr", { hasText: CUSTOMER_REF });
@@ -241,8 +249,8 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// A real re-screen ran against the newly-published list (≥1 customer scanned).
 	// The sentence comes from the click or from the background poll: the poll can
 	// win the race against the click, after which the click correctly says "already
-	// current" (seen in the trace of a failed run). The OFAC_SDN@demo-2 stamp below
-	// is the assertion that the new publish genuinely loaded. When the poll and the
+	// current" (seen in the trace of a failed run). The downloaded files below are
+	// the proof that the new publish genuinely loaded. When the poll and the
 	// click share one re-screen, the user sees ONE banner (CI run 37240578597 once
 	// showed both); the strict locator below fails if two are ever on screen again.
 	await expect(
@@ -250,17 +258,14 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 			/The sanctions lists were updated\. We checked \d+ customers? again/,
 		),
 	).toBeVisible({ timeout: 120_000 });
-	// The UI now reports the advanced composite stamp as the last-synced version:
-	// the OFAC list moved to demo-2 (EU/UN/UK stay demo-1), so the composite
-	// "Last synced: …|OFAC_SDN@demo-2|…" carries OFAC_SDN@demo-2. Matching that
-	// substring proves the new publish was genuinely detected and loaded, not the
-	// frozen boot-time version.
-	await expect(page.getByText(/OFAC_SDN@demo-2/)).toBeVisible();
+	// Every file that only the newer publish has came over the network, so this
+	// was the newer US list and not the one the tab booted with.
+	expect([...downloaded]).toEqual(expect.arrayContaining(NEWER_FILES));
 
 	// The resolved match survived the rescan with its disposition preserved.
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	const rescannedRow = page.locator("tbody tr", { hasText: CUSTOMER_REF });
 	await expect(rescannedRow).toBeVisible();
@@ -324,7 +329,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	const unchangedRow = page.locator("tbody tr", { hasText: CUSTOMER_REF });
 	await expect(unchangedRow).toBeVisible();
@@ -387,7 +392,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 
 	// The View filter narrows to "Changed only" — the materially-changed row
@@ -457,7 +462,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.goto("/review");
 	await page.reload();
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	await page.locator("#view-filter").selectOption("ALL");
 	const reReviewedRow = page.locator("tbody tr", { hasText: CUSTOMER_REF });
@@ -496,13 +501,13 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	//   Change the global sensitivity from the current "Balanced" to "Lenient"
 	//   and Apply. setScreeningConfig persists the config THEN re-screens every
 	//   customer; because the config genuinely changed, the rescan summary
-	//   banner reports a customer count (the "Re-screened N customers …" path,
+	//   banner reports a customer count (the "We checked N customers again" path,
 	//   NOT the "Settings unchanged" no-op).
 	// =======================================================================
 	await page.goto("/settings");
 	await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 	const sensitivity = page.getByRole("radiogroup", {
-		name: "Screening sensitivity",
+		name: "Strictness",
 	});
 	// Current value is the default "Balanced".
 	await expect(
@@ -514,14 +519,14 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	).toHaveAttribute("aria-checked", "true");
 	await page.getByRole("button", { name: "Apply" }).click();
 	// The re-screen actually ran (a customer count), not the no-op banner.
-	const rescanBanner = page.getByText(/Re-screened \d+ customers/);
+	const rescanBanner = page.getByText(/We checked \d+ customers? again/);
 	await expect(rescanBanner).toBeVisible({ timeout: 120_000 });
 
 	// The board still renders with the new threshold in effect (asserting an
 	// exact match-count delta is brittle; assert the board loads post-rescan).
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	await expect(
 		page.locator("tbody tr", { hasText: CUSTOMER_REF }),
@@ -532,7 +537,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 	const sensitivityAfterReload = page.getByRole("radiogroup", {
-		name: "Screening sensitivity",
+		name: "Strictness",
 	});
 	await expect(
 		sensitivityAfterReload.getByRole("radio", { name: "Lenient" }),
@@ -561,7 +566,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	// Screening still works: the OFAC hit for our sanctioned customer remains.
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	await expect(
 		page.locator("tbody tr", { hasText: CUSTOMER_REF }),
@@ -577,7 +582,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.goto("/review");
 	await page.reload();
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	const persistedRow = page.locator("tbody tr", { hasText: CUSTOMER_REF });
 	await expect(persistedRow).toBeVisible();

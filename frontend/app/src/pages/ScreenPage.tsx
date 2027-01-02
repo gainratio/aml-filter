@@ -1,6 +1,5 @@
 import type {
 	BootStage,
-	BundleSyncStats,
 	CatalogListInfo,
 	Entity,
 	Match,
@@ -144,40 +143,6 @@ function ListAges({
 				/>
 			))}
 		</>
-	);
-}
-
-/** Shows whether the watchlist bundle was delta-patched, served from local cache,
- * or freshly synced from origin. */
-function SyncStatusLine({
-	stats,
-	t,
-}: {
-	readonly stats: BundleSyncStats | null;
-	readonly t: TFunction;
-}) {
-	if (
-		stats === null ||
-		(stats.chunksFetched === 0 && stats.chunksReused === 0)
-	) {
-		return null;
-	}
-	const text =
-		stats.chunksFetched > 0 && stats.chunksReused > 0
-			? t("sync.patchApplied", {
-					fetched: stats.chunksFetched,
-					reused: stats.chunksReused,
-				})
-			: stats.chunksFetched === 0
-				? t("sync.cached", { reused: stats.chunksReused })
-				: t("sync.initial", { fetched: stats.chunksFetched });
-	return (
-		<p
-			className="screen-list-age screen-sync-status"
-			data-testid="screen-sync-status"
-		>
-			{text}
-		</p>
 	);
 }
 
@@ -436,7 +401,6 @@ export function ScreenPage() {
 						)}
 					</ScopeLine>
 					<ListAges lists={selected} selection={lists.selection} t={t} />
-					<SyncStatusLine stats={lists.syncStats} t={t} />
 				</>
 			)}
 

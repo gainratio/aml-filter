@@ -47,7 +47,7 @@ test("screening boots when WebKit exposes OPFS but cannot open it", async ({
 
 	await page.goto("/screen");
 	const expectedOrigin = new URL(page.url()).origin;
-	const search = page.getByLabel("Search the sanctions list", { exact: true });
+	const search = page.getByLabel("Search the sanctions lists", { exact: true });
 	await expectNoHorizontalOverflow(page);
 	await expect(search).toBeEnabled({ timeout: 120_000 });
 	await search.fill("Ivan Fakovich");
@@ -142,7 +142,7 @@ test("a phone says it searches US OFAC only and can include every list in one ta
 	page.on("pageerror", (error) => consoleErrors.push(error.message));
 
 	await page.goto("/screen");
-	const search = page.getByLabel("Search the sanctions list", { exact: true });
+	const search = page.getByLabel("Search the sanctions lists", { exact: true });
 	await expect(search).toBeEnabled({ timeout: 120_000 });
 	const scope = page.locator(".screen-scope");
 	const result = page.locator(".screen-results");

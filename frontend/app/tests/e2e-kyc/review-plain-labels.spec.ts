@@ -86,7 +86,7 @@ test("the Review board shows plain words, never raw codes", async ({
 
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	const row = page.locator("tbody tr", { hasText: CUSTOMER_REF });
 	await expect(row).toBeVisible();

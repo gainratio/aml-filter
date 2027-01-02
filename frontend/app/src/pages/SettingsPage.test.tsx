@@ -124,7 +124,7 @@ describe("SettingsPage", () => {
 		);
 	});
 
-	it("after Apply resolves with a rescan summary, the confirmation banner shows the count", async () => {
+	it("says what the check after Apply found, in the words of every other page", async () => {
 		mockClient.setScreeningConfig.mockResolvedValue({
 			customersScanned: 3,
 			newHits: 1,
@@ -138,9 +138,11 @@ describe("SettingsPage", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: /apply/i }));
 
-		await waitFor(() =>
-			expect(screen.getByText(/Re-screened 3 customers/)).toBeInTheDocument(),
-		);
+		expect(
+			await screen.findByText(
+				"We checked 3 customers again and found 1 new possible match. Your decisions are still there.",
+			),
+		).toBeInTheDocument();
 	});
 
 	it("choosing a per-list override is included in the setScreeningConfig overrides", async () => {
@@ -149,7 +151,7 @@ describe("SettingsPage", () => {
 			expect(mockClient.getScreeningConfig).toHaveBeenCalled(),
 		);
 
-		fireEvent.change(screen.getByLabelText("Override for US OFAC"), {
+		fireEvent.change(screen.getByLabelText("Strictness for US OFAC"), {
 			target: { value: "strict" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: /apply/i }));
@@ -182,11 +184,13 @@ describe("SettingsPage", () => {
 		render(<SettingsPage />);
 		await waitFor(() => expect(mockGetEnabledLists).toHaveBeenCalled());
 		expect(
-			await screen.findByLabelText("Override for US OFAC"),
+			await screen.findByLabelText("Strictness for US OFAC"),
 		).toBeInTheDocument();
-		expect(await screen.findByLabelText("Override for UN")).toBeInTheDocument();
+		expect(
+			await screen.findByLabelText("Strictness for UN"),
+		).toBeInTheDocument();
 		// EU is NOT enabled → no override row for it.
-		expect(screen.queryByLabelText("Override for EU")).toBeNull();
+		expect(screen.queryByLabelText("Strictness for EU")).toBeNull();
 	});
 
 	it("unchecking a list then Apply calls setEnabledLists without that id", async () => {
@@ -220,7 +224,9 @@ describe("SettingsPage", () => {
 		fireEvent.click(euCheckbox);
 		fireEvent.click(screen.getByRole("button", { name: /apply/i }));
 		await waitFor(() =>
-			expect(screen.getByText(/Re-screened 5 customers/)).toBeInTheDocument(),
+			expect(
+				screen.getByText(/We checked 5 customers again/),
+			).toBeInTheDocument(),
 		);
 	});
 

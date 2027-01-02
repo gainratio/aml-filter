@@ -6,9 +6,6 @@
 		"unsupported": "This device or browser can’t run AML-Filter. The search happens on your device, so it needs an up-to-date browser. Try Chrome, Edge, Firefox, or Safari 17 or later on a computer.",
 		"missingSuffix": "{{base}} (Missing: {{missing}}.)"
 	},
-	"engine": {
-		"unavailable": "Screening engine unavailable: {{error}}"
-	},
 	"boundary": {
 		"title": "Something went wrong",
 		"body": "Something broke on this page. Please refresh it.",

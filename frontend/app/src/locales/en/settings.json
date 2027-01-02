@@ -11,10 +11,10 @@
 		"link": "See your customers"
 	},
 	"sensitivity": {
-		"title": "Screening sensitivity",
+		"title": "Strictness",
 		"description": "How close a customer's name must be to a listed name before the app shows a match. Strict shows fewer matches, lenient shows more.",
 		"everyWord": "A listed name with every word you typed always alerts, from two words on.",
-		"ariaLabel": "Screening sensitivity",
+		"ariaLabel": "Strictness",
 		"levels": {
 			"lenient": "Lenient",
 			"balanced": "Balanced",
@@ -22,16 +22,16 @@
 		}
 	},
 	"watchlists": {
-		"title": "Watchlists",
+		"title": "Sanctions lists",
 		"description": "Which sanctions lists your customers are checked against. If you turn a list off, matches already found on it stay.",
 		"off_one": "The {{lists}} list is off. Your customers are not checked against it, so nobody will show as clear.",
 		"off_other": "The {{lists}} lists are off. Your customers are not checked against them, so nobody will show as clear.",
-		"entities_one": "{{count, number}} entity",
-		"entities_other": "{{count, number}} entities"
+		"entities_one": "{{count, number}} entry",
+		"entities_other": "{{count, number}} entries"
 	},
 	"overrides": {
-		"title": "Sensitivity for one list",
-		"label": "Override for {{label}}",
+		"title": "Strictness for one list",
+		"label": "Strictness for {{label}}",
 		"options": {
 			"default": "Use default",
 			"strict": "Strict",
@@ -53,8 +53,7 @@
 		"error": "Error: {{error}}",
 		"applied": "Settings applied. No customers needed checking again.",
 		"unchanged": "Settings unchanged. There is nothing to apply.",
-		"allOff": "All lists are switched off, so nobody was checked.",
-		"rescanned": "Re-screened {{customers}} customers: {{newHits}} new possible matches, {{clearedHits}} no longer matching."
+		"allOff": "All lists are switched off, so nobody was checked."
 	},
 	"buttons": {
 		"apply": "Apply",

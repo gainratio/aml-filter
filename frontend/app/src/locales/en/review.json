@@ -1,6 +1,6 @@
 {
 	"header": {
-		"title": "Review Board",
+		"title": "Review",
 		"subtitle": "Look at each possible match and decide whether it is the same person. Listed names with every word you typed come first, then the closest ones."
 	},
 	"status": {
@@ -61,7 +61,7 @@
 		"columns": {
 			"tier": "Tier",
 			"customer": "Customer",
-			"matchedEntity": "Matched Entity",
+			"matchedEntity": "Name on the list",
 			"source": "Source",
 			"score": "Score",
 			"status": "Status",
@@ -88,8 +88,6 @@
 	},
 	"evidence": {
 		"signalsHeading": "Scoring breakdown",
-		"entityId": "Watchlist ID: {{id}}",
-		"listVersion": "List build: {{version}}",
 		"weight": "{{pct}}% weight"
 	},
 	"dossier": {
@@ -129,16 +127,12 @@
 		"subtitle": "This saves a report in this browser to help you prepare. Nothing is sent to FinCEN or any other authority. If you have to file a report, file it yourself through the official system.",
 		"subjectLegend": "Subject & sanctions match evidence",
 		"subjectCustomer": "Subject / customer",
-		"matchedEntity": "Matched watchlist entity",
-		"matchStrength": "Screening score",
+		"matchedEntity": "Name on the list",
+		"matchStrength": "Score",
 		"institutionLegend": "Your business and the person responsible",
 		"institutionLabel": "Business name",
-		"institutionPlaceholder": "e.g. Acme Financial Services LLC",
 		"officerLabel": "Person responsible",
-		"officerPlaceholder": "e.g. Jordan Rivera",
 		"emailLabel": "Contact email",
-		"emailPlaceholder": "compliance@institution.example",
-		"activityLegend": "Suspicious activity classification",
 		"categoryLabel": "Primary activity category",
 		"amountLabel": "Estimated exposure (USD, optional)",
 		"amountPlaceholder": "e.g. 25000.00",
@@ -146,7 +140,6 @@
 		"narrativeLegend": "What happened (who, what, when, where and why)",
 		"narrativeLabel": "Suspicious activity narrative",
 		"narrativeHint": "Describe who, what, when, where, and why the activity or match is suspicious.",
-		"regenerateNarrative": "Reset template narrative",
 		"saveDraft": "Save draft",
 		"submitReport": "Save final report",
 		"cancel": "Cancel",
@@ -164,7 +157,7 @@
 		"columns": {
 			"reference": "SAR Ref",
 			"subject": "Subject",
-			"matchedEntity": "Sanctioned Entity",
+			"matchedEntity": "Name on the list",
 			"category": "Category",
 			"officer": "Person responsible",
 			"status": "Status",

@@ -142,10 +142,6 @@ export function CustomersPage() {
 	);
 	const [syncing, setSyncing] = useState(false);
 	const [syncMessage, setSyncMessage] = useState<string | null>(null);
-	const [lastSynced, setLastSynced] = useState<{
-		version: string;
-		at: string;
-	} | null>(null);
 	const [editing, setEditing] = useState<CustomerDraft | null>(null);
 	const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(
 		null,
@@ -258,11 +254,10 @@ export function CustomersPage() {
 			// before re-screening every customer against it.
 			const result = await checkForWatchlistUpdates(handle);
 			if (result === null) {
-				setSyncMessage(t("sync.enginePending"));
+				setSyncMessage(t("sync.listsLoading"));
 				return;
 			}
 			setSyncMessage(reportUserSync(result, lists.catalog));
-			setLastSynced({ version: result.version, at: new Date().toISOString() });
 		} catch (err) {
 			setError(errorMessage(err, t("errors.checkUpdates")));
 		} finally {
@@ -313,7 +308,7 @@ export function CustomersPage() {
 			anchor.click();
 			anchor.remove();
 			window.setTimeout(() => URL.revokeObjectURL(url), 0);
-			setTransferMessage(t("transfer.exported", { total: customers.length }));
+			setTransferMessage(t("transfer.exported", { count: customers.length }));
 		} catch (err) {
 			setError(errorMessage(err, t("errors.export")));
 		}
@@ -362,16 +357,13 @@ export function CustomersPage() {
 			);
 			await loadCustomers();
 			setImportPreview(null);
+			const skipped = importPreview.duplicates.length;
 			setTransferMessage(
-				t("transfer.imported", {
-					imported: result.customers.length,
-					duplicates: importPreview.duplicates.length,
-					screening: result.screening
-						? t("transfer.screened", {
-								customers: result.screening.customersScanned,
-							})
-						: t("transfer.screeningPending"),
-				}),
+				[
+					t("transfer.imported", { count: result.customers.length }),
+					...(skipped > 0 ? [t("transfer.skipped", { count: skipped })] : []),
+					t(result.screening ? "transfer.checked" : "transfer.checkFailed"),
+				].join(" "),
 			);
 		} catch (err) {
 			setError(errorMessage(err, t("errors.import")));
@@ -447,14 +439,6 @@ export function CustomersPage() {
 				<div className="alert card-muted text-sm" role="status">
 					{syncMessage}
 				</div>
-			)}
-			{lastSynced && (
-				<p className="text-muted text-sm">
-					{t("sync.lastSynced", {
-						version: lastSynced.version,
-						time: new Date(lastSynced.at).toLocaleTimeString(),
-					})}
-				</p>
 			)}
 
 			{error && (

@@ -76,7 +76,7 @@ describe("SettingsPage — when customers are due for a check", () => {
 		await openSettings();
 		await screen.findByText(DUE_LINE);
 		fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-		await screen.findByText(/Re-screened 2 customers/);
+		await screen.findByText(/We checked 2 customers again/);
 		await waitFor(() => expect(screen.queryByText(DUE_LINE)).toBeNull());
 	});
 });

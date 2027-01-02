@@ -7,7 +7,7 @@ It is made for small businesses that have to check their customers (KYC) and hav
 ## Pages
 
 - [AML-Filter](https://aml-filter.com/): what it does, what it costs, and how many entries the lists have today.
-- [Screen a name](https://aml-filter.com/screen): the search page. A computer searches all four lists; a phone or tablet starts with US OFAC and can add the rest.
+- [Check a name](https://aml-filter.com/screen): the search page. A computer searches all four lists; a phone or tablet starts with US OFAC and can add the rest.
 - [OFAC SDN check](https://aml-filter.com/ofac-check/): what the US Treasury's SDN list is and how the check works.
 - [Sanctions screening](https://aml-filter.com/sanctions-screening/): what a small business needs from a basic check, and how this compares with a vendor or searching by hand.
 - [Screening without uploading data](https://aml-filter.com/sanctions-screening-without-uploading-data/): what stays on the device, how to confirm it, and what you give up.

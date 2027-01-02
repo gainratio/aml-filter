@@ -231,7 +231,7 @@ describe("SettingsPage interactions", () => {
 		it("resetting an override back to 'Use default' removes it from the config", async () => {
 			await renderLoaded();
 
-			const select = screen.getByLabelText("Override for US OFAC");
+			const select = screen.getByLabelText("Strictness for US OFAC");
 			fireEvent.change(select, { target: { value: "strict" } });
 			fireEvent.change(select, { target: { value: "" } });
 			fireEvent.click(screen.getByRole("button", { name: /apply/i }));
@@ -300,7 +300,7 @@ describe("SettingsPage interactions", () => {
 		it("a per-list override change confirms 'applied', not 'unchanged'", async () => {
 			await renderLoaded();
 
-			fireEvent.change(screen.getByLabelText("Override for US OFAC"), {
+			fireEvent.change(screen.getByLabelText("Strictness for US OFAC"), {
 				target: { value: "strict" },
 			});
 			fireEvent.click(screen.getByRole("button", { name: /apply/i }));

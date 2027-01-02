@@ -54,16 +54,19 @@ function headline(): string {
 	return hero.title.replace(/<[^>]+>/g, "");
 }
 
-/** The link preview and the home page, before and after the app has started. */
+/** The link preview, what search engines read, and the home page before and after
+ * the app has started. */
 function frontPageText(): string {
 	const document = parseHtml("index.html");
 	const { demoFooter, layoutFooter } = JSON.parse(
 		readAppFile("src/locales/en/common.json"),
 	) as { readonly demoFooter: object; readonly layoutFooter: string };
 	return [
-		...[...document.querySelectorAll("title, meta[content]")].map(
-			(node) => node.getAttribute("content") ?? node.textContent,
-		),
+		...[
+			...document.querySelectorAll(
+				'title, meta[content], script[type="application/ld+json"]',
+			),
+		].map((node) => node.getAttribute("content") ?? node.textContent),
 		document.querySelector("#root")?.textContent,
 		readAppFile("src/locales/en/landing.json"),
 		JSON.stringify(demoFooter),
@@ -188,9 +191,15 @@ describe("static discovery artifacts", () => {
 				url: "https://open-source.gainratio.com/",
 			},
 		});
-		expect(String(structured.keywords ?? "")).toContain("OFAC SDN check");
-		expect(String(structured.keywords ?? "")).toContain(
-			"zero-egress AML screening",
+		expect(structured.keywords).toContain("OFAC SDN check");
+	});
+
+	test("the search page has one heading, before and after the app has started", () => {
+		const { header } = JSON.parse(
+			readAppFile("src/locales/en/screen.json"),
+		) as { readonly header: { readonly title: string } };
+		expect(parseHtml("screen.html").querySelector("h1")?.textContent).toBe(
+			header.title,
 		);
 	});
 
@@ -214,6 +223,9 @@ describe("static discovery artifacts", () => {
 		// The headline is in the picture too. When it changes, run
 		// scripts/share-card.mjs to draw the picture again.
 		expect(meta("og:image:alt")).toContain(headline());
+		expect(
+			document.querySelectorAll('meta[property="og:image:alt"]'),
+		).toHaveLength(1);
 		expect(meta("twitter:image:alt")).toContain(headline());
 	});
 
@@ -352,7 +364,7 @@ describe("static discovery artifacts", () => {
 
 		expect(llms).toContain("# AML-Filter");
 		expect(llms).toContain(`(${ORIGIN}/)`);
-		expect(llms).toContain(`[Screen a name](${ORIGIN}/screen)`);
+		expect(llms).toContain(`](${ORIGIN}/screen)`);
 		for (const route of GUIDE_ROUTES) {
 			expect(llms).toContain(`${ORIGIN}${route}`);
 		}

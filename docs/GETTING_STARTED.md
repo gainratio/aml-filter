@@ -120,7 +120,7 @@ pnpm --filter @amlfilter/publisher test                 # list download and sign
 ```text
 frontend/
 ├── app/                        the React app you see at aml-filter.com
-│   ├── src/pages/              one file per page: Screen, Customers, Review, Settings, Landing
+│   ├── src/pages/              one file per page; the search page is ScreenPage.tsx, at /screen
 │   ├── src/locales/en/         every piece of on-screen text, as JSON
 │   ├── src/components/         layout, error screens, the question for your name
 │   ├── tests/                  Playwright real-browser tests

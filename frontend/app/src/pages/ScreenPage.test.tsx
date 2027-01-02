@@ -497,7 +497,7 @@ describe("ScreenPage — in-browser search", () => {
 	it("opens the paginated directory when the box is empty", async () => {
 		render(<ScreenPage />);
 		await waitFor(() =>
-			expect(screen.getByText("Showing 1–2 of 2 entities")).toBeTruthy(),
+			expect(screen.getByText("Showing 1–2 of 2 entries")).toBeTruthy(),
 		);
 		// "Ivan Fakovich" is also an example chip — scope to the card name.
 		expect(
@@ -885,47 +885,28 @@ describe("ScreenPage — a capped result list says so", () => {
 	});
 });
 
-describe("ScreenPage — watchlist delta-sync status line", () => {
-	it("says how much was downloaded and reused when the lists were updated", async () => {
-		mockSyncStats = {
-			version: "demo-2",
-			chunksFetched: 4,
-			chunksReused: 46,
-			bytesFetched: 131_072,
-		};
-		render(<ScreenPage />);
-		await readyBox();
-		const line = await waitFor(() => screen.getByTestId("screen-sync-status"));
-		expect(line.textContent).toBe(
-			"Lists updated and checked · 4 parts downloaded, 46 already on this device",
-		);
-	});
-
-	it("says nothing was downloaded when every part was already on the device", async () => {
-		mockSyncStats = {
-			version: "demo-1",
-			chunksFetched: 0,
-			chunksReused: 50,
-			bytesFetched: 0,
-		};
-		render(<ScreenPage />);
-		await readyBox();
-		const line = await waitFor(() => screen.getByTestId("screen-sync-status"));
-		expect(line.textContent).toBe(
-			"Lists checked · all 50 parts were already on this device, nothing downloaded",
-		);
-	});
-
-	it("says the lists were downloaded and checked on a first visit", async () => {
-		mockSyncStats = {
-			version: "demo-1",
-			chunksFetched: 50,
-			chunksReused: 0,
-			bytesFetched: 2_800_000,
-		};
-		render(<ScreenPage />);
-		await readyBox();
-		const line = await waitFor(() => screen.getByTestId("screen-sync-status"));
-		expect(line.textContent).toBe("Lists downloaded and checked · 50 parts");
-	});
+describe("ScreenPage — what it says about the download", () => {
+	// "1423 chunks updated, 1 cached chunks reused" told a visitor nothing. How old
+	// each list is, is what counts, and that stands above the search box.
+	it.each([
+		["the first visit", 50, 0],
+		["newer lists", 4, 46],
+		["a visit with nothing to download", 0, 50],
+	])(
+		"gives the day of the lists and no parts: %s",
+		async (_visit, chunksFetched, chunksReused) => {
+			mockSyncStats = {
+				version: "demo-2",
+				chunksFetched,
+				chunksReused,
+				bytesFetched: 131_072,
+			};
+			const { container } = render(<ScreenPage />);
+			await readyBox();
+			expect(screen.getByText(/US OFAC · updated/)).toBeInTheDocument();
+			expect(container).not.toHaveTextContent(
+				/chunk|parts|already on this device/,
+			);
+		},
+	);
 });

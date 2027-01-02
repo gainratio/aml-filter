@@ -18,7 +18,7 @@ vi.mock("react-i18next", () => ({
 				({
 					"nav.brandAlt": "AML-Filter",
 					"nav.brand": "AML-Filter",
-					"nav.screen": "Screen",
+					"nav.screen": "Search",
 					"nav.customers": "Customers",
 					"nav.review": "Review",
 					"nav.settings": "Settings",
@@ -61,7 +61,7 @@ describe("Layout", () => {
 			"aria-current",
 			"page",
 		);
-		expect(screen.getByRole("link", { name: "Screen" })).not.toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Search" })).not.toHaveAttribute(
 			"aria-current",
 		);
 	});

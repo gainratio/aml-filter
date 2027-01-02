@@ -44,6 +44,7 @@ const SEARCH_PLACEHOLDER = "Search a name, e.g. Ivan Fakovich";
 /** Each also matches the words it replaced: @prime runs on the release before. */
 const CUSTOMERS_HEADING = /^(Your customers|KYC Customer Onboarding)$/;
 const SAVE_CUSTOMER = /^(Save customer|Onboard)$/;
+const REVIEW_HEADING = /^Review( Board)?$/;
 
 /** Everything the console said that a clean run must not contain. */
 export interface ConsoleWatch {
@@ -293,7 +294,7 @@ export async function expectReviewRowsPerList(
 	refs: ReadonlyMap<string, ListProbe>,
 ): Promise<readonly string[]> {
 	await page.goto("/review", { waitUntil: "domcontentloaded" });
-	await expect(page.getByRole("heading", { name: "Review Board" })).toBeVisible(
+	await expect(page.getByRole("heading", { name: REVIEW_HEADING })).toBeVisible(
 		{
 			timeout: BOOT_TIMEOUT_MS,
 		},

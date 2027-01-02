@@ -31,6 +31,7 @@ import { SigningKeySection } from "../components/SigningKeySection";
 import { apiClient } from "../lib/api";
 import { listAgeText, listLimits, listNames } from "../lib/coverageText";
 import { listName } from "../lib/plainLabels";
+import { checkedAgainText } from "../lib/sync";
 import { workstation } from "../lib/workstation";
 import "../styles/common.css";
 
@@ -245,11 +246,7 @@ function ResultBanner({
 	}
 	return (
 		<div className="alert alert-success" role="status">
-			{t("banner.rescanned", {
-				customers: summary.customersScanned,
-				newHits: summary.newHits,
-				clearedHits: summary.clearedHits,
-			})}
+			{checkedAgainText(summary)}
 		</div>
 	);
 }

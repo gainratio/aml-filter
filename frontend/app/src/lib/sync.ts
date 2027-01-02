@@ -20,6 +20,7 @@
 import type { CatalogListInfo } from "@amlfilter/browser";
 import {
 	LAST_SYNCED_VERSION_KEY,
+	type RescanSummary,
 	type SyncResult,
 } from "@amlfilter/workstation";
 import { i18n } from "../i18n";
@@ -165,19 +166,29 @@ function noneNewerText(version: string, catalog: Catalog): string {
 	return [i18n.t("common:sync.noneNewer"), ...dates].join(" ");
 }
 
-/** What changed, and what the check after it found, in plain sentences. */
-export function newsText(result: SyncResult): string {
-	const { newRule, customersScanned, newHits, clearedHits } = result;
+/** What a new check of the customers found, in plain sentences. */
+export function checkedAgainText({
+	customersScanned,
+	newHits,
+	clearedHits,
+}: RescanSummary): string {
 	const t = i18n.getFixedT(null, "common", "sync");
-	const why = t(newRule ? "newRule" : "newLists");
-	if (customersScanned === 0) return why;
 	const found = t("found", { count: newHits });
 	return [
-		why,
 		t("checkedAgain", { count: customersScanned, found }),
 		...(clearedHits > 0 ? [t("cleared", { count: clearedHits })] : []),
 		t("decisionsStay"),
 	].join(" ");
+}
+
+/** What changed, and what the check after it found. */
+export function newsText(result: SyncResult): string {
+	const why = i18n.t(
+		result.newRule ? "common:sync.newRule" : "common:sync.newLists",
+	);
+	return result.customersScanned === 0
+		? why
+		: `${why} ${checkedAgainText(result)}`;
 }
 
 /** The answer to somebody who asked for newer lists. */

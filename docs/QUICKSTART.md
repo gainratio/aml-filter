@@ -23,7 +23,7 @@ On a computer the app searches all four lists. A phone or tablet starts with the
 memory. Tap **Search all 4 lists** to add the others; each search then takes a few seconds. Once
 such a search has worked, this device keeps using all four lists, for your customers too.
 
-![The Screen page after a search for Vladimir Putin. Above the search box it says which lists are searched and how old they are. He comes up first, and "Why this score?" is open.](assets/screen-putin.png)
+![The search page after looking up Vladimir Putin. Above the search box it says which lists are searched and how old they are. He comes up first, and "Why this score?" is open.](assets/screen-putin.png)
 
 ### What the answer means
 
@@ -72,7 +72,7 @@ checked right away.
 Before anything is saved you see how many rows are ready, how many you already have, and which
 rows have a mistake. A file can hold up to 5,000 customers and 10 MB.
 
-The **Screening** column says how the last check went:
+The **Last check** column says how the last check went:
 
 | It says | What it means |
 | --- | --- |
@@ -81,7 +81,7 @@ The **Screening** column says how the last check went:
 | "Confirmed match" or "Cleared after review" | You have decided. |
 | "US list only", "Old lists", "Not checked" or "Check again" | This was not a full check. The row says what is missing. |
 
-This page can miss names the search finds, so search for each name on the **Screen** page too.
+This page can miss names the search finds, so look up each name under **Search** too.
 
 When a list changes, your customers are checked again the next time you open this page. While it
 stays open, it looks for new lists every 30 minutes. **Check for updates** does it right away. On
@@ -111,9 +111,9 @@ one, do it yourself through the official system.
 **Settings** changes how your customers are checked. The search page has its own buttons. Click
 **Apply** when you are done, and your customers are checked again.
 
-- **Screening sensitivity** sets how close a name must be before a customer gets a match. You
-  can set it for one list only under **Sensitivity for one list**.
-- **Watchlists** turns a list on or off. While a list is off, no customer shows as clear.
+- **Strictness** sets how close a name must be before a customer gets a match. You can set it for
+  one list only under **Strictness for one list**.
+- **Sanctions lists** turns a list on or off. While a list is off, no customer shows as clear.
 - **Clear cached lists** deletes the downloaded lists. The next visit downloads them again. Your
   customers and decisions stay.
 

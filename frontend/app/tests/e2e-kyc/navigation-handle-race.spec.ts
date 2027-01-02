@@ -58,7 +58,7 @@ test("full-page hops across /customers → /review → /settings → /customers 
 	// ------------------------------------------------------------------
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	await expectNoOpenFailureBanner(page);
 
@@ -67,7 +67,9 @@ test("full-page hops across /customers → /review → /settings → /customers 
 	// ------------------------------------------------------------------
 	await page.goto("/settings");
 	await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-	await expect(page.getByRole("heading", { name: "Watchlists" })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "Sanctions lists" }),
+	).toBeVisible();
 	await expectNoOpenFailureBanner(page);
 
 	// ------------------------------------------------------------------
@@ -115,13 +117,13 @@ test("a second tab boots into REAL pool contention and takes over once the first
 	await pageB.waitForTimeout(1200);
 	await expectNoOpenFailureBanner(pageB);
 	await expect(
-		pageB.getByRole("heading", { name: "Review Board" }),
+		pageB.getByRole("heading", { name: "Review", exact: true }),
 	).toHaveCount(0);
 
 	// A closes inside B's retry budget; its handles release asynchronously.
 	await pageA.close();
 	await expect(
-		pageB.getByRole("heading", { name: "Review Board" }),
+		pageB.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	await expectNoOpenFailureBanner(pageB);
 });

@@ -85,7 +85,7 @@ test("model is ready before the list bytes, and wasm memory stays inside the pho
 
 	const tracker = await WasmMemoryTracker.connect(CDP_PORT);
 	await page.goto("/screen");
-	const search = page.getByLabel("Search the sanctions list", { exact: true });
+	const search = page.getByLabel("Search the sanctions lists", { exact: true });
 	await expect(search).toBeEnabled({ timeout: 180_000 });
 
 	const model = starts.findIndex((s) => s.url.includes("model_quantized.onnx"));

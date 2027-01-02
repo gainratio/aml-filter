@@ -203,10 +203,10 @@ The boot + screen flow:
    `file_sha256`. Any signature or hash mismatch aborts the load — there is no fallback
    to unverified bytes. The resulting `SyncResult` (`version`, `manifestHash`,
    `chunksFetched`, `chunksReused`, `bytesFetched`) is exposed via
-   `ScreeningEngine.syncStats()` and shown in words on `/screen` (the `sync` texts in
-   `frontend/app/src/locales/en/screen.json`), while `/customers`
-   provides an interactive **Check for updates** trigger (`checkForWatchlistUpdates()`)
-   alongside the 30-minute background poller in `WorkstationGate`.
+   `EngineRuntime.syncStats()`. The pages use one thing from it: whether our website was
+   reached (`reachedServer`). `/customers` also has an interactive **Check for updates**
+   trigger (`checkForWatchlistUpdates()`), next to the 30-minute background poller in
+   `WorkstationGate`.
 3. **Materialize + decode.** The verified bundle is materialized into `catalog.json` +
    per-list `{entities.jsonl, vectors.f32, meta.json}` files;
    `buildLoadedFromBundleFiles` (`engine/watchlist.ts`) reconstructs the Float32 vector
@@ -673,7 +673,7 @@ AML-Filter is four small, separately tested pieces. There is no backend in the p
 | `@amlfilter/publisher` | Converts public source lists into signed, content-addressed static bundles. |
 | `@amlfilter/browser` | Verifies bundles, embeds the query, retrieves candidates, and composes the Assay scorer. |
 | `@amlfilter/workstation` | Owns customer records, review state, rescans, and the SQLite audit ledger. |
-| React app | Composes the three into the Screen, Customers, Review, and Settings pages. |
+| React app | Composes the three into the Search, Customers, Review, and Settings pages. |
 
 ```text
 aml-filter/

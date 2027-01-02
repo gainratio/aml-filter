@@ -387,7 +387,7 @@ describe("CustomersPage", () => {
 	});
 
 	describe("check for updates (engine boot path)", () => {
-		it("boots the engine first, then reports still-starting when no version appears", async () => {
+		it("boots the engine first, then says that the lists are still loading", async () => {
 			mockWatchlistVersion.mockReturnValue(null);
 			await renderEmpty();
 
@@ -397,7 +397,9 @@ describe("CustomersPage", () => {
 
 			await waitFor(() => expect(mockEngineBoot).toHaveBeenCalledTimes(1));
 			expect(
-				await screen.findByText(/screening engine is still starting/i),
+				await screen.findByText(
+					"The lists are still loading. Try again in a moment.",
+				),
 			).toBeInTheDocument();
 			expect(mockSyncWatchlist).not.toHaveBeenCalled();
 		});

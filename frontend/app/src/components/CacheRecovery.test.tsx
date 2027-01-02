@@ -43,7 +43,7 @@ describe("CacheRecovery", () => {
 
 	it("warns before a rollback clear and never clears on its own", () => {
 		const { clear } = renderRecovery("rollback");
-		const warning = screen.getByText(/older version of the screening lists/i);
+		const warning = screen.getByText(/older version of the sanctions lists/i);
 		expect(warning.textContent).toMatch(/tampering/i);
 		expect(warning.textContent).toMatch(/only clear if you trust/i);
 		expect(clear).not.toHaveBeenCalled();

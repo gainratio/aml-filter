@@ -204,7 +204,9 @@ describe("CustomersPage", () => {
 		await waitFor(() => expect(mockClient.listCustomers).toHaveBeenCalled());
 
 		const file = new File(
-			["customer_reference,name,country\nCSV-1,Imported Person,US"],
+			[
+				"customer_reference,name,country\nCSV-1,Imported Person,US\nCSV-1,Imported Person,US",
+			],
 			"customers.csv",
 			{ type: "text/csv" },
 		);
@@ -229,6 +231,11 @@ describe("CustomersPage", () => {
 				},
 			]),
 		);
+		expect(
+			await screen.findByText(
+				"Imported 1 customer. Skipped 1 duplicate. The table below shows what the check found.",
+			),
+		).toBeInTheDocument();
 	});
 
 	it("renders an optional Date-of-birth input in the onboarding form", async () => {
@@ -397,9 +404,8 @@ describe("CustomersPage", () => {
 				),
 			).toBeInTheDocument(),
 		);
-		expect(
-			screen.getByText(`Last synced: ${V2}`, { exact: false }),
-		).toBeInTheDocument();
+		// The stamp of the lists is for programs.
+		expect(screen.queryByText(/OFAC_SDN@/)).toBeNull();
 	});
 
 	it("Check for updates on an unchanged watchlist says how old the lists are", async () => {
@@ -642,6 +648,9 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 		if (!row) throw new Error("row not found");
 		expect(await within(row).findByText("Check again")).toBeInTheDocument();
 		expect(within(row).queryByText("No matches")).toBeNull();
+		expect(
+			screen.getByText("Imported 1 customer. The check did not finish."),
+		).toBeInTheDocument();
 	});
 
 	it("a customer screened against older lists is not clear for the current ones", async () => {

@@ -164,10 +164,10 @@ describe("SettingsPage — per-list freshness", () => {
 		expect(label?.getAttribute("for")).toBe("watchlist-EU_CONSOLIDATED");
 	});
 
-	it("shows each list's entity count", async () => {
+	it("shows how many entries each list has", async () => {
 		render(<SettingsPage />);
-		expect(await screen.findByText(/19,181 entities/)).toBeInTheDocument();
-		expect(screen.getByText(/5,000 entities/)).toBeInTheDocument();
+		expect(await screen.findByText(/19,181 entries/)).toBeInTheDocument();
+		expect(screen.getByText(/5,000 entries/)).toBeInTheDocument();
 	});
 
 	it("keeps the existing checkbox ids so interaction tests still bind", async () => {

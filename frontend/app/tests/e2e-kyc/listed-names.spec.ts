@@ -73,7 +73,7 @@ test("a listed person typed without the middle name is never shown as clear", as
 	await page.goto("/settings");
 	await page.getByRole("radio", { name: "Strict" }).click();
 	await page.getByRole("button", { name: "Apply" }).click();
-	await expect(page.getByText(/Re-screened 3 customers/)).toBeVisible({
+	await expect(page.getByText(/We checked 3 customers again/)).toBeVisible({
 		timeout: ENGINE_BOOT_TIMEOUT_MS,
 	});
 	await page.goto("/customers");

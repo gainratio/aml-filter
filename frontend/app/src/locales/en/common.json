@@ -2,7 +2,7 @@
 	"nav": {
 		"brandAlt": "AML-Filter",
 		"brand": "AML-Filter",
-		"screen": "Screen",
+		"screen": "Search",
 		"customers": "Customers",
 		"review": "Review",
 		"settings": "Settings"
@@ -175,10 +175,10 @@
 		"goToReview": "Go to Review"
 	},
 	"cacheRecovery": {
-		"rollbackWarning": "The server offered an older version of the screening lists than the one you already have. That can mean someone is tampering with it. Only clear if you trust this.",
+		"rollbackWarning": "The server offered an older version of the sanctions lists than the one you already have. That can mean someone is tampering with it. Only clear if you trust this.",
 		"integrityHint": "If this keeps happening, clear the cached lists. The next visit will then download and check every list again.",
 		"clear": "Clear cached lists",
-		"confirmPrompt": "Clear the cached screening lists on this device? Your customers and reviews are not touched.",
+		"confirmPrompt": "Clear the cached sanctions lists on this device? Your customers and reviews are not touched.",
 		"confirm": "Yes, clear cached lists",
 		"cancel": "Cancel",
 		"clearing": "Clearing cached lists…",

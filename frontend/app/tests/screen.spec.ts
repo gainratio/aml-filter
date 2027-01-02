@@ -11,7 +11,9 @@ test.describe("In-browser OFAC screening page", () => {
 	test("is reachable without logging in", async ({ page }) => {
 		await page.goto("http://localhost:5173/screen");
 		await expect(page).toHaveURL(/.*screen/);
-		await expect(page.locator("h1")).toContainText("Search the sanctions list");
+		await expect(page.locator("h1")).toContainText(
+			"Search the sanctions lists",
+		);
 	});
 
 	test("explains it runs in the browser with nothing leaving the device", async ({

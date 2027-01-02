@@ -83,7 +83,7 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 	//     a reviewer identity, so the trail is genuinely non-empty. -----------
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	const row = page.locator("tbody tr", { hasText: CUSTOMER_REF });
 	await expect(row).toBeVisible();
@@ -130,7 +130,7 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 
 	await page.goto("/review");
 	await expect(
-		page.getByRole("heading", { name: "Review Board" }),
+		page.getByRole("heading", { name: "Review", exact: true }),
 	).toBeVisible();
 	await expect(page.locator("tbody tr", { hasText: CUSTOMER_REF })).toHaveCount(
 		0,
