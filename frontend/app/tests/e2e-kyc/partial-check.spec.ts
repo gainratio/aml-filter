@@ -24,7 +24,11 @@ const SEARCH_ALL = /^Search all 4 lists \(about 9 KB the first time\)$/;
 /** The model is compiled in the tab the first time a name is checked. */
 const FIRST_CHECK_MS = 160_000;
 
-test.use({ ...devices["Pixel 7"], viewport: { width: 390, height: 844 } });
+test.use({
+	...devices["Pixel 7"],
+	viewport: { width: 390, height: 844 },
+	timezoneId: "America/Los_Angeles",
+});
 
 function collectErrors(page: Page): string[] {
 	const errors: string[] = [];
@@ -208,7 +212,8 @@ test("lists that are months old never look clear, even when all were searched", 
 	await expect(result).toContainText("Not up to date", {
 		timeout: FIRST_CHECK_MS,
 	});
-	await expect(result).toContainText("are from 19 June 2026");
+	// Fetched on 19 June in London, when it was still 18 June in California.
+	await expect(result).toContainText("are from 18 June 2026");
 	await expect(result).not.toContainText("✓");
 	await expect(page.locator(".screen-results--clear")).toHaveCount(0);
 });

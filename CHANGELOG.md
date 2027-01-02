@@ -66,6 +66,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   customer** instead of "Onboard", and the one on a match says **Save decision** instead of
   "Resolve". A match is **possible**, no longer "potential" here and "possible" there, and
   its **strength** is no longer a "tier". The page titles, columns and messages follow.
+- **A match says in one sentence why it matched.** The numbers stand under "Why this
+  score?". **Reversed contract:** the result of the score check stood beside every score.
+  It now stands under "Score proof", and on the card itself only when something is wrong.
 - **No more bookkeeping on the search page.** "Watchlist patch applied · 1423 chunks
   updated, 1 cached chunks reused" said nothing to the person who searches. The page says
   how new the lists are.
