@@ -1,24 +1,16 @@
-import { readCustomerImportBuffer } from "./customerFile";
-
-interface ImportRequest {
-	readonly buffer: ArrayBuffer;
-	readonly fileName: string;
-}
+import { type FileAnswer, openCustomerFile } from "./customerFile";
 
 const scope = self as unknown as {
-	postMessage(message: unknown): void;
+	postMessage(answer: FileAnswer): void;
 	addEventListener(
 		type: "message",
-		listener: (event: MessageEvent<ImportRequest>) => void,
+		listener: (event: MessageEvent<File>) => void,
 	): void;
 };
 
-scope.addEventListener("message", (event) => {
-	void readCustomerImportBuffer(event.data.buffer, event.data.fileName).then(
-		(result) => scope.postMessage(result),
-		(error: unknown) =>
-			scope.postMessage({
-				error: error instanceof Error ? error.message : String(error),
-			}),
+scope.addEventListener("message", ({ data: file }) => {
+	void openCustomerFile(file).then(
+		(sheet) => scope.postMessage({ sheet }),
+		(refusal: Error) => scope.postMessage({ refusal: refusal.message }),
 	);
 });

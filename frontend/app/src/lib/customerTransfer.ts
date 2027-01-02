@@ -1,4 +1,5 @@
 /** The customer table as a spreadsheet file, which the import reads back. */
+import type { WorkSheet } from "xlsx";
 import type { CustomerResponse } from "./api";
 
 export interface CustomerSpreadsheetRow {
@@ -40,14 +41,13 @@ export function customersToSpreadsheetRows(
 	}));
 }
 
-export async function createCustomerExportFile(
-	customers: ReadonlyArray<CustomerResponse>,
-): Promise<Blob> {
-	const xlsx = await import("xlsx");
-	const rows = customersToSpreadsheetRows(customers);
-	const sheet = xlsx.utils.json_to_sheet([...rows]);
-	const workbook = xlsx.utils.book_new();
-	xlsx.utils.book_append_sheet(workbook, sheet, "Customers");
+/** An Excel file with this one sheet. */
+export function workbookFile(
+	xlsx: typeof import("xlsx"),
+	sheet: WorkSheet,
+	sheetName: string,
+): Blob {
+	const workbook = xlsx.utils.book_new(sheet, sheetName);
 	const bytes = xlsx.write(workbook, {
 		bookType: "xlsx",
 		type: "array",
@@ -56,4 +56,12 @@ export async function createCustomerExportFile(
 	return new Blob([bytes], {
 		type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 	});
+}
+
+export async function createCustomerExportFile(
+	customers: ReadonlyArray<CustomerResponse>,
+): Promise<Blob> {
+	const xlsx = await import("xlsx");
+	const rows = customersToSpreadsheetRows(customers);
+	return workbookFile(xlsx, xlsx.utils.json_to_sheet([...rows]), "Customers");
 }

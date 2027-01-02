@@ -1,16 +1,21 @@
+/** Which files are taken, and the one sentence for each that is not. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-	readCustomerImportBuffer,
-	readCustomerImportFile,
-} from "./customerFile";
+import { openCustomerFile, readCustomerFile } from "./customerFile";
 
-class FakeTransferWorker {
-	static last: FakeTransferWorker | null = null;
+const CANNOT_OPEN =
+	"We can't open this file. Save it in Excel as .xlsx, without a password.";
+const NO_CUSTOMERS = "There are no customers in this file.";
+const NO_TITLES =
+	"We can't find the customer numbers or names. In the first row of your file, call those columns “Reference” and “Name”.";
+
+class FakeFileWorker {
+	static last: FakeFileWorker | null = null;
 	readonly listeners = new Map<string, (event: MessageEvent) => void>();
 	readonly terminate = vi.fn();
+	readonly postMessage = vi.fn();
 
 	constructor() {
-		FakeTransferWorker.last = this;
+		FakeFileWorker.last = this;
 	}
 
 	addEventListener(
@@ -20,140 +25,170 @@ class FakeTransferWorker {
 		this.listeners.set(type, listener);
 	}
 
-	postMessage(): void {}
-
 	emit(type: string, data?: unknown): void {
 		this.listeners.get(type)?.({ data } as MessageEvent);
 	}
 }
 
-describe("customer file", () => {
+const fileOf = (content: BlobPart, name: string) => new File([content], name);
+const csv = (...lines: string[]) => fileOf(lines.join("\n"), "customers.csv");
+
+/** The columns that a CSV with these titles is read by. */
+async function columnsOf(...titles: string[]) {
+	const values = titles.map((_, n) => `value ${n}`);
+	const file = csv(titles.join(","), values.join(","));
+	return (await openCustomerFile(file)).columns;
+}
+
+describe("the columns of a customer file", () => {
+	it.each([
+		["Reference", "Name"],
+		["customer_reference", "name"],
+		["Customer Number", "Customer Name"],
+		["Customer No.", "Full name"],
+		["Customer #", "Client name"],
+		["Client ID", "Name"],
+		["Account number", "Account name"],
+		["Ref.", "NAME"],
+		["Reference no", "Name (first and last)"],
+	])("are found under the titles %s and %s", async (reference, name) => {
+		const { at, unused } = await columnsOf("Phone", reference, name);
+		expect([at.customer_reference, at.name]).toEqual([1, 2]);
+		expect(unused).toEqual(["Phone"]);
+	});
+
+	it.each(["DOB", "Date of Birth (DD/MM/YYYY)", "Birth date [dd.mm.yyyy]"])(
+		"are found when the title says how to write it: %s",
+		async (title) => {
+			const { at } = await columnsOf("Reference", "Name", title);
+			expect(at.dob).toBe(2);
+		},
+	);
+
+	it("are the ones with the surest title, and the others are named", async () => {
+		const { at, unused } = await columnsOf(
+			"Customer ID",
+			"Customer name",
+			"Name",
+			"Reference",
+			"Name",
+		);
+		expect([at.customer_reference, at.name]).toEqual([3, 2]);
+		expect(unused).toEqual(["Customer ID", "Customer name", "Name"]);
+	});
+
+	it("are named as unused without a title too, as in a file that counts its rows", async () => {
+		const { at, unused } = await columnsOf("", "Reference", "Name");
+		expect([at.customer_reference, at.name]).toEqual([1, 2]);
+		expect(unused).toEqual(["a column without a title"]);
+	});
+
+	it("are not named as unused when they are empty", async () => {
+		const file = csv("Reference,Name,Phone", "1,Zoë Müller,");
+		expect((await openCustomerFile(file)).columns.unused).toEqual([]);
+	});
+
+	it.each([
+		["Name,Date of Birth"],
+		["Reference,Nombre"],
+		["Номер,Ім'я"],
+		["No.,Name"],
+		["Customer No.,Last name,First name"],
+	])("are asked for in one sentence when the titles are %s", async (titles) => {
+		await expect(openCustomerFile(csv(titles, "1,2,3"))).rejects.toThrow(
+			NO_TITLES,
+		);
+	});
+});
+
+describe("a file without customers", () => {
+	it.each([
+		["is empty", [""]],
+		["has only its titles", ["Reference,Name", "", ","]],
+	])("says so when it %s", async (_, lines) => {
+		await expect(openCustomerFile(csv(...lines))).rejects.toThrow(NO_CUSTOMERS);
+	});
+});
+
+describe("a file we can't take", () => {
+	it.each(["customers.txt", "customers.xlsm", "customers"])(
+		"is named by its kind: %s",
+		async (name) => {
+			await expect(openCustomerFile(fileOf("x", name))).rejects.toThrow(
+				"Use a .csv, .xls, or .xlsx file",
+			);
+		},
+	);
+
+	it.each([
+		["a web page that is called .xls", "<table><td>1</td></table>", "old.xls"],
+		["a text that is called .xlsx", "Reference,Name", "customers.xlsx"],
+		["a workbook that arrived only in part", "PK\u0003\u0004", "half.xlsx"],
+	])("is %s", async (_, content, name) => {
+		await expect(openCustomerFile(fileOf(content, name))).rejects.toThrow(
+			CANNOT_OPEN,
+		);
+	});
+
+	it("is larger than 10 MB", async () => {
+		const bytes = new Uint8Array(10 * 1024 * 1024 + 1);
+		await expect(
+			openCustomerFile(fileOf(bytes, "customers.csv")),
+		).rejects.toThrow("This file is larger than 10 MB. Split it.");
+	});
+
+	it("is a CSV that is not text", async () => {
+		await expect(openCustomerFile(csv("a\0b"))).rejects.toThrow(
+			"We can't read the letters in this file",
+		);
+	});
+});
+
+describe("the Worker that reads the file", () => {
+	const file = csv("Reference,Name", "1,Zoë Müller");
+
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
-		FakeTransferWorker.last = null;
+		FakeFileWorker.last = null;
 	});
 
-	it("reads legacy XLS bytes and rejects unsupported macro extensions", async () => {
-		const xlsx = await import("xlsx");
-		const sheet = xlsx.utils.json_to_sheet([
-			{ customer_reference: "XLS-1", name: "Legacy" },
-		]);
-		const workbook = xlsx.utils.book_new();
-		xlsx.utils.book_append_sheet(workbook, sheet, "Customers");
-		const bytes = xlsx.write(workbook, { bookType: "xls", type: "array" });
-		const result = await readCustomerImportBuffer(bytes, "customers.xls");
-
-		expect(result.titles).toEqual(["customer_reference", "name"]);
-		expect(result.rows[0]?.cells).toEqual(["XLS-1", "Legacy"]);
-		await expect(
-			readCustomerImportBuffer(bytes, "customers.xlsm"),
-		).rejects.toThrow(/Macro-enabled/);
+	it("gets the file, and its answer is the sheet", async () => {
+		vi.stubGlobal("Worker", FakeFileWorker);
+		const reading = readCustomerFile(file);
+		expect(FakeFileWorker.last?.postMessage).toHaveBeenCalledWith(file);
+		const sheet = await openCustomerFile(file);
+		FakeFileWorker.last?.emit("message", { sheet });
+		await expect(reading).resolves.toEqual(sheet);
+		expect(FakeFileWorker.last?.terminate).toHaveBeenCalledOnce();
 	});
 
-	it("rejects multi-sheet workbooks and CSV files that are not text", async () => {
-		const xlsx = await import("xlsx");
-		const workbook = xlsx.utils.book_new();
-		xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet([]), "One");
-		xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet([]), "Two");
-		const bytes = xlsx.write(workbook, { bookType: "xlsx", type: "array" });
-		await expect(
-			readCustomerImportBuffer(bytes, "customers.xlsx"),
-		).rejects.toThrow(/one worksheet/);
-		await expect(
-			readCustomerImportBuffer(
-				new TextEncoder().encode("a\0b").buffer,
-				"customers.csv",
-			),
-		).rejects.toThrow(/can't read the letters in this file/);
+	it("passes on why a file is refused", async () => {
+		vi.stubGlobal("Worker", FakeFileWorker);
+		const reading = readCustomerFile(file);
+		FakeFileWorker.last?.emit("message", { refusal: NO_CUSTOMERS });
+		await expect(reading).rejects.toThrow(NO_CUSTOMERS);
 	});
 
-	it("fails closed before parsing an oversized input", async () => {
-		const bytes = new Uint8Array(10 * 1024 * 1024 + 1);
-		await expect(
-			readCustomerImportFile(
-				Object.assign(new Blob([bytes]), { name: "customers.csv" }),
-			),
-		).rejects.toThrow(/10 MB safety limit/);
-	});
+	it.each(["error", "messageerror"])(
+		"can't open the file when it ends in %s",
+		async (event) => {
+			vi.stubGlobal("Worker", FakeFileWorker);
+			const reading = readCustomerFile(file);
+			FakeFileWorker.last?.emit(event);
+			await expect(reading).rejects.toThrow(CANNOT_OPEN);
+			expect(FakeFileWorker.last?.terminate).toHaveBeenCalledOnce();
+		},
+	);
 
-	it("rejects invalid workbook signatures and excessively wide sheets", async () => {
-		const invalid = new TextEncoder().encode("not a workbook").buffer;
-		await expect(
-			readCustomerImportBuffer(invalid, "customers.xlsx"),
-		).rejects.toThrow(/XLSX file signature is invalid/);
-
-		const xlsx = await import("xlsx");
-		const wideRow: Record<string, string> = {
-			customer_reference: "WIDE-1",
-			name: "Wide",
-		};
-		for (let index = 0; index < 63; index += 1) wideRow[`extra_${index}`] = "x";
-		const sheet = xlsx.utils.json_to_sheet([wideRow]);
-		const workbook = xlsx.utils.book_new();
-		xlsx.utils.book_append_sheet(workbook, sheet, "Customers");
-		const bytes = xlsx.write(workbook, { bookType: "xlsx", type: "array" });
-		await expect(
-			readCustomerImportBuffer(bytes, "customers.xlsx"),
-		).rejects.toThrow(/64-column safety limit/);
-	});
-
-	it("rejects unsupported extensions, oversized buffers, and bad XLS signatures", async () => {
-		await expect(
-			readCustomerImportBuffer(new ArrayBuffer(0), "customers.txt"),
-		).rejects.toThrow(/\.csv, \.xls, or \.xlsx/);
-		await expect(
-			readCustomerImportBuffer(new ArrayBuffer(8), "customers.xls"),
-		).rejects.toThrow(/XLS file signature is invalid/);
-		await expect(
-			readCustomerImportBuffer(
-				new ArrayBuffer(10 * 1024 * 1024 + 1),
-				"customers.xlsx",
-			),
-		).rejects.toThrow(/10 MB safety limit/);
-	});
-
-	it("gives up on a file that takes longer than 30 seconds to read", async () => {
+	it("is stopped when it takes longer than 30 seconds", async () => {
 		vi.useFakeTimers();
-		vi.stubGlobal("Worker", FakeTransferWorker);
-		const never = readCustomerImportFile(
-			Object.assign(new Blob(["Reference,Name\n"]), { name: "slow.csv" }),
-		);
-		const refusal = expect(never).rejects.toThrow(
-			"Spreadsheet parsing timed out; the file was not imported",
-		);
-		await vi.advanceTimersByTimeAsync(30_000);
+		vi.stubGlobal("Worker", FakeFileWorker);
+		const refusal = expect(readCustomerFile(file)).rejects.toThrow(CANNOT_OPEN);
+		await vi.advanceTimersByTimeAsync(29_999);
+		expect(FakeFileWorker.last?.terminate).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
 		await refusal;
-		expect(FakeTransferWorker.last?.terminate).toHaveBeenCalledOnce();
-	});
-
-	it("rejects worker failures and accepts worker results", async () => {
-		vi.stubGlobal("Worker", FakeTransferWorker);
-		const file = Object.assign(
-			new Blob(["customer_reference,name\nWORKER-1,Worker\n"]),
-			{ name: "customers.csv" },
-		);
-		const success = readCustomerImportFile(file);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		const nothing = { titles: [], rows: [], lettersGuessed: false };
-		FakeTransferWorker.last?.emit("message", nothing);
-		await expect(success).resolves.toEqual(nothing);
-
-		const parserError = readCustomerImportFile(file);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		FakeTransferWorker.last?.emit("error");
-		await expect(parserError).rejects.toThrow(/parser failed/);
-
-		const messageError = readCustomerImportFile(file);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		FakeTransferWorker.last?.emit("messageerror");
-		await expect(messageError).rejects.toThrow(/invalid result/);
-
-		const workerPayloadError = readCustomerImportFile(file);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		FakeTransferWorker.last?.emit("message", {
-			error: "parser payload rejected",
-		});
-		await expect(workerPayloadError).rejects.toThrow(/payload rejected/);
+		expect(FakeFileWorker.last?.terminate).toHaveBeenCalledOnce();
 	});
 });

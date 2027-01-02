@@ -12,8 +12,8 @@ import {
 	type KycRiskRating,
 	type OnboardingStatus,
 } from "../lib/api";
-import { readCustomerImportFile } from "../lib/customerFile";
-import type { CustomerImportPreview } from "../lib/customerImport";
+import { readCustomerFile } from "../lib/customerFile";
+import type { ImportPlan } from "../lib/customerImport";
 import {
 	listAllReviewMatches,
 	type ScreeningSummary,
@@ -22,6 +22,9 @@ import {
 	screeningSummaries,
 } from "../lib/customerScreening";
 import { createCustomerExportFile } from "../lib/customerTransfer";
+import { type FinishedImport, useLastImport } from "../lib/lastImport";
+import { createLeftOutFile, leftOutFileName } from "../lib/leftOutFile";
+import { saveFile } from "../lib/saveFile";
 import { UNREADABLE_LETTERS } from "../lib/spreadsheetText";
 import { checkForWatchlistUpdates, reportUserSync } from "../lib/sync";
 import { useLoadedListVersion } from "../lib/useLoadedListVersion";
@@ -34,6 +37,7 @@ import {
 	UnscreenedNotice,
 } from "./CustomerTableRow";
 import { type ImportDraft, ImportPreview } from "./ImportPreview";
+import { ImportResult } from "./ImportResult";
 
 interface IdDocumentRow {
 	/** Stable React key for this form row (never submitted). */
@@ -131,6 +135,7 @@ export function CustomersPage() {
 	const [editing, setEditing] = useState<CustomerDraft | null>(null);
 	const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
 	const [importing, setImporting] = useState(false);
+	const [lastImport, setLastImport] = useLastImport();
 	const [transferMessage, setTransferMessage] = useState<string | null>(null);
 	const importInputRef = useRef<HTMLInputElement>(null);
 	const lists = useLoadedListVersion();
@@ -179,9 +184,10 @@ export function CustomersPage() {
 		}
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: an import adds customers, also one that ends after the page was closed and opened again
 	useEffect(() => {
 		loadCustomers();
-	}, [loadCustomers]);
+	}, [loadCustomers, lastImport]);
 
 	const handleOnboard = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -274,14 +280,8 @@ export function CustomersPage() {
 			setError(null);
 			setTransferMessage(null);
 			const file = await createCustomerExportFile(customers);
-			const url = URL.createObjectURL(file);
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = `aml-filter-customers-${new Date().toISOString().slice(0, 10)}.xlsx`;
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
-			window.setTimeout(() => URL.revokeObjectURL(url), 0);
+			const day = new Date().toISOString().slice(0, 10);
+			saveFile(file, `aml-filter-customers-${day}.xlsx`);
 			setTransferMessage(t("transfer.exported", { total: customers.length }));
 		} catch (err) {
 			setError(errorMessage(err, t("errors.export")));
@@ -298,7 +298,7 @@ export function CustomersPage() {
 			setError(null);
 			setTransferMessage(null);
 			setImportDraft(null);
-			const sheet = await readCustomerImportFile(file);
+			const sheet = await readCustomerFile(file);
 			setImportDraft({
 				fileName: file.name,
 				sheet,
@@ -315,12 +315,15 @@ export function CustomersPage() {
 		setError(UNREADABLE_LETTERS);
 	};
 
-	const handleImportConfirm = async (preview: CustomerImportPreview) => {
+	const handleImportConfirm = async (
+		{ fileName, sheet }: ImportDraft,
+		plan: ImportPlan,
+	) => {
 		setImporting(true);
 		setError(null);
 		try {
-			const result = await apiClient.importCustomers(
-				preview.accepted.map((row) => ({
+			const { screening: check } = await apiClient.importCustomers(
+				plan.accepted.map((row) => ({
 					customer_reference: row.customer_reference,
 					name: row.name,
 					onboarded_by: row.onboarded_by,
@@ -329,23 +332,26 @@ export function CustomersPage() {
 					id_documents: [...row.id_documents],
 				})),
 			);
-			await loadCustomers();
 			setImportDraft(null);
-			setTransferMessage(
-				t("transfer.imported", {
-					imported: result.customers.length,
-					duplicates: preview.duplicates,
-					screening: result.screening
-						? t("transfer.screened", {
-								customers: result.screening.customersScanned,
-							})
-						: t("transfer.screeningPending"),
-				}),
-			);
+			setLastImport({ fileName, sheet, plan, isChecked: check !== null });
 		} catch (err) {
 			setError(errorMessage(err, t("errors.import")));
 		} finally {
 			setImporting(false);
+		}
+	};
+
+	const handleSaveLeftOut = async ({
+		fileName,
+		sheet,
+		plan,
+	}: FinishedImport) => {
+		try {
+			setError(null);
+			const file = await createLeftOutFile(sheet, plan.leftOut);
+			saveFile(file, leftOutFileName(fileName));
+		} catch (err) {
+			setError(errorMessage(err, t("errors.export")));
 		}
 	};
 
@@ -383,12 +389,14 @@ export function CustomersPage() {
 						type="file"
 						accept=".csv,.xls,.xlsx"
 						onChange={handleImportFile}
+						disabled={importing}
 						className="visually-hidden"
 						aria-label={t("transfer.fileLabel")}
 					/>
 					<button
 						type="button"
 						onClick={() => importInputRef.current?.click()}
+						disabled={importing}
 						className="btn btn-secondary btn-sm"
 					>
 						{t("transfer.import")}
@@ -435,16 +443,24 @@ export function CustomersPage() {
 				</div>
 			)}
 
-			{importDraft && (
+			{importDraft ? (
 				<ImportPreview
 					draft={importDraft}
 					customers={customers}
 					busy={importing}
 					onChange={setImportDraft}
 					onLettersWrong={handleLettersWrong}
-					onImport={handleImportConfirm}
+					onImport={(plan) => handleImportConfirm(importDraft, plan)}
 					onCancel={() => setImportDraft(null)}
 				/>
+			) : (
+				lastImport && (
+					<ImportResult
+						finished={lastImport}
+						onSaveLeftOut={() => handleSaveLeftOut(lastImport)}
+						onDismiss={() => setLastImport(null)}
+					/>
+				)
 			)}
 
 			{lastResult && (

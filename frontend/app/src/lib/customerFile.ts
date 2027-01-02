@@ -1,98 +1,94 @@
-/** Reads the customer file that a person chose, in a Worker so that the page stays usable. */
+/**
+ * Reads the customer file that a person chose, in a Worker so that the page
+ * stays usable, or says in one sentence why the file can't be taken.
+ */
+import { type CustomerColumns, columnsOf } from "./customerColumns";
+import { withoutReasons } from "./leftOutFile";
 import {
+	Refusal,
 	readSpreadsheet,
 	type SheetText,
 	type SpreadsheetKind,
 } from "./spreadsheetText";
 
-const CUSTOMER_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
+/** Many times the size of a list with the 5,000 customers that fit one import. */
+const MAX_MEGABYTES = 10;
+/** Far more than the largest file takes; after that something is wrong with it. */
+const TIMEOUT_MS = 30_000;
+const UNREADABLE_FILE =
+	"We can't open this file. Save it in Excel as .xlsx, without a password.";
 
-function supportedKind(fileName: string, bytes: ArrayBuffer): SpreadsheetKind {
-	const extension = fileName.toLowerCase().split(".").pop() ?? "";
-	if (["xlsm", "xlsb", "xlam"].includes(extension))
-		throw new Error("Macro-enabled workbooks are not supported");
-	if (extension !== "csv" && extension !== "xls" && extension !== "xlsx")
-		throw new Error("Use a .csv, .xls, or .xlsx file");
-	const signature = new Uint8Array(bytes.slice(0, 8));
-	const isZip = signature[0] === 0x50 && signature[1] === 0x4b;
-	const isOle =
-		signature[0] === 0xd0 &&
-		signature[1] === 0xcf &&
-		signature[2] === 0x11 &&
-		signature[3] === 0xe0;
-	if (extension === "xlsx" && !isZip)
-		throw new Error("The XLSX file signature is invalid");
-	if (extension === "xls" && !isOle)
-		throw new Error("The XLS file signature is invalid");
-	return extension;
+/** How a file of each kind starts. Web shops also call a web page or a text ".xls". */
+const FIRST_BYTES: Readonly<Record<SpreadsheetKind, ReadonlyArray<number>>> = {
+	csv: [],
+	xls: [0xd0, 0xcf, 0x11, 0xe0],
+	xlsx: [0x50, 0x4b],
+};
+
+/** A file that has customers in it, and where each of their fields stands. */
+export interface CustomerSheet extends SheetText {
+	readonly columns: CustomerColumns;
 }
 
-export async function readCustomerImportBuffer(
-	buffer: ArrayBuffer,
-	fileName = "customers.xlsx",
-): Promise<SheetText> {
-	if (buffer.byteLength > CUSTOMER_IMPORT_MAX_BYTES)
-		throw new Error("File is larger than the 10 MB safety limit");
-	return readSpreadsheet(buffer, supportedKind(fileName, buffer));
+/** What the Worker sends back. */
+export type FileAnswer =
+	| { readonly sheet: CustomerSheet }
+	| { readonly refusal: string };
+
+function kindOf(fileName: string, buffer: ArrayBuffer): SpreadsheetKind {
+	const ending = fileName.toLowerCase().split(".").pop();
+	if (ending !== "csv" && ending !== "xls" && ending !== "xlsx")
+		throw new Refusal("Use a .csv, .xls, or .xlsx file");
+	const bytes = new Uint8Array(buffer);
+	if (FIRST_BYTES[ending].some((byte, index) => bytes[index] !== byte))
+		throw new Refusal(UNREADABLE_FILE);
+	return ending;
 }
 
-export async function readCustomerImportFile(
-	file: Blob & { readonly name?: string },
-): Promise<SheetText> {
-	if (file.size > CUSTOMER_IMPORT_MAX_BYTES)
-		throw new Error("File is larger than the 10 MB safety limit");
-	const fileName = file.name ?? "customers.xlsx";
+async function customerSheetIn(file: File): Promise<CustomerSheet> {
+	if (file.size > MAX_MEGABYTES * 1024 * 1024)
+		throw new Refusal(
+			`This file is larger than ${MAX_MEGABYTES} MB. Split it.`,
+		);
 	const buffer = await file.arrayBuffer();
-	if (typeof Worker !== "function")
-		return readCustomerImportBuffer(buffer, fileName);
+	const sheet = withoutReasons(
+		await readSpreadsheet(buffer, kindOf(file.name, buffer)),
+	);
+	if (sheet.rows.length === 0)
+		throw new Refusal("There are no customers in this file.");
+	return { ...sheet, columns: columnsOf(sheet) };
+}
+
+/** Reads the file right here. Whatever SheetJS stumbles over becomes our own sentence. */
+export async function openCustomerFile(file: File): Promise<CustomerSheet> {
+	try {
+		return await customerSheetIn(file);
+	} catch (cause) {
+		if (cause instanceof Refusal) throw cause;
+		throw new Refusal(UNREADABLE_FILE, { cause });
+	}
+}
+
+export function readCustomerFile(file: File): Promise<CustomerSheet> {
+	if (typeof Worker !== "function") return openCustomerFile(file);
 	const worker = new Worker(
 		new URL("./customerFileWorker.ts", import.meta.url),
 		{ type: "module" },
 	);
-	return new Promise((resolve, reject) => {
-		let settled = false;
-		const finish = (callback: () => void) => {
-			if (settled) return;
-			settled = true;
-			window.clearTimeout(timeout);
-			worker.terminate();
-			callback();
-		};
-		const timeout = window.setTimeout(() => {
-			finish(() =>
-				reject(
-					new Error("Spreadsheet parsing timed out; the file was not imported"),
-				),
-			);
-		}, 30_000);
-		worker.addEventListener(
-			"message",
-			(event: MessageEvent<SheetText | { error: string }>) => {
-				finish(() => {
-					if ("error" in event.data) reject(new Error(event.data.error));
-					else resolve(event.data);
-				});
-			},
-			{ once: true },
-		);
-		worker.addEventListener(
-			"error",
-			() =>
-				finish(() =>
-					reject(
-						new Error("Spreadsheet parser failed; the file was not imported"),
-					),
-				),
-			{ once: true },
-		);
-		worker.addEventListener(
-			"messageerror",
-			() =>
-				finish(() =>
-					reject(new Error("Spreadsheet parser returned an invalid result")),
-				),
-			{ once: true },
-		);
-		worker.postMessage({ buffer, fileName }, [buffer]);
+	let timeout = 0;
+	const sheet = new Promise<CustomerSheet>((resolve, reject) => {
+		const giveUp = () => reject(new Refusal(UNREADABLE_FILE));
+		timeout = window.setTimeout(giveUp, TIMEOUT_MS);
+		worker.addEventListener("error", giveUp);
+		worker.addEventListener("messageerror", giveUp);
+		worker.addEventListener("message", ({ data }: MessageEvent<FileAnswer>) => {
+			if ("sheet" in data) resolve(data.sheet);
+			else reject(new Refusal(data.refusal));
+		});
+		worker.postMessage(file);
+	});
+	return sheet.finally(() => {
+		window.clearTimeout(timeout);
+		worker.terminate();
 	});
 }

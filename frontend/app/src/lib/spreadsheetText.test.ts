@@ -104,6 +104,28 @@ describe("the letters of a CSV file", () => {
 		},
 	);
 
+	it("are a guess when they make a word that no language writes", async () => {
+		// "SPÓŁKA" from a Polish computer, which happens to be valid UTF-8 too.
+		const polish = legacy(csvOf("Name", ["SPÓŁKA JAWNA"]), "windows-1250");
+		expect(await read("Name", polish, "csv")).toEqual({
+			texts: ["SPӣKA JAWNA"],
+			lettersGuessed: true,
+		});
+	});
+
+	it("are certain in a file that is marked as UTF-8, whatever it says", async () => {
+		const marked = utf8(`\uFEFF${csvOf("Name", ["Cергiй Вигаданий"])}`);
+		expect(await read("Name", marked, "csv")).toEqual({
+			texts: ["Cергiй Вигаданий"],
+			lettersGuessed: false,
+		});
+	});
+
+	it("keep the no-break space that a misread name can end in", async () => {
+		const bytes = utf8(csvOf("Name", [" MILOÅ\u00A0 "]));
+		expect((await read("Name", bytes, "csv")).texts).toEqual(["MILOÅ\u00A0"]);
+	});
+
 	it.each([
 		["has a sign that no alphabet of Windows knows", [0x4e, 0x0a, 0x81]],
 		["is not text at all", [0x4e, 0x0a, 0x00, 0x01, 0xff]],
@@ -132,6 +154,63 @@ describe("the columns of a CSV file", () => {
 		const { titles, rows } = await readSpreadsheet(utf8(file), "csv");
 		expect(titles).toEqual(["Reference", "Name"]);
 		expect(rows.map((row) => row.cells)).toEqual([["00123", name]]);
+	});
+
+	it("are not found by the signs inside a title", async () => {
+		const file = 'Reference;Name;"Notes, calls, mail"\n1;Zoë Müller;none';
+		const { titles, rows } = await readSpreadsheet(utf8(file), "csv");
+		expect(titles).toEqual(["Reference", "Name", "Notes, calls, mail"]);
+		expect(rows.map((row) => row.cells)).toEqual([["1", "Zoë Müller", "none"]]);
+	});
+
+	it("stay in their order, whatever the titles are", async () => {
+		const file = "Name,2024,,Name\nZoë,1,2,Müller";
+		const { titles, rows } = await readSpreadsheet(utf8(file), "csv");
+		expect(titles).toEqual(["Name", "2024", "", "Name"]);
+		expect(rows.map((row) => row.cells)).toEqual([["Zoë", "1", "2", "Müller"]]);
+	});
+});
+
+describe("the quotation marks of a CSV file", () => {
+	const rowsOf = async (...lines: string[]) => {
+		const file = ["Reference,Name", ...lines].join("\r\n");
+		const { rows } = await readSpreadsheet(utf8(file), "csv");
+		return rows.map((row) => row.cells);
+	};
+
+	it("hold commas, line breaks and other quotation marks together", async () => {
+		expect(
+			await rowsOf('1,"García López, José"', '2,"The ""Old"" Mill\r\nBakery"'),
+		).toEqual([
+			["1", "García López, José"],
+			["2", 'The "Old" Mill\r\nBakery'],
+		]);
+	});
+
+	it("can have a blank in front of them", async () => {
+		expect(await rowsOf('1, "García López, José"')).toEqual([
+			["1", "García López, José"],
+		]);
+	});
+
+	it("take no other row with them when one is never closed", async () => {
+		const others = ["3,Ivan Fakovich", "4,Zoë Müller"];
+		const read = [
+			["2", '"Red Dragon Ltd'],
+			["3", "Ivan Fakovich"],
+			["4", "Zoë Müller"],
+		];
+		expect(await rowsOf('2,"Red Dragon Ltd', ...others)).toEqual(read);
+		expect(
+			await rowsOf('2,"Red Dragon Ltd', ...others, '5,"García, José"'),
+		).toEqual([...read, ["5", "García, José"]]);
+	});
+
+	it("are ordinary signs inside a name", async () => {
+		expect(await rowsOf('1,Ivan "The Hat" Fakovich', '2,"Old" Mill')).toEqual([
+			["1", 'Ivan "The Hat" Fakovich'],
+			["2", '"Old" Mill'],
+		]);
 	});
 });
 
@@ -249,8 +328,8 @@ describe("rows", () => {
 			"csv",
 		);
 		expect(rows).toEqual([
-			{ rowNumber: 4, cells: ["R-1"] },
-			{ rowNumber: 6, cells: ["R-2"] },
+			{ rowNumber: 4, cells: ["R-1", ""] },
+			{ rowNumber: 6, cells: ["R-2", ""] },
 		]);
 	});
 
@@ -270,7 +349,7 @@ describe("rows", () => {
 		const names = Array.from({ length: 5_001 }, (_, n) => `Name ${n}`);
 		await expect(
 			readSpreadsheet(utf8(["Name", ...names].join("\n")), "csv"),
-		).rejects.toThrow("Workbook exceeds the 5,000-row safety limit");
+		).rejects.toThrow("This file has more than 5,000 rows. Split it.");
 		const allowed = utf8(["Name", ...names.slice(1)].join("\n"));
 		expect((await readSpreadsheet(allowed, "csv")).rows).toHaveLength(5_000);
 	});
@@ -289,7 +368,7 @@ describe("rows", () => {
 		expect((await readSpreadsheet(utf8(""), "csv")).rows).toEqual([]);
 	});
 
-	it("cannot be read from a workbook that lost its sheet", async () => {
+	it("are none in a workbook that lost its sheet", async () => {
 		const { CFB } = await import("xlsx");
 		const parts = CFB.read(new Uint8Array(await workbookOf([], "xlsx")), {
 			type: "array",
@@ -301,13 +380,58 @@ describe("rows", () => {
 		book.content = [...new TextEncoder().encode(broken)];
 		book.size = book.content.length;
 		const bytes = CFB.write(parts, { fileType: "zip", type: "array" });
-		await expect(
-			readSpreadsheet(Uint8Array.from(bytes).buffer, "xlsx"),
-		).rejects.toThrow("Workbook has no worksheets");
+		const read = await readSpreadsheet(Uint8Array.from(bytes).buffer, "xlsx");
+		expect(read.rows).toEqual([]);
 	});
 
-	it("leave a cell empty that is an error in the sheet", async () => {
-		const bytes = await workbookOf([text("R-1"), { t: "e", v: 42 }], "xlsx");
-		expect((await read("Value", bytes, "xlsx")).texts).toEqual(["R-1"]);
+	it("show the error that stands in a cell, as the sheet does", async () => {
+		const bytes = await workbookOf(
+			[
+				{ t: "e", v: 15 },
+				{ t: "e", v: 42 },
+			],
+			"xlsx",
+		);
+		expect((await read("Value", bytes, "xlsx")).texts).toEqual([
+			"#VALUE!",
+			"#N/A",
+		]);
+	});
+
+	it("end where the sheet has nothing more to show", async () => {
+		const xlsx = await import("xlsx");
+		const sheet = xlsx.utils.aoa_to_sheet([
+			["Reference", "Name", " "],
+			["1", "Zoë Müller", "", " "],
+		]);
+		const workbook = xlsx.utils.book_new();
+		xlsx.utils.book_append_sheet(workbook, sheet, "Customers");
+		const bytes = xlsx.write(workbook, { bookType: "xlsx", type: "array" });
+		const { titles, rows } = await readSpreadsheet(bytes, "xlsx");
+		expect(titles).toEqual(["Reference", "Name"]);
+		expect(rows).toEqual([{ rowNumber: 2, cells: ["1", "Zoë Müller"] }]);
+	});
+});
+
+describe("a file that Excel would not show as one list", () => {
+	it("is refused when it has more than one sheet", async () => {
+		const xlsx = await import("xlsx");
+		const workbook = xlsx.utils.book_new();
+		for (const name of ["Customers", "Notes"])
+			xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet([]), name);
+		const bytes = xlsx.write(workbook, { bookType: "xlsx", type: "array" });
+		await expect(readSpreadsheet(bytes, "xlsx")).rejects.toThrow(
+			"This file has more than one sheet. Keep only the sheet with your customers.",
+		);
+	});
+
+	it("is refused when it has more than 64 columns", async () => {
+		const titles = Array.from({ length: 65 }, (_, n) => `Title ${n}`);
+		const tooWide = utf8(`${titles.join(",")}\n1`);
+		await expect(readSpreadsheet(tooWide, "csv")).rejects.toThrow(
+			"This file has more than 64 columns. Delete the ones you don't need.",
+		);
+		const allowed = utf8(`${titles.slice(1).join(",")}\n1`);
+		expect((await readSpreadsheet(allowed, "csv")).titles).toHaveLength(64);
 	});
 });

@@ -68,30 +68,18 @@ export function readDate(text: string, order: DateOrder | null): string | null {
 	return order === null ? null : days[order];
 }
 
-/** The order its dates prove for a column, or null when none or both are proven. */
-export function dateOrderOf(texts: ReadonlyArray<string>): DateOrder | null {
-	const all = texts.map(readings);
-	const dayFirst = all.some(
-		(d) => d.dayFirst !== null && d.monthFirst === null,
-	);
-	const monthFirst = all.some(
-		(d) => d.monthFirst !== null && d.dayFirst === null,
-	);
-	if (dayFirst === monthFirst) return null;
-	return dayFirst ? "dayFirst" : "monthFirst";
+/** The order that a date like "31/12/1971" gives away, or null when it fits both or none. */
+export function orderProvenBy(text: string): DateOrder | null {
+	const { dayFirst, monthFirst } = readings(text);
+	if ((dayFirst === null) === (monthFirst === null)) return null;
+	return dayFirst === null ? "monthFirst" : "dayFirst";
 }
 
-/** The first date in a column that can mean two different days. */
-export function firstUnclearDate(
-	texts: ReadonlyArray<string>,
-): UnclearDate | null {
-	for (const text of texts) {
-		const { dayFirst, monthFirst } = readings(text);
-		if (dayFirst !== null && monthFirst !== null && dayFirst !== monthFirst) {
-			return { text, dayFirst, monthFirst };
-		}
-	}
-	return null;
+/** The two different days a date like "03/04/1971" can mean, or null for any other text. */
+export function twoMeaningsOf(text: string): UnclearDate | null {
+	const { dayFirst, monthFirst } = readings(text);
+	if (dayFirst === null || monthFirst === null) return null;
+	return dayFirst === monthFirst ? null : { text, dayFirst, monthFirst };
 }
 
 /** Today on the calendar of the person at the screen, as "2027-01-31". */
@@ -106,9 +94,10 @@ function today(): string {
  * digits. Nobody is born in the future, so the year lies in the last hundred.
  */
 export function withFullYear(text: string): string {
-	return text.replace(SHORT_YEAR, (_, dayAndMonth: string, year: string) => {
+	return text.replace(SHORT_YEAR, (written, dayAndMonth, year) => {
 		const inThisCentury = `${dayAndMonth}20${year}`;
-		const days = [`20${year}`, ...Object.values(readings(inThisCentury))];
+		const days = Object.values(readings(inThisCentury)).filter(Boolean);
+		if (days.length === 0) return written;
 		const isToCome = days.some((day) => day !== null && day > today());
 		return isToCome ? `${dayAndMonth}19${year}` : inThisCentury;
 	});

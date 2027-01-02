@@ -6,29 +6,24 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { CustomerResponse } from "../lib/api";
-import {
-	type DateOrder,
-	dateInWords,
-	type UnclearDate,
-} from "../lib/calendarDate";
+import { type DateOrder, dateInWords } from "../lib/calendarDate";
+import type { CustomerSheet } from "../lib/customerFile";
 import {
 	buildCustomerImportPreview,
-	type CustomerImportError,
-	type CustomerImportPreview,
-	type CustomerImportRow,
+	type DateReading,
+	type ImportPlan,
 } from "../lib/customerImport";
-import type { SheetText } from "../lib/spreadsheetText";
+import type { CustomerImportRow } from "../lib/customerRow";
+import { ImportPanel, LeftOutRows } from "./ImportPanel";
 
 /** Enough rows to see that letters, numbers and dates are right. */
 const ROWS_SHOWN = 5;
-/** Enough rows to see what is wrong; the next import names the others. */
-const LEFT_OUT_SHOWN = 10;
 const DATE_ORDERS: ReadonlyArray<DateOrder> = ["dayFirst", "monthFirst"];
 
 /** A file that was read but not imported yet, and the answers about it. */
 export interface ImportDraft {
 	readonly fileName: string;
-	readonly sheet: SheetText;
+	readonly sheet: CustomerSheet;
 	readonly lettersConfirmed: boolean;
 	readonly dateOrder: DateOrder | null;
 }
@@ -39,7 +34,7 @@ interface ImportPreviewProps {
 	readonly busy: boolean;
 	readonly onChange: (draft: ImportDraft) => void;
 	readonly onLettersWrong: () => void;
-	readonly onImport: (preview: CustomerImportPreview) => void;
+	readonly onImport: (plan: ImportPlan) => void;
 	readonly onCancel: () => void;
 }
 
@@ -54,73 +49,45 @@ export function ImportPreview({
 }: ImportPreviewProps) {
 	const { t } = useTranslation("customers");
 	const { fileName, sheet, lettersConfirmed, dateOrder } = draft;
-	const preview = useMemo(
+	const { plan, dates, namesToConfirm } = useMemo(
 		() => buildCustomerImportPreview(sheet, customers, dateOrder),
 		[sheet, customers, dateOrder],
 	);
-	const { guessedNames, unclearDate, provenOrder } = preview;
-	const lettersAreClear = lettersConfirmed || guessedNames.length === 0;
-	const datesAreClear =
-		unclearDate === null || (provenOrder ?? dateOrder) !== null;
 	return (
-		<section
-			className="card card-muted transfer-preview"
-			aria-labelledby="transfer-preview-title"
-			aria-live="polite"
+		<ImportPanel
+			title={t("transfer.previewTitle")}
+			fileName={fileName}
+			closeLabel={t("transfer.cancel")}
+			closeDisabled={busy}
+			onClose={onCancel}
 		>
-			<div className="flex-between">
-				<div>
-					<h2 id="transfer-preview-title">{t("transfer.previewTitle")}</h2>
-					<p className="text-muted text-sm">{fileName}</p>
-				</div>
-				<button
-					type="button"
-					onClick={onCancel}
-					className="btn btn-secondary btn-sm"
-					disabled={busy}
-				>
-					{t("transfer.cancel")}
-				</button>
-			</div>
-			{!lettersAreClear && (
+			{!lettersConfirmed && namesToConfirm.length > 0 ? (
 				<LettersQuestion
-					names={guessedNames}
+					names={namesToConfirm}
 					onRight={() => onChange({ ...draft, lettersConfirmed: true })}
 					onWrong={onLettersWrong}
 				/>
-			)}
-			{lettersAreClear && unclearDate !== null && (
-				<DateReading
-					unclear={unclearDate}
-					proven={provenOrder}
-					answer={dateOrder}
-					onAnswer={(order) => onChange({ ...draft, dateOrder: order })}
-				/>
-			)}
-			{lettersAreClear && datesAreClear && (
+			) : (
 				<>
-					<p>
-						{[
-							t("transfer.ready", { count: preview.accepted.length }),
-							t("transfer.duplicates", { count: preview.duplicates }),
-							t("transfer.leftOut", { count: preview.leftOut.length }),
-						].join(" · ")}
-					</p>
-					<FirstRows rows={preview.accepted} />
-					<LeftOutRows rows={preview.leftOut} />
-					<button
-						type="button"
-						onClick={() => onImport(preview)}
-						disabled={busy || preview.accepted.length === 0}
-						className="btn btn-primary"
-					>
-						{busy
-							? t("transfer.importing")
-							: t("transfer.confirm", { count: preview.accepted.length })}
-					</button>
+					<UnusedColumns sheet={sheet} />
+					{dates && (
+						<DateQuestion
+							dates={dates}
+							busy={busy}
+							onAnswer={(order) => onChange({ ...draft, dateOrder: order })}
+						/>
+					)}
+					{plan && (
+						<Plan
+							plan={plan}
+							isFirstImport={customers.length === 0}
+							busy={busy}
+							onImport={() => onImport(plan)}
+						/>
+					)}
 				</>
 			)}
-		</section>
+		</ImportPanel>
 	);
 }
 
@@ -152,42 +119,106 @@ function LettersQuestion({ names, onRight, onWrong }: LettersQuestionProps) {
 	);
 }
 
-interface DateReadingProps {
-	readonly unclear: UnclearDate;
-	readonly proven: DateOrder | null;
-	readonly answer: DateOrder | null;
+/** Half a name is found on no list, so a column "Surname" must not go unnoticed. */
+function UnusedColumns({
+	sheet: { titles, columns },
+}: {
+	sheet: CustomerSheet;
+}) {
+	const { t } = useTranslation("customers");
+	if (columns.unused.length === 0) return null;
+	return (
+		<p className="alert alert-warning">
+			{t("transfer.unused", {
+				titles: columns.unused.join(", "),
+				name: titles[columns.at.name],
+			})}
+		</p>
+	);
+}
+
+interface DateQuestionProps {
+	readonly dates: DateReading;
+	readonly busy: boolean;
 	readonly onAnswer: (order: DateOrder) => void;
 }
 
 /**
- * How dates like 03/04/1971 are read in this file: the sentence when its other
- * dates prove it, or else the question. That stays open above the rows, so that
- * a wrong answer can be changed.
+ * Both days that a date like 03/04/1971 can mean. The one that another date in
+ * the file proves is chosen already, with that date next to it. It can be a
+ * typing mistake, so the person can always say otherwise.
  */
-function DateReading({ unclear, proven, answer, onAnswer }: DateReadingProps) {
+function DateQuestion({ dates, busy, onAnswer }: DateQuestionProps) {
 	const { t } = useTranslation("customers");
-	const { text } = unclear;
-	if (proven !== null) {
-		const date = dateInWords(unclear[proven]);
-		return <p>{t(`transfer.datesRead.${proven}`, { text, date })}</p>;
-	}
+	const { unclear, proof, order } = dates;
+	const label = (choice: DateOrder) => {
+		const date = dateInWords(unclear[choice]);
+		return choice === proof?.order
+			? t("transfer.dateProven", { ...proof, date })
+			: date;
+	};
 	return (
-		<fieldset className="transfer-question">
-			<legend>{t("transfer.dateQuestion", { text })}</legend>
+		<fieldset className="transfer-question" disabled={busy}>
+			<legend>{t("transfer.dateQuestion", { text: unclear.text })}</legend>
 			<div className="transfer-answers">
-				{DATE_ORDERS.map((order) => (
-					<label key={order}>
+				{DATE_ORDERS.map((choice) => (
+					<label key={choice}>
 						<input
 							type="radio"
 							name="date-order"
-							checked={answer === order}
-							onChange={() => onAnswer(order)}
+							checked={choice === order}
+							onChange={() => onAnswer(choice)}
 						/>
-						{dateInWords(unclear[order])}
+						{label(choice)}
 					</label>
 				))}
 			</div>
 		</fieldset>
+	);
+}
+
+interface PlanProps {
+	readonly plan: ImportPlan;
+	readonly isFirstImport: boolean;
+	readonly busy: boolean;
+	readonly onImport: () => void;
+}
+
+function Plan({
+	plan: { accepted, duplicates, leftOut },
+	isFirstImport,
+	busy,
+	onImport,
+}: PlanProps) {
+	const { t } = useTranslation("customers");
+	return (
+		<>
+			<p>
+				{[
+					t("transfer.ready", { count: accepted.length }),
+					t("transfer.duplicates", { count: duplicates }),
+					t("transfer.leftOut", { count: leftOut.length }),
+				].join(" · ")}
+			</p>
+			<FirstRows rows={accepted} />
+			{leftOut.length > 0 && (
+				<>
+					<h3>{t("transfer.leftOutTitle")}</h3>
+					<LeftOutRows rows={leftOut} />
+				</>
+			)}
+			{isFirstImport && <p>{t("transfer.firstTime")}</p>}
+			<button
+				type="button"
+				onClick={onImport}
+				disabled={busy || accepted.length === 0}
+				className="btn btn-primary"
+			>
+				{busy
+					? t("transfer.importing")
+					: t("transfer.confirm", { count: accepted.length })}
+			</button>
+		</>
 	);
 }
 
@@ -227,34 +258,11 @@ function FirstRows({ rows }: { rows: ReadonlyArray<CustomerImportRow> }) {
 					))}
 				</tbody>
 			</table>
-			<More count={rows.length - ROWS_SHOWN} />
+			{rows.length > ROWS_SHOWN && (
+				<p className="text-muted text-sm">
+					{t("transfer.more", { count: rows.length - ROWS_SHOWN })}
+				</p>
+			)}
 		</>
 	);
-}
-
-function LeftOutRows({ rows }: { rows: ReadonlyArray<CustomerImportError> }) {
-	const { t } = useTranslation("customers");
-	if (rows.length === 0) return null;
-	return (
-		<>
-			<h3>{t("transfer.leftOutTitle")}</h3>
-			<ul className="text-sm">
-				{rows.slice(0, LEFT_OUT_SHOWN).map((row) => (
-					<li key={row.rowNumber}>
-						{t(row.name ? "transfer.issue" : "transfer.issueWithoutName", {
-							...row,
-						})}
-					</li>
-				))}
-			</ul>
-			<More count={rows.length - LEFT_OUT_SHOWN} />
-		</>
-	);
-}
-
-function More({ count }: { count: number }) {
-	const { t } = useTranslation("customers");
-	return count > 0 ? (
-		<p className="text-muted text-sm">{t("transfer.more", { count })}</p>
-	) : null;
 }

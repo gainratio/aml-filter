@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { importedCustomer as customer } from "../test/customers";
-import { readCustomerImportFile } from "./customerFile";
+import { openCustomerFile } from "./customerFile";
 import { buildCustomerImportPreview } from "./customerImport";
 import {
 	createCustomerExportFile,
@@ -42,14 +42,11 @@ describe("customer transfer", () => {
 			country: "GB",
 			dob: "1815-12-10",
 		};
-		const blob = await createCustomerExportFile([customer(exported)]);
-		const file = Object.assign(blob, { name: "customers.xlsx" });
-		const { accepted, leftOut } = buildCustomerImportPreview(
-			await readCustomerImportFile(file),
-			[],
-		);
+		const file = await createCustomerExportFile([customer(exported)]);
+		const sheet = await openCustomerFile(new File([file], "customers.xlsx"));
+		const { plan } = buildCustomerImportPreview(sheet, []);
 
-		expect(leftOut).toEqual([]);
-		expect(accepted).toEqual([expect.objectContaining(exported)]);
+		expect(plan?.leftOut).toEqual([]);
+		expect(plan?.accepted).toEqual([expect.objectContaining(exported)]);
 	});
 });

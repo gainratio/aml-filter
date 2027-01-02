@@ -797,8 +797,8 @@ textarea:focus-visible {
 	margin: 0 0 0.85rem;
 }
 
-/* What an import would do: one column, the same space between all its parts. */
-.transfer-preview {
+/* What an import would do, and what it did: one column, even space between its parts. */
+.transfer-panel {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	justify-items: start;
@@ -808,17 +808,31 @@ textarea:focus-visible {
 	overflow-wrap: anywhere;
 }
 
-.transfer-preview > .flex-between {
+.transfer-panel > .flex-between,
+.transfer-panel > .alert,
+.transfer-rows {
 	justify-self: stretch;
 }
 
-.transfer-preview h2,
-.transfer-preview h3 {
+.transfer-panel h2,
+.transfer-panel h3,
+.transfer-panel > .alert {
 	margin: 0;
 }
 
-.transfer-preview ul {
+.transfer-panel ul {
 	padding-left: 1.25rem;
+}
+
+/* A file can have thousands of rows with something wrong in them. */
+.transfer-rows {
+	max-height: 18rem;
+	overflow-y: auto;
+}
+
+.transfer-rows:focus-visible {
+	outline: 3px solid rgba(15, 118, 110, 0.28);
+	outline-offset: 3px;
 }
 
 .transfer-names {

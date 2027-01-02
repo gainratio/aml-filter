@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	dateInWords,
-	dateOrderOf,
-	firstUnclearDate,
+	orderProvenBy,
 	readDate,
+	twoMeaningsOf,
 	withFullYear,
 } from "./calendarDate";
 
@@ -51,27 +51,35 @@ describe("reading a date somebody wrote in a spreadsheet", () => {
 	});
 });
 
-describe("the order a column of dates was written in", () => {
-	it("is settled by any date that fits only one order", () => {
-		expect(dateOrderOf(["04/03/1980", "13/03/1980"])).toBe("dayFirst");
-		expect(dateOrderOf(["04/03/1980", "03/13/1980"])).toBe("monthFirst");
+describe("the order a date was written in", () => {
+	it("is proven by a date that fits only one order", () => {
+		expect(orderProvenBy("13/03/1980")).toBe("dayFirst");
+		expect(orderProvenBy("03/13/1980")).toBe("monthFirst");
 	});
 
-	it("stays open when no date settles it, or when two dates disagree", () => {
-		expect(dateOrderOf(["04/03/1980", "1980-03-04", "", "soon"])).toBeNull();
-		expect(dateOrderOf(["13/03/1980", "03/13/1980"])).toBeNull();
-	});
+	it.each(["04/03/1980", "04/04/1980", "1980-03-04", "13/13/1980", "soon", ""])(
+		"is not proven by %j",
+		(text) => {
+			expect(orderProvenBy(text)).toBeNull();
+		},
+	);
+});
 
-	it("names the first date that could be two different days", () => {
-		expect(
-			firstUnclearDate(["1980-03-04", "05/05/1980", "04/03/1980", "1/2/1990"]),
-		).toEqual({
+describe("a date that can be two different days", () => {
+	it("is known with both of them", () => {
+		expect(twoMeaningsOf("04/03/1980")).toEqual({
 			text: "04/03/1980",
 			dayFirst: "1980-03-04",
 			monthFirst: "1980-04-03",
 		});
-		expect(firstUnclearDate(["1980-03-04", "13/03/1980"])).toBeNull();
 	});
+
+	it.each(["13/03/1980", "04/04/1980", "1980-03-04", "13/13/1980", "soon", ""])(
+		"is not %j",
+		(text) => {
+			expect(twoMeaningsOf(text)).toBeNull();
+		},
+	);
 });
 
 describe("a birth date with a two-digit year", () => {
@@ -92,9 +100,14 @@ describe("a birth date with a two-digit year", () => {
 		["4/3/27", "4/3/2027"],
 		["25/12/27", "25/12/1927"],
 		["12/25/27", "12/25/1927"],
-		["31/02/80", "31/02/1980"],
+		["29/02/80", "29/02/1980"],
 	])("%s lies in the last hundred years: %s", (short, full) => {
 		expect(withFullYear(short)).toBe(full);
+	});
+
+	it("stays as it is written when the calendar has no such day", () => {
+		expect(withFullYear("31/02/80")).toBe("31/02/80");
+		expect(withFullYear("29/02/79")).toBe("29/02/79");
 	});
 
 	it("can be today, by the calendar on the wall", () => {

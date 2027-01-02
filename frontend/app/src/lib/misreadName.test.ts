@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	hasLostLetter,
+	hasOddWord,
 	namesThatShowTheLetters,
 	rereadName,
 } from "./misreadName";
@@ -33,7 +34,13 @@ describe("a name whose letters were read in the wrong alphabet", () => {
 		"Сергiй Вигаданий",
 		"Κώστας Φανταστικός",
 		"قاسم الخيالي",
+		"الشيخ الخيالي",
+		"الشيخ",
+		"Lalə Uydurulmuş",
+		"Məmmədov",
 		"דוד בדיוני",
+		"נחלה",
+		"REȚEAUA INVENTATA",
 		"王虚构",
 		"Trần Hư Cấu",
 		"Zoë O’Imaginary",
@@ -54,11 +61,24 @@ describe("a name whose letters were read in the wrong alphabet", () => {
 		"JOÃO GUIMARÃES",
 		"ÅSE ÆRLIG",
 		"DAVÍÐ GUÐMUNDSSON",
+		"NESTLÉ®",
+		"CAFÉ™ PARIS",
+		"PERÚ® FOODS",
+		"CAFFÈ–BAR ROMA",
 		"Дмитрий Выдуманный",
 		"قاسم الخيالي",
 		"王虚构",
 	])("%s is written correctly and stays as it is", (name) => {
 		expect(rereadName(name)).toBeNull();
+	});
+
+	it("is turned back all the way when it was misread twice", () => {
+		const twice = misread(misread("Iván", "windows-1252"), "windows-1252");
+		expect(rereadName(twice)).toBe("Iván");
+	});
+
+	it("is not turned back to a name that has a hole in it", () => {
+		expect(rereadName(misread("Iv\uFFFDn", "windows-1252"))).toBeNull();
 	});
 
 	it("is not turned back when part of it is missing", () => {
@@ -69,15 +89,48 @@ describe("a name whose letters were read in the wrong alphabet", () => {
 describe("a name that lost a letter on the way", () => {
 	it.each([
 		"Iv?n Élanvoix",
+		"?ucja Brz?czyk",
+		"Zofia ?uk",
 		"???????? ????",
+		"?",
 		"Iv\uFFFDn",
+		"Ivï¿½n",
 		"Niccol\u00C3\u0083",
 	])("%j", (name) => {
 		expect(hasLostLetter(name)).toBe(true);
 	});
 
-	it("is not the same as a name with letters beyond A to Z", () => {
-		expect(hasLostLetter("Žofie Křížkovská")).toBe(false);
+	it.each(["Žofie Křížkovská", "Guess? Inc.", "WHAT’S NEXT?", "Route 66?"])(
+		"is not the same as %s",
+		(name) => {
+			expect(hasLostLetter(name)).toBe(false);
+		},
+	);
+});
+
+describe("a word that no language writes", () => {
+	it.each([
+		["TRANSPOL SPӣKA Z O.O.", "SPÓŁKA", "windows-1250"],
+		["JAN KR\u034E", "KRÍŽ", "windows-1250"],
+		["PETER L\u034AKA", "LÍŠKA", "windows-1250"],
+		["R\u064EA", "RŮŽA", "windows-1250"],
+		["ANDRɒS BAKERY", "ANDRÉ’S", "windows-1252"],
+	])("%s gives away that %s was saved in %s", (seen) => {
+		expect(hasOddWord(seen)).toBe(true);
+	});
+
+	it.each([
+		"Žofie Křížkovská",
+		"Jose\u0301 Garci\u0301a",
+		"Дмитрий Выдуманный",
+		"ООО «Вымысел» / Vymysel LLC",
+		"王虚构 ABC株式会社",
+		"قاسم الخيالي Ltd",
+		"Məmməd Uydurulmuş",
+		"Haɗeja Ƙirƙirarre",
+		"Trần Hư Cấu",
+	])("is not in %s", (name) => {
+		expect(hasOddWord(name)).toBe(false);
 	});
 });
 
@@ -95,6 +148,11 @@ describe("the names that show whether the letters of a file were guessed right",
 			"Ömür Uydurma",
 			"Ayþe Uydurmaoðlu",
 		]);
+	});
+
+	it("are the odd ones, if there are any", () => {
+		const names = ["Žofie Křížkovská", "Сергій Вигаданий", "Cергiй Вигаданий"];
+		expect(namesThatShowTheLetters(names)).toEqual(["Cергiй Вигаданий"]);
 	});
 
 	it("are three at most", () => {

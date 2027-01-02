@@ -12,6 +12,7 @@ import type {
 	ReviewMatch,
 } from "../lib/api";
 import { apiClient } from "../lib/api";
+import { LastImportProvider } from "../lib/lastImport";
 import { CustomersPage } from "./CustomersPage";
 
 // The page talks to the backend exclusively through the apiClient singleton.
@@ -598,7 +599,7 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 			screening: null,
 		});
 		mockClient.listCustomers.mockResolvedValue([unscreened]);
-		render(<CustomersPage />);
+		render(<CustomersPage />, { wrapper: LastImportProvider });
 		await waitFor(() => expect(mockClient.listCustomers).toHaveBeenCalled());
 
 		fireEvent.change(screen.getByLabelText("Customer spreadsheet"), {
@@ -618,8 +619,8 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 			await screen.findByRole("button", { name: /import 1 customer/i }),
 		);
 
-		await screen.findByText(/^Imported 1 customer/);
-		const cell = screen.getByText("CSV-1");
+		await screen.findByText("1 customer is saved, but not checked yet.");
+		const cell = await screen.findByText("CSV-1");
 		const row = cell.closest("tr");
 		if (!row) throw new Error("row not found");
 		expect(

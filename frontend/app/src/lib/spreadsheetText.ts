@@ -1,13 +1,14 @@
 /**
- * A spreadsheet file as the text a person sees in it.
- *
- * SheetJS reads the file format. Its guesses stay out: it would take 00123 for
- * the number 123, 10-12 for a day in October and UTF-8 for an old Windows
- * alphabet, and a name or number that changes on the way is never found.
+ * A spreadsheet file as the text a person sees in it: 00123 stays 00123, and a
+ * name keeps its letters. A name or number that changes on the way is never
+ * found. A CSV is split here; SheetJS reads the formats of Excel, and its own
+ * guesses about numbers and dates stay out.
  */
-import type { CellObject, ParsingOptions, WorkBook, WorkSheet } from "xlsx";
+import type { CellObject, ParsingOptions } from "xlsx";
+import { hasOddWord } from "./misreadName";
 
 type SheetJs = typeof import("xlsx");
+type Grid = ReadonlyArray<ReadonlyArray<string>>;
 export type SpreadsheetKind = "csv" | "xls" | "xlsx";
 
 /** One filled row below the titles: its number in the sheet, its cells from left to right. */
@@ -24,6 +25,9 @@ export interface SheetText {
 	readonly lettersGuessed: boolean;
 }
 
+/** Why a file can't be taken, in words for the person who chose it. */
+export class Refusal extends Error {}
+
 export const UNREADABLE_LETTERS =
 	"We can't read the letters in this file, so nothing was imported. Save it again as an Excel workbook (.xlsx) or as “CSV UTF-8”, then import that file.";
 
@@ -34,10 +38,12 @@ const MAX_COLUMNS = 64;
 
 /** Spreadsheets keep 15 digits of a number, so from here on some may be lost. */
 const FIRST_INEXACT_NUMBER = 1e15;
+/** For an error that is newer than SheetJS. */
+const UNKNOWN_ERROR = "#ERROR!";
 
 const READ_OPTIONS: ParsingOptions = {
+	type: "array",
 	dense: true,
-	raw: true,
 	cellDates: true,
 	// `cellText` below shows the numbers. SheetJS refuses a whole file when it
 	// has to show the common date format "dd.mm.yyyy" itself.
@@ -50,15 +56,16 @@ const READ_OPTIONS: ParsingOptions = {
 	WTF: true,
 };
 
-/** The text of bytes that can only be UTF-8 or marked UTF-16, or else null. */
-function certainText(bytes: Uint8Array): string | null {
+/** The text of bytes that can be UTF-8 or marked UTF-16, or else null. */
+function unicodeText(bytes: Uint8Array): string | null {
 	const [first, second] = bytes;
 	const isLittleEndian = first === 0xff && second === 0xfe;
 	const isBigEndian = first === 0xfe && second === 0xff;
 	const utf16 = isLittleEndian ? "utf-16le" : "utf-16be";
 	const encoding = isLittleEndian || isBigEndian ? utf16 : "utf-8";
 	try {
-		return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+		const decoder = new TextDecoder(encoding, { fatal: true, ignoreBOM: true });
+		return decoder.decode(bytes);
 	} catch {
 		return null;
 	}
@@ -70,16 +77,16 @@ function certainText(bytes: Uint8Array): string | null {
  */
 function csvText(buffer: ArrayBuffer): { text: string; guessed: boolean } {
 	const bytes = new Uint8Array(buffer);
-	const certain = certainText(bytes);
-	const guessed = certain === null;
-	const text = certain ?? new TextDecoder("windows-1252").decode(bytes);
+	const unicode = unicodeText(bytes);
+	const text = unicode ?? new TextDecoder("windows-1252").decode(bytes);
 	// A control code stands for a byte to which the guess gives no letter.
-	const unreadable = guessed ? /[\0\u0080-\u009F]/ : /\0/;
-	if (unreadable.test(text)) throw new Error(UNREADABLE_LETTERS);
-	// SheetJS takes a text that starts with one of these words for another kind
-	// of file. With a byte-order mark in front of it, it stays a CSV.
-	const isMistaken = /^(?:ID|TABLE)/.test(text);
-	return { text: isMistaken ? `\uFEFF${text}` : text, guessed };
+	const unreadable = unicode === null ? /[\0\u0080-\u009F]/ : /\0/;
+	if (unreadable.test(text)) throw new Refusal(UNREADABLE_LETTERS);
+	const isMarked = text.startsWith("\uFEFF");
+	return {
+		text: isMarked ? text.slice(1) : text,
+		guessed: unicode === null || (!isMarked && hasOddWord(text)),
+	};
 }
 
 /**
@@ -92,6 +99,37 @@ function columnSeparator(text: string): string {
 	return [",", ";", "\t", "|"].reduce((a, b) =>
 		columns(b) > columns(a) ? b : a,
 	);
+}
+
+/**
+ * The cells of a CSV, row by row. A quotation mark that is never closed stays an
+ * ordinary sign; SheetJS would read all the rows after it as one long cell.
+ */
+function csvGrid(text: string): Grid {
+	const separator = columnSeparator(text);
+	const cell = new RegExp(
+		String.raw`(?: *"([^"]*(?:""[^"]*)*)" *|([^${separator}\r\n]*))([${separator}]|\r\n?|\n|$)`,
+		"gy",
+	);
+	const grid: string[][] = [[]];
+	// Excel does not show a first line such as "sep=;" as a row.
+	const rows = text.replace(/^sep=.(?:\r\n?|\n)/, "");
+	for (const [, quoted, plain = "", end] of rows.matchAll(cell)) {
+		grid.at(-1)?.push(tidy(quoted?.replaceAll('""', '"') ?? plain));
+		if (end !== separator) grid.push([]);
+	}
+	return grid;
+}
+
+/**
+ * The text without the blanks around it, and without the ="…" that some
+ * programs put into a CSV to keep the zeros of 00123. A no-break space stays: in
+ * a misread "MILOŠ" it is the second half of the last letter.
+ */
+function tidy(text: string): string {
+	return text
+		.replace(/^[^\S\u00A0]+|[^\S\u00A0]+$/g, "")
+		.replace(/^="(.*)"$/, "$1");
 }
 
 /** Excel 95 and older write letters in the alphabet of their own computer. */
@@ -111,72 +149,75 @@ function numberText(xlsx: SheetJs, cell: CellObject, value: number): string {
 /** What a person sees in the cell, with a date as "1980-03-04". */
 function cellText(xlsx: SheetJs, cell: CellObject | undefined): string {
 	const value = cell?.v;
-	if (cell === undefined || value === undefined || cell.t === "e") return "";
+	if (cell?.t === "e") return xlsx.utils.format_cell(cell) || UNKNOWN_ERROR;
+	if (cell === undefined || value === undefined) return "";
 	if (value instanceof Date) return value.toISOString().slice(0, 10);
 	if (typeof value === "number") return numberText(xlsx, cell, value);
-	// Some programs write ="00123" into a CSV to keep the zeros.
-	return String(value)
-		.trim()
-		.replace(/^="(.*)"$/, "$1");
+	return tidy(String(value));
 }
 
-function onlySheet({ SheetNames, Sheets }: WorkBook): WorkSheet {
+/** The cells of a workbook's only sheet, row by row, each to its last filled cell. */
+function workbookGrid(xlsx: SheetJs, buffer: ArrayBuffer): Grid {
+	const { SheetNames, Sheets } = xlsx.read(buffer, READ_OPTIONS);
 	if (SheetNames.length > 1)
-		throw new Error("Use a workbook with one worksheet");
-	const sheet = Sheets[SheetNames[0] ?? ""];
-	if (sheet === undefined) throw new Error("Workbook has no worksheets");
-	return sheet;
+		throw new Refusal(
+			"This file has more than one sheet. Keep only the sheet with your customers.",
+		);
+	const rows = Sheets[SheetNames[0] ?? ""]?.["!data"] ?? [];
+	return Array.from(rows, (row) => {
+		const texts = Array.from(row ?? [], (cell) => cellText(xlsx, cell));
+		while (texts.at(-1) === "") texts.pop();
+		return texts;
+	});
+}
+
+/** The rows without the separator that some programs put after each of them, but not after the titles. */
+function withoutLastSeparator(
+	rows: ReadonlyArray<SheetRow>,
+	columns: number,
+): ReadonlyArray<SheetRow> {
+	const hasOneMore = ({ cells }: SheetRow) =>
+		cells.length === columns + 1 && cells[columns] === "";
+	// In a single row the extra separator may as well stand inside a name.
+	return rows.length > 1 && rows.every(hasOneMore)
+		? rows.map((row) => ({ ...row, cells: row.cells.slice(0, columns) }))
+		: rows;
 }
 
 /** The first row that holds anything has the titles; the filled rows follow. */
-function tableIn(
-	xlsx: SheetJs,
-	sheet: WorkSheet,
-): Pick<SheetText, "titles" | "rows"> {
-	const grid = Array.from(sheet["!data"] ?? [], (row) =>
-		Array.from(row ?? [], (cell) => cellText(xlsx, cell)),
-	);
-	const isFilled = (row: ReadonlyArray<string>) =>
-		row.some((text) => text !== "");
+function tableIn(grid: Grid): Pick<SheetText, "titles" | "rows"> {
+	const isFilled = (cells: ReadonlyArray<string>) =>
+		cells.some((text) => text.trim() !== "");
 	const titleRow = grid.findIndex(isFilled);
 	const titles = grid[titleRow] ?? [];
-	if (new Set(titles).size > MAX_COLUMNS)
-		throw new Error(`Workbook exceeds the ${MAX_COLUMNS}-column safety limit`);
 	const rows = grid.flatMap((cells, index) =>
 		index > titleRow && isFilled(cells)
 			? [{ rowNumber: index + 1, cells }]
 			: [],
 	);
-	return { titles, rows };
+	if (titles.length > MAX_COLUMNS)
+		throw new Refusal(
+			`This file has more than ${MAX_COLUMNS} columns. Delete the ones you don't need.`,
+		);
+	if (rows.length > MAX_ROWS)
+		throw new Refusal(
+			`This file has more than ${MAX_ROWS.toLocaleString("en-US")} rows. Split it.`,
+		);
+	return { titles, rows: withoutLastSeparator(rows, titles.length) };
 }
 
-/** The filled rows of a customer file, or an error that says why it is refused. */
+/** The titles and filled rows of a file. Throws a `Refusal`, or whatever SheetJS throws. */
 export async function readSpreadsheet(
 	buffer: ArrayBuffer,
 	kind: SpreadsheetKind,
 ): Promise<SheetText> {
+	if (kind === "csv") {
+		const { text, guessed } = csvText(buffer);
+		return { ...tableIn(csvGrid(text)), lettersGuessed: guessed };
+	}
 	const xlsx = await import("xlsx");
-	const csv = kind === "csv" ? csvText(buffer) : null;
-	const readTo = (sheetRows: number) => {
-		const options = { ...READ_OPTIONS, sheetRows };
-		const workbook =
-			csv === null
-				? xlsx.read(buffer, { ...options, type: "array" })
-				: xlsx.read(csv.text, {
-						...options,
-						type: "string",
-						FS: columnSeparator(csv.text),
-					});
-		return tableIn(xlsx, onlySheet(workbook));
+	return {
+		...tableIn(workbookGrid(xlsx, buffer)),
+		lettersGuessed: kind === "xls" && isBeforeExcel97(xlsx, buffer),
 	};
-	// One row too many is enough to refuse a file without reading all of it.
-	// Blank rows use up that limit too, and nothing says what follows them.
-	const firstRows = readTo(MAX_ROWS + 2);
-	const table = firstRows.rows.length > MAX_ROWS ? firstRows : readTo(0);
-	if (table.rows.length > MAX_ROWS)
-		throw new Error(
-			`Workbook exceeds the ${MAX_ROWS.toLocaleString("en-US")}-row safety limit`,
-		);
-	const isGuess = kind === "xls" && isBeforeExcel97(xlsx, buffer);
-	return { ...table, lettersGuessed: csv?.guessed ?? isGuess };
 }

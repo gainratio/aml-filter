@@ -1,4 +1,4 @@
-// What a person sees between choosing a customer file and saving it: the first
+// What a person sees between choosing a customer file and its result: the first
 // rows, the rows that stay out, and a question where the file leaves one open.
 // The importer is the real one; only the customer database is mocked.
 
@@ -6,8 +6,13 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomerResponse } from "../lib/api";
 import { apiClient } from "../lib/api";
+import { openCustomerFile } from "../lib/customerFile";
+import { LastImportProvider } from "../lib/lastImport";
+import { saveFile } from "../lib/saveFile";
+import { importedCustomer } from "../test/customers";
 import { CustomersPage } from "./CustomersPage";
 
+vi.mock("../lib/saveFile", () => ({ saveFile: vi.fn() }));
 vi.mock("../lib/api", () => ({
 	apiClient: {
 		listCustomers: vi.fn(),
@@ -24,34 +29,38 @@ vi.mock("../lib/workstation", () => ({
 
 const mockClient = vi.mocked(apiClient);
 
-const TAMSIN: CustomerResponse = {
-	customer_id: "cust-1",
-	tenant_id: "local",
+const TAMSIN = importedCustomer({
 	customer_reference: "123",
 	name: "Tamsin Wexleyplume",
 	country: null,
 	dob: null,
-	onboarding_status: "ACTIVE",
-	kyc_risk_rating: "LOW",
-	id_documents: [],
-	onboarded_by: "alice",
-	screening_entity_id: null,
-	screened_at: "2026-06-06T10:00:01Z",
-	screened_list_version: "wl-v1",
-	created_at: "2026-06-06T10:00:00Z",
-	updated_at: "2026-06-06T10:00:00Z",
-};
+});
 
-async function renderPage(...customers: CustomerResponse[]): Promise<void> {
+beforeEach(() => {
+	vi.clearAllMocks();
+	mockClient.listReviewMatches.mockResolvedValue([]);
+	mockClient.importCustomers.mockResolvedValue({
+		customers: [],
+		screening: { customersScanned: 1, newHits: 0, clearedHits: 0 },
+	});
+});
+
+async function renderPage(...customers: CustomerResponse[]) {
 	mockClient.listCustomers.mockResolvedValue(customers);
-	render(<CustomersPage />);
+	const app = render(<CustomersPage />, { wrapper: LastImportProvider });
 	await screen.findByText(`Customers (${customers.length})`);
+	return {
+		goElsewhere: () => app.rerender(<p>Another page of the app</p>),
+		comeBack: () => app.rerender(<CustomersPage />),
+	};
 }
+
+const fileInput = () => screen.getByLabelText("Customer spreadsheet");
 
 /** Choose a CSV with these lines; `encoding` is how the program saved it. */
 function chooseCsv(lines: string[], encoding: BufferEncoding = "utf8"): void {
 	const bytes = Uint8Array.from(Buffer.from(lines.join("\n"), encoding));
-	fireEvent.change(screen.getByLabelText("Customer spreadsheet"), {
+	fireEvent.change(fileInput(), {
 		target: { files: [new File([bytes], "customers.csv")] },
 	});
 }
@@ -69,23 +78,25 @@ function rowsIn(region: HTMLElement): string[][] {
 	);
 }
 
+/** What the page shows once the import is through. */
+const result = () => screen.findByRole("region", { name: "Import finished" });
+
+const press = (region: HTMLElement, button: string) =>
+	fireEvent.click(within(region).getByRole("button", { name: button }));
+
+const leftOutIn = (region: HTMLElement) =>
+	within(within(region).getByRole("list", { name: "Left out" }))
+		.getAllByRole("listitem")
+		.map((item) => item.textContent);
+
 /** The customers that "Import" hands to the database. */
 async function imported(region: HTMLElement, button: string) {
-	mockClient.importCustomers.mockResolvedValue({
-		customers: [TAMSIN],
-		screening: null,
-	});
-	fireEvent.click(within(region).getByRole("button", { name: button }));
-	await screen.findByText(/^Imported/);
+	press(region, button);
+	await result();
 	return mockClient.importCustomers.mock.calls[0]?.[0];
 }
 
 describe("the preview of a customer import", () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-		mockClient.listReviewMatches.mockResolvedValue([]);
-	});
-
 	it("shows the first five customers as they will be saved, before anything is", async () => {
 		await renderPage();
 		chooseCsv([
@@ -124,11 +135,7 @@ describe("the preview of a customer import", () => {
 		expect(
 			within(region).getByText("1 ready · 1 duplicate skipped · 2 left out"),
 		).toBeInTheDocument();
-		expect(
-			within(region)
-				.getAllByRole("listitem")
-				.map((item) => item.textContent),
-		).toEqual([
+		expect(leftOutIn(region)).toEqual([
 			"Row 2 · Boris Vymyshlyenny: The reference 123 already belongs to Tamsin Wexleyplume.",
 			"Row 3: The name is missing.",
 		]);
@@ -140,20 +147,52 @@ describe("the preview of a customer import", () => {
 		]);
 	});
 
-	it("lists ten rows that stay out and counts the others", async () => {
+	it("lists all rows that stay out, however many there are", async () => {
 		await renderPage();
 		chooseCsv([
 			"Reference,Name",
-			...Array.from({ length: 13 }, (_, n) => `R-${n},`),
+			...Array.from({ length: 130 }, (_, n) => `R-${n},`),
 		]);
 
 		const region = await preview();
-		expect(within(region).getAllByRole("listitem")).toHaveLength(10);
-		expect(within(region).getByText("and 3 more")).toBeInTheDocument();
+		expect(leftOutIn(region)).toHaveLength(130);
 		expect(within(region).queryByRole("table")).toBeNull();
 		expect(
 			within(region).getByRole("button", { name: "Import 0 customers" }),
 		).toBeDisabled();
+	});
+
+	it("names the columns that nobody reads, in case half of the name is there", async () => {
+		await renderPage();
+		chooseCsv([
+			"Reference,Customer name,Surname,Phone",
+			"R-1,Ivan,Fakovich,555 0101",
+		]);
+
+		expect(
+			within(await preview()).getByText(
+				"Not used: Surname, Phone. The whole name has to be in the column “Customer name”.",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("says nothing about columns when all are read", async () => {
+		await renderPage();
+		chooseCsv(["Reference,Name", "R-1,Zoë Müller"]);
+
+		expect(within(await preview()).queryByText(/^Not used/)).toBeNull();
+	});
+
+	it("says that the first import takes longer, and no later one", async () => {
+		const FIRST = "The first time, this can take a minute or two.";
+		const { goElsewhere } = await renderPage();
+		chooseCsv(["Reference,Name", "R-1,Zoë Müller"]);
+		expect(within(await preview()).getByText(FIRST)).toBeInTheDocument();
+		goElsewhere();
+
+		await renderPage(TAMSIN);
+		chooseCsv(["Reference,Name", "R-1,Zoë Müller"]);
+		expect(within(await preview()).queryByText(FIRST)).toBeNull();
 	});
 
 	it("gives way to the reason when a file cannot be read", async () => {
@@ -181,11 +220,6 @@ describe("the preview of a customer import", () => {
 });
 
 describe("birth dates that can be read two ways", () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-		mockClient.listReviewMatches.mockResolvedValue([]);
-	});
-
 	const DATED = ["Reference,Name,DOB", "R-1,Zoë Müller,04/03/1980"];
 
 	it("are asked about once, and nothing can be imported before the answer", async () => {
@@ -216,33 +250,38 @@ describe("birth dates that can be read two ways", () => {
 	});
 
 	it.each([
-		["31/12/1971", "the day comes first", "3 April 1971"],
-		["12/31/1971", "the month comes first", "4 March 1971"],
+		["31/12/1971", "3 April 1971", "4 March 1971"],
+		["12/31/1971", "4 March 1971", "3 April 1971"],
 	])(
-		"need no question next to %s, and the page says so: %s",
-		async (settling, way, day) => {
+		"are answered by %s, which the page shows, and a person can say otherwise",
+		async (proof, proven, other) => {
 			await renderPage();
 			chooseCsv([
 				"Reference,Name,DOB",
-				`R-1,Zoë Müller,${settling}`,
-				"R-2,José García,03/04/1971",
+				"R-1,José García,03/04/1971",
+				`R-2,Zoë Müller,${proof}`,
 			]);
 
 			const region = await preview();
-			expect(within(region).queryByRole("radio")).toBeNull();
 			expect(
-				within(region).getByText(
-					`In this file ${way}, so 03/04/1971 is ${day}.`,
+				within(region).getByLabelText(
+					`${proven}, because of ${proof} in row 3`,
 				),
-			).toBeInTheDocument();
+			).toBeChecked();
 			expect(rowsIn(region).map((row) => row[3])).toEqual([
+				proven,
 				"31 December 1971",
-				day,
+			]);
+
+			fireEvent.click(within(region).getByLabelText(other));
+			expect(rowsIn(region).map((row) => row[3])).toEqual([
+				other,
+				"31 December 1971",
 			]);
 		},
 	);
 
-	it("are asked about when other dates in the file contradict each other", async () => {
+	it("stay out by name when other dates in the file prove both ways", async () => {
 		await renderPage();
 		chooseCsv([
 			"Reference,Name,DOB",
@@ -251,12 +290,14 @@ describe("birth dates that can be read two ways", () => {
 			"R-3,José García,03/04/1971",
 		]);
 
-		fireEvent.click(within(await preview()).getByLabelText("3 April 1971"));
-
-		expect(rowsIn(await preview()).map((row) => row[3])).toEqual([
-			"31 December 1971",
-			"31 December 1971",
-			"3 April 1971",
+		const region = await preview();
+		expect(within(region).queryByRole("radio")).toBeNull();
+		expect(rowsIn(region).map((row) => row[1])).toEqual([
+			"Zoë Müller",
+			"Tamsin Wexleyplume",
+		]);
+		expect(leftOutIn(region)).toEqual([
+			expect.stringMatching(/^Row 4 · José García: “03\/04\/1971” can be 3/),
 		]);
 	});
 
@@ -268,7 +309,7 @@ describe("birth dates that can be read two ways", () => {
 		expect(rowsIn(region)).toEqual([
 			["R-1", "Zoë Müller", "—", "3 April 1971"],
 		]);
-		expect(within(region).queryByText(/In this file/)).toBeNull();
+		expect(within(region).queryByRole("radio")).toBeNull();
 	});
 
 	it("are asked about again in the next file", async () => {
@@ -283,14 +324,9 @@ describe("birth dates that can be read two ways", () => {
 	});
 });
 
-describe("letters that had to be guessed", () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-		mockClient.listReviewMatches.mockResolvedValue([]);
-	});
-
+describe("letters that may be wrong", () => {
 	const QUESTION =
-		"We had to guess the letters in this file. Do these names look right?";
+		"Some letters in this file may be wrong. Do these names look right?";
 
 	it("are shown in a few names, and a yes goes on to the preview", async () => {
 		await renderPage();
@@ -334,6 +370,18 @@ describe("letters that had to be guessed", () => {
 		expect(mockClient.importCustomers).not.toHaveBeenCalled();
 	});
 
+	it("are asked about when a word ends in a question mark, which can be a firm's own", async () => {
+		await renderPage();
+		chooseCsv(["Reference,Name", "R-1,Guess? Inc.", "R-2,Zoë Müller"]);
+
+		const region = await preview();
+		expect(within(region).getByText(QUESTION)).toBeInTheDocument();
+		expect(within(region).getByText("Guess? Inc.")).toBeInTheDocument();
+		expect(within(region).queryByText("Zoë Müller")).toBeNull();
+		press(region, "Yes, they look right");
+		expect(rowsIn(region)[0]).toEqual(["R-1", "Guess? Inc.", "—", "—"]);
+	});
+
 	it("come first when the dates raise a question too", async () => {
 		await renderPage();
 		chooseCsv(["Reference,Name,DOB", "R-1,José García,04/03/1980"], "latin1");
@@ -347,5 +395,164 @@ describe("letters that had to be guessed", () => {
 		expect(rowsIn(region)).toEqual([
 			["R-1", "José García", "—", "4 March 1980"],
 		]);
+	});
+});
+
+describe("the result of an import", () => {
+	const MIXED = [
+		"Reference,Name,Date of birth",
+		"00123,Zoë Müller,1980-03-04",
+		"123,Tamsin Wexleyplume,",
+		...Array.from({ length: 12 }, (_, n) => `R-${n},,1980-03-04`),
+	];
+	const LEFT_OUT =
+		"These 12 were left out and are not checked. Correct them in your file and import it again.";
+
+	async function importFile(lines: string[], button: string) {
+		chooseCsv(lines);
+		press(await preview(), button);
+	}
+
+	it("counts who is saved and checked, and lists everybody who is not", async () => {
+		await renderPage(TAMSIN);
+		await importFile(MIXED, "Import 1 customer");
+
+		const region = await result();
+		expect(within(region).getByRole("status")).toHaveTextContent(
+			"1 customer is saved and checked. 1 duplicate was skipped.",
+		);
+		expect(within(region).getByText(LEFT_OUT)).toBeInTheDocument();
+		const rows = leftOutIn(region);
+		expect(rows).toHaveLength(12);
+		expect(rows[11]).toBe("Row 15: The name is missing.");
+		expect(screen.queryByRole("region", { name: /review/i })).toBeNull();
+		expect(mockClient.listCustomers).toHaveBeenCalledTimes(2);
+	});
+
+	it("is one sentence when everybody came in", async () => {
+		await renderPage();
+		await importFile(
+			["Reference,Name", "1,Zoë Müller", "2,José García"],
+			"Import 2 customers",
+		);
+
+		const region = await result();
+		expect(within(region).getByRole("status")).toHaveTextContent(
+			/^2 customers are saved and checked\.$/,
+		);
+		expect(within(region).queryByRole("list")).toBeNull();
+		expect(within(region).queryByRole("button", { name: /^Save/ })).toBeNull();
+	});
+
+	it("never says checked when the check did not finish", async () => {
+		mockClient.importCustomers.mockResolvedValue({
+			customers: [],
+			screening: null,
+		});
+		await renderPage();
+		await importFile(["Reference,Name", "1,Zoë Müller"], "Import 1 customer");
+
+		expect(within(await result()).getByRole("status")).toHaveTextContent(
+			/^1 customer is saved, but not checked yet\.$/,
+		);
+	});
+
+	it("offers the rows that were left out as a file, with the person's own columns", async () => {
+		await renderPage();
+		await importFile(
+			["Customer number,Name,Phone", "00123,Zoë Müller,", "00124,,555 0101"],
+			"Import 1 customer",
+		);
+
+		const region = await result();
+		expect(
+			within(region).getByText(
+				"This row was left out, and its customer is not checked. Correct it in your file and import it again.",
+			),
+		).toBeInTheDocument();
+		expect(
+			within(region).getByText(
+				"This list stays until you close or reload the page, or import another file. The file keeps it.",
+			),
+		).toBeInTheDocument();
+		press(region, "Save this row as a file");
+
+		await vi.waitFor(() => expect(saveFile).toHaveBeenCalled());
+		const [file, name] = vi.mocked(saveFile).mock.calls[0] ?? [];
+		expect(name).toBe("customers-left-out.xlsx");
+		const saved = await openCustomerFile(new File([file ?? ""], "saved.xlsx"));
+		expect(saved.titles).toEqual(["Customer number", "Name", "Phone"]);
+		expect(saved.rows.map(({ cells }) => cells)).toEqual([
+			["00124", "", "555 0101"],
+		]);
+	});
+
+	it("is still there after a look at another page", async () => {
+		const { goElsewhere, comeBack } = await renderPage();
+		await importFile(MIXED, "Import 2 customers");
+		await result();
+
+		goElsewhere();
+		expect(screen.queryByText(LEFT_OUT)).toBeNull();
+		comeBack();
+		expect(leftOutIn(await result())).toHaveLength(12);
+	});
+
+	it("appears, with its customers, when the import ends while the person is elsewhere", async () => {
+		let finish = () => {};
+		mockClient.importCustomers.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () => resolve({ customers: [], screening: null });
+			}),
+		);
+		const { goElsewhere, comeBack } = await renderPage();
+		await importFile(MIXED, "Import 2 customers");
+		goElsewhere();
+		comeBack();
+		await screen.findByText("Customers (0)");
+
+		mockClient.listCustomers.mockResolvedValue([TAMSIN]);
+		finish();
+		expect(leftOutIn(await result())).toHaveLength(12);
+		expect(await screen.findByText("Customers (1)")).toBeInTheDocument();
+	});
+
+	it("makes room for the next file, and is back when that one is cancelled", async () => {
+		await renderPage();
+		await importFile(MIXED, "Import 2 customers");
+		await result();
+
+		chooseCsv(["Reference,Name", "R-1,José García"]);
+		const next = await preview();
+		expect(screen.queryByText(LEFT_OUT)).toBeNull();
+		press(next, "Cancel import");
+		expect(leftOutIn(await result())).toHaveLength(12);
+	});
+
+	it("goes away when the person is done with it", async () => {
+		await renderPage();
+		await importFile(MIXED, "Import 2 customers");
+
+		press(await result(), "Dismiss");
+		expect(screen.queryByText(LEFT_OUT)).toBeNull();
+	});
+
+	it("comes before another file can be chosen", async () => {
+		let finish = () => {};
+		mockClient.importCustomers.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () => resolve({ customers: [], screening: null });
+			}),
+		);
+		await renderPage();
+		const button = screen.getByRole("button", { name: "Import CSV/XLS/XLSX" });
+		await importFile(MIXED, "Import 2 customers");
+		expect(button).toBeDisabled();
+		expect(fileInput()).toBeDisabled();
+
+		finish();
+		await result();
+		expect(button).toBeEnabled();
+		expect(fileInput()).toBeEnabled();
 	});
 });
