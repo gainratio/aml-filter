@@ -5,6 +5,9 @@ const APP_ROOT = join(import.meta.dirname, "..");
 const PUBLIC_ROOT = join(APP_ROOT, "public");
 const ORIGIN = "https://aml-filter.com";
 const REPO_URL = "https://github.com/gainratio/aml-filter";
+/** What the project is, in the one sentence it uses everywhere. */
+const SENTENCE =
+	"A free web app that checks a customer's name against the US, EU, UN and UK sanctions lists, in your own browser.";
 /** Static acquisition/trust pages. No executable JS, no inline styles: the CSP allows neither. */
 const GUIDE_ROUTES = [
 	"/ofac-check/",
@@ -40,9 +43,6 @@ describe("static discovery artifacts", () => {
 		expect(document.title).toBe(
 			"Free Sanctions Screening in Your Browser | AML-Filter",
 		);
-		expect(metaContent(document, 'meta[name="description"]')).toContain(
-			"sanctions screening for small businesses",
-		);
 		expect(
 			document.querySelector('link[rel="canonical"]')?.getAttribute("href"),
 		).toBe(`${ORIGIN}/`);
@@ -50,6 +50,27 @@ describe("static discovery artifacts", () => {
 		expect(
 			document.querySelector("#root")?.textContent?.replace(/\s+/g, " "),
 		).toContain("not a compliance product");
+	});
+
+	test("every description a search engine or assistant reads starts with the same sentence", () => {
+		const document = parseHtml("index.html");
+		const structured = JSON.parse(
+			document.querySelector('script[type="application/ld+json"]')
+				?.textContent ?? "{}",
+		) as { readonly description?: string };
+		const llmsSummary = readPublicFile("llms.txt").match(/^> (.*)$/m)?.[1];
+
+		for (const description of [
+			metaContent(document, 'meta[name="description"]'),
+			metaContent(document, 'meta[property="og:description"]'),
+			metaContent(document, 'meta[name="twitter:description"]'),
+			structured.description,
+			llmsSummary,
+		]) {
+			expect(description?.startsWith(SENTENCE), description ?? "missing").toBe(
+				true,
+			);
+		}
 	});
 
 	test("the crawlable copy describes a live product, never a demo", () => {

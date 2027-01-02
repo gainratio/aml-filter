@@ -1,6 +1,6 @@
 # AML-Filter
 
-> AML-Filter is a free web page for checking a name against the public US (OFAC SDN), EU, UN and UK sanctions lists. The search runs in the visitor's own browser, so the names they type are not sent to any server.
+> A free web app that checks a customer's name against the US, EU, UN and UK sanctions lists, in your own browser. The names a visitor types are not sent to any server.
 
 It is made for small businesses that have to check their customers (KYC) and have no compliance department. It shows possible matches with a score from 0 to 1 and the reasons for it, and a person decides. It can also keep a list of customers and review decisions, saved only in that browser. It is free, MIT-licensed open-source software. It is not legal advice and not a compliance product; do not use it to satisfy legal or regulatory obligations.
 
