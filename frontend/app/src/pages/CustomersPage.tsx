@@ -20,13 +20,11 @@ import {
 	screeningSummaries,
 } from "../lib/customerScreening";
 import {
-	buildCustomerImportPreview,
-	type CustomerImportDuplicate,
-	type CustomerImportError,
-	type CustomerImportRow,
+	type CustomerImportPreview,
 	createCustomerExportFile,
 	readCustomerImportFile,
 } from "../lib/customerTransfer";
+import { UNREADABLE_LETTERS } from "../lib/spreadsheetText";
 import { checkForWatchlistUpdates, reportUserSync } from "../lib/sync";
 import { useLoadedListVersion } from "../lib/useLoadedListVersion";
 import { workstation } from "../lib/workstation";
@@ -37,6 +35,7 @@ import {
 	draftOf,
 	UnscreenedNotice,
 } from "./CustomerTableRow";
+import { type ImportDraft, ImportPreview } from "./ImportPreview";
 
 interface IdDocumentRow {
 	/** Stable React key for this form row (never submitted). */
@@ -53,13 +52,6 @@ interface NewCustomerForm {
 	onboarded_by: string;
 	country: string;
 	dob: string;
-}
-
-interface ImportPreviewState {
-	fileName: string;
-	accepted: ReadonlyArray<CustomerImportRow>;
-	duplicates: ReadonlyArray<CustomerImportDuplicate>;
-	errors: ReadonlyArray<CustomerImportError>;
 }
 
 const EMPTY_FORM: NewCustomerForm = {
@@ -139,9 +131,7 @@ export function CustomersPage() {
 		at: string;
 	} | null>(null);
 	const [editing, setEditing] = useState<CustomerDraft | null>(null);
-	const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(
-		null,
-	);
+	const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
 	const [importing, setImporting] = useState(false);
 	const [transferMessage, setTransferMessage] = useState<string | null>(null);
 	const importInputRef = useRef<HTMLInputElement>(null);
@@ -309,30 +299,30 @@ export function CustomersPage() {
 		try {
 			setError(null);
 			setTransferMessage(null);
-			const parsed = await readCustomerImportFile(file);
-			const preview = buildCustomerImportPreview(
-				parsed.rows,
-				customers.map((customer) => customer.customer_reference),
-			);
-			setImportPreview({
+			setImportDraft(null);
+			const sheet = await readCustomerImportFile(file);
+			setImportDraft({
 				fileName: file.name,
-				accepted: preview.accepted,
-				duplicates: preview.duplicates,
-				errors: parsed.errors,
+				sheet,
+				lettersConfirmed: false,
+				dateOrder: null,
 			});
 		} catch (err) {
-			setImportPreview(null);
 			setError(errorMessage(err, t("errors.import")));
 		}
 	};
 
-	const handleImportConfirm = async () => {
-		if (!importPreview || importPreview.accepted.length === 0) return;
+	const handleLettersWrong = () => {
+		setImportDraft(null);
+		setError(UNREADABLE_LETTERS);
+	};
+
+	const handleImportConfirm = async (preview: CustomerImportPreview) => {
 		setImporting(true);
 		setError(null);
 		try {
 			const result = await apiClient.importCustomers(
-				importPreview.accepted.map((row) => ({
+				preview.accepted.map((row) => ({
 					customer_reference: row.customer_reference,
 					name: row.name,
 					onboarded_by: row.onboarded_by,
@@ -342,11 +332,11 @@ export function CustomersPage() {
 				})),
 			);
 			await loadCustomers();
-			setImportPreview(null);
+			setImportDraft(null);
 			setTransferMessage(
 				t("transfer.imported", {
 					imported: result.customers.length,
-					duplicates: importPreview.duplicates.length,
+					duplicates: preview.duplicates,
 					screening: result.screening
 						? t("transfer.screened", {
 								customers: result.screening.customersScanned,
@@ -447,54 +437,16 @@ export function CustomersPage() {
 				</div>
 			)}
 
-			{importPreview && (
-				<section
-					className="card card-muted transfer-preview"
-					aria-live="polite"
-				>
-					<div className="flex-between">
-						<div>
-							<h2>{t("transfer.previewTitle")}</h2>
-							<p className="text-muted text-sm">{importPreview.fileName}</p>
-						</div>
-						<button
-							type="button"
-							onClick={() => setImportPreview(null)}
-							className="btn btn-secondary btn-sm"
-							disabled={importing}
-						>
-							{t("transfer.cancel")}
-						</button>
-					</div>
-					<p>
-						{t("transfer.summary", {
-							accepted: importPreview.accepted.length,
-							duplicates: importPreview.duplicates.length,
-							errors: importPreview.errors.length,
-						})}
-					</p>
-					{importPreview.errors.length > 0 && (
-						<ul className="transfer-issues text-sm">
-							{importPreview.errors.slice(0, 20).map((issue) => (
-								<li key={`${issue.rowNumber}-${issue.field}`}>
-									{t("transfer.issue", { ...issue })}
-								</li>
-							))}
-						</ul>
-					)}
-					<button
-						type="button"
-						onClick={handleImportConfirm}
-						disabled={importing || importPreview.accepted.length === 0}
-						className="btn btn-primary"
-					>
-						{importing
-							? t("transfer.importing")
-							: t("transfer.confirm", {
-									count: importPreview.accepted.length,
-								})}
-					</button>
-				</section>
+			{importDraft && (
+				<ImportPreview
+					draft={importDraft}
+					customers={customers}
+					busy={importing}
+					onChange={setImportDraft}
+					onLettersWrong={handleLettersWrong}
+					onImport={handleImportConfirm}
+					onCancel={() => setImportDraft(null)}
+				/>
 			)}
 
 			{lastResult && (

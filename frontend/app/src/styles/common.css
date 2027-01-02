@@ -432,11 +432,50 @@
 
 .transfer-preview {
 	border-left: 4px solid var(--color-primary);
+	/* A file can hold a long word without a space; it must not widen the page. */
+	overflow-wrap: anywhere;
 }
 
 .transfer-preview h2 {
 	margin: 0;
 	font-size: 1.15rem;
+}
+
+.transfer-preview h3 {
+	margin: var(--spacing-lg) 0 var(--spacing-sm);
+	font-size: 1rem;
+}
+
+.transfer-preview caption {
+	padding: var(--spacing-md);
+	text-align: left;
+}
+
+.transfer-question {
+	margin: var(--spacing-lg) 0;
+	padding: 0;
+	border: 0;
+}
+
+.transfer-answers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-sm) var(--spacing-xl);
+	margin: var(--spacing-md) 0;
+}
+
+.transfer-answers label {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-sm);
+	min-height: 2.75rem;
+	cursor: pointer;
+}
+
+.transfer-names {
+	margin: var(--spacing-md) 0;
+	padding-left: 1.25rem;
+	font-weight: 600;
 }
 
 .transfer-issues {

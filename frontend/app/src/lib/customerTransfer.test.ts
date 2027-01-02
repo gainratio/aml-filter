@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CustomerResponse } from "./api";
+import type { DateOrder } from "./calendarDate";
 import {
 	buildCustomerImportPreview,
-	type CustomerImportRow,
 	createCustomerExportFile,
 	customersToSpreadsheetRows,
-	parseCustomerImportRows,
 	readCustomerImportBuffer,
 	readCustomerImportFile,
 } from "./customerTransfer";
@@ -54,243 +53,310 @@ function customer(overrides: Partial<CustomerResponse> = {}): CustomerResponse {
 	};
 }
 
+/** What an import of a workbook with these rows would do. */
+async function importOf(
+	rows: ReadonlyArray<Record<string, string>>,
+	customers: ReadonlyArray<CustomerResponse> = [],
+) {
+	const xlsx = await import("xlsx");
+	const workbook = xlsx.utils.book_new();
+	const sheet = xlsx.utils.json_to_sheet([...rows]);
+	xlsx.utils.book_append_sheet(workbook, sheet, "Customers");
+	const bytes = xlsx.write(workbook, { bookType: "xlsx", type: "array" });
+	return buildCustomerImportPreview(
+		await readCustomerImportBuffer(bytes, "customers.xlsx"),
+		customers,
+	);
+}
+
+/** What an import of this CSV would do; `encoding` is how it was saved. */
+async function importOfCsv(
+	lines: ReadonlyArray<string>,
+	dateOrder: DateOrder | null = null,
+	encoding: "utf8" | "latin1" = "utf8",
+) {
+	const bytes = Uint8Array.from(Buffer.from(lines.join("\n"), encoding));
+	const sheet = await readCustomerImportBuffer(bytes.buffer, "customers.csv");
+	return buildCustomerImportPreview(sheet, [], dateOrder);
+}
+
 describe("customer transfer", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 		FakeTransferWorker.last = null;
 	});
-	it("normalizes headers and validates required fields deterministically", () => {
-		const result = parseCustomerImportRows([
+	it("understands the usual column titles and tidies the values", async () => {
+		const result = await importOf([
 			{
 				"Customer Reference": " ref-001 ",
-				Name: "Ada Lovelace",
+				"Full Name": "Ada Lovelace",
 				"Onboarded By": "alice",
 				"Country Code": "gb",
-				"Date of Birth": "12/10/1815",
+				"Date of Birth": "12/13/1815",
 			},
+			{ "Customer Reference": "ref-002", "Full Name": "Alias Person" },
 		]);
 
-		expect(result.errors).toEqual([]);
-		expect(result.rows).toEqual([
-			{
-				rowNumber: 2,
-				customer_reference: "ref-001",
-				name: "Ada Lovelace",
-				onboarded_by: "alice",
-				country: "GB",
-				dob: "1815-12-10",
-				id_documents: [],
-			},
-		]);
+		expect(result).toEqual({
+			accepted: [
+				{
+					rowNumber: 2,
+					customer_reference: "ref-001",
+					name: "Ada Lovelace",
+					onboarded_by: "alice",
+					country: "GB",
+					dob: "1815-12-13",
+					id_documents: [],
+				},
+				{
+					rowNumber: 3,
+					customer_reference: "ref-002",
+					name: "Alias Person",
+					onboarded_by: "local",
+					country: "",
+					dob: "",
+					id_documents: [],
+				},
+			],
+			duplicates: 0,
+			leftOut: [],
+			dateQuestion: null,
+			guessedNames: [],
+		});
 	});
 
-	it("reports invalid rows without dropping valid rows", () => {
-		const result = parseCustomerImportRows([
+	it("says what is wrong with a row and still reads the others", async () => {
+		const result = await importOf([
 			{ customer_reference: "OK-1", name: "Valid Customer" },
-			{ customer_reference: "", name: "", country: "US" },
-			{ customer_reference: "BAD-DATE", name: "Customer", dob: "tomorrow" },
-		]);
-
-		expect(result.rows).toHaveLength(1);
-		expect(result.rows[0]?.customer_reference).toBe("OK-1");
-		expect(result.errors).toEqual([
+			{ "Not A Customer Field": "value" },
+			{},
 			{
-				rowNumber: 3,
-				field: "customer_reference",
-				message: "Reference is required",
-			},
-			{ rowNumber: 3, field: "name", message: "Name is required" },
-			{
-				rowNumber: 4,
-				field: "dob",
-				message: "Date must be YYYY-MM-DD or MM/DD/YYYY",
-			},
-		]);
-	});
-
-	it("validates document JSON, dates, country codes, and field bounds", () => {
-		const result = parseCustomerImportRows([
-			{
-				customer_reference: "DOC-1",
-				name: "Documented",
-				dob: new Date("1980-01-02T00:00:00Z"),
-				id_documents: JSON.stringify([
-					{
-						doc_type: "PASSPORT",
-						number: "P-1",
-						issuing_country: "us",
-						expiry: "12/31/2030",
-					},
-				]),
-			},
-			{
-				customer_reference: "BAD-DOC",
-				name: "Bad Document",
+				customer_reference: "BAD-1",
+				name: "Tamsin Wexleyplume",
 				country: "USA",
 				dob: "1980-02-31",
 				id_documents: "{bad",
 			},
+			{ customer_reference: "R".repeat(121), name: "N".repeat(241) },
+			{ customer_reference: "LONG", name: "Long", country: "x".repeat(4_001) },
 		]);
 
-		expect(result.rows[0]).toMatchObject({
+		expect(result.accepted.map((row) => row.customer_reference)).toEqual([
+			"OK-1",
+		]);
+		expect(result.leftOut).toEqual([
+			{
+				rowNumber: 3,
+				name: "",
+				message: "The reference is missing. The name is missing.",
+			},
+			{
+				rowNumber: 5,
+				name: "Tamsin Wexleyplume",
+				message:
+					"“USA” is not a two-letter country code such as US. “1980-02-31” is not a date we can read. Write it like 1980-03-04. We can't read the documents in this row.",
+			},
+			{
+				rowNumber: 6,
+				name: `${"N".repeat(60)}…`,
+				message:
+					"The reference is longer than 120 characters. The name is longer than 240 characters.",
+			},
+			{
+				rowNumber: 7,
+				name: "Long",
+				message: `One cell in this row is longer than 4,000 characters. “${"x".repeat(60)}…” is not a two-letter country code such as US.`,
+			},
+		]);
+	});
+
+	it("reads the identity documents of a customer", async () => {
+		const documents = (items: unknown) => ({
 			customer_reference: "DOC-1",
-			dob: "1980-01-02",
-			id_documents: [
-				{
-					issuing_country: "US",
-					expiry: "2030-12-31",
-				},
+			name: "Documented",
+			id_documents: JSON.stringify(items),
+		});
+		const passport = { doc_type: "PASSPORT", number: "P-1" };
+		const { accepted, leftOut } = await importOf([
+			documents([
+				{ ...passport, issuing_country: "us", expiry: "12/31/2030" },
+				passport,
+			]),
+			documents([{ ...passport, number: "" }]),
+			documents([{ ...passport, issuing_country: "USA" }]),
+			documents([{ ...passport, expiry: "not-a-date" }]),
+			documents(["PASSPORT"]),
+			documents(passport),
+			documents(Array.from({ length: 21 }, () => passport)),
+		]);
+
+		expect(accepted.map((row) => row.id_documents)).toEqual([
+			[
+				{ ...passport, issuing_country: "US", expiry: "2030-12-31" },
+				{ ...passport, issuing_country: "", expiry: null },
 			],
-		});
-		expect(result.errors).toEqual(
-			expect.arrayContaining([
-				{
-					rowNumber: 3,
-					field: "country",
-					message: "Country must be an ISO2 code",
-				},
-				{
-					rowNumber: 3,
-					field: "dob",
-					message: "Date must be YYYY-MM-DD or MM/DD/YYYY",
-				},
-				{
-					rowNumber: 3,
-					field: "id_documents",
-					message: "Documents must be a JSON array",
-				},
-			]),
+		]);
+		expect(leftOut).toHaveLength(6);
+		expect(new Set(leftOut.map((row) => row.message))).toEqual(
+			new Set(["We can't read the documents in this row."]),
 		);
 	});
 
-	it("defaults optional values and rejects unknown required headers", () => {
-		const result = parseCustomerImportRows([
-			{ "Customer Reference": "ALIAS-1", "Full Name": "Alias Person" },
-			{ "Not A Customer Field": "value" },
-			{},
-		]);
-
-		expect(result.rows[0]).toMatchObject({
-			customer_reference: "ALIAS-1",
-			onboarded_by: "local",
-			country: "",
-			dob: "",
+	describe("letters", () => {
+		it("that had to be guessed are shown in a few names, to be confirmed", async () => {
+			const { accepted, guessedNames } = await importOfCsv(
+				[
+					"Reference,Name",
+					"R-1,Tamsin Wexleyplume",
+					"R-2,José García",
+					"R-3,Zoë Müller",
+				],
+				null,
+				"latin1",
+			);
+			expect(accepted.map((row) => row.name)).toEqual([
+				"Tamsin Wexleyplume",
+				"José García",
+				"Zoë Müller",
+			]);
+			expect(guessedNames).toEqual(["José García", "Zoë Müller"]);
 		});
-		expect(result.errors).toEqual([
-			{
-				rowNumber: 3,
-				field: "customer_reference",
-				message: "Reference is required",
-			},
-			{ rowNumber: 3, field: "name", message: "Name is required" },
-		]);
-	});
 
-	it("fails closed for malformed documents and bounded fields", () => {
-		const result = parseCustomerImportRows([
-			{
-				customer_reference: "R".repeat(121),
-				name: "N".repeat(241),
-				id_documents: JSON.stringify([
-					{
-						doc_type: "",
-						number: "",
-						issuing_country: "USA",
-						expiry: "not-a-date",
-					},
-				]),
-			},
-			{
-				customer_reference: "TOO-MANY-DOCS",
-				name: "Many Documents",
-				id_documents: JSON.stringify(
-					Array.from({ length: 21 }, () => ({
-						doc_type: "PASSPORT",
-						number: "P-1",
-					})),
-				),
-			},
-			{
-				customer_reference: "OBJECT-DOC",
-				name: "Object Document",
-				id_documents: JSON.stringify({ doc_type: "PASSPORT" }),
-			},
-		]);
+		it("that are certain, or not in a column we keep, raise no question", async () => {
+			const certain = await importOfCsv(["Reference,Name", "R-1,José García"]);
+			expect(certain.guessedNames).toEqual([]);
+			const elsewhere = await importOfCsv(
+				["Reference,Name,Street", "R-1,Tamsin Wexleyplume,Königstraße 5"],
+				null,
+				"latin1",
+			);
+			expect(elsewhere.guessedNames).toEqual([]);
+		});
 
-		expect(result.rows).toEqual([]);
-		expect(result.errors).toEqual(
-			expect.arrayContaining([
-				{
-					rowNumber: 2,
-					field: "customer_reference",
-					message: "Reference is too long",
-				},
-				{ rowNumber: 2, field: "name", message: "Name is too long" },
-				{
-					rowNumber: 2,
-					field: "id_documents",
-					message: "Documents must be a JSON array",
-				},
-				{
-					rowNumber: 3,
-					field: "id_documents",
-					message: "Documents must be a JSON array",
-				},
-				{
-					rowNumber: 4,
-					field: "id_documents",
-					message: "Documents must be a JSON array",
-				},
-			]),
+		it.each([
+			[
+				"IvÃ¡n Ã‰lanvoix",
+				"The letters in this name were mixed up before the file got here. It should read Iván Élanvoix.",
+			],
+			[
+				"???????? ????",
+				"This name has a question mark or an unreadable sign where a letter should be.",
+			],
+		])(
+			"that were damaged before keep %s out, by name",
+			async (name, reason) => {
+				const { accepted, leftOut } = await importOfCsv([
+					"Reference,Name",
+					"R-1,Tamsin Wexleyplume",
+					`R-2,${name}`,
+				]);
+				expect(accepted.map((row) => row.name)).toEqual(["Tamsin Wexleyplume"]);
+				expect(leftOut).toEqual([
+					{ rowNumber: 3, name, message: expect.stringContaining(reason) },
+				]);
+			},
 		);
 	});
 
-	it("skips duplicate references within the file and existing customers", () => {
-		const rows: CustomerImportRow[] = [
-			{
-				rowNumber: 2,
-				customer_reference: "NEW-1",
-				name: "New One",
-				onboarded_by: "local",
-				country: "US",
-				dob: "",
-				id_documents: [],
-			},
-			{
-				rowNumber: 3,
-				customer_reference: "ref-001",
-				name: "Duplicate",
-				onboarded_by: "local",
-				country: "US",
-				dob: "",
-				id_documents: [],
-			},
-			{
-				rowNumber: 4,
-				customer_reference: "NEW-1",
-				name: "Duplicate In File",
-				onboarded_by: "local",
-				country: "US",
-				dob: "",
-				id_documents: [],
-			},
+	it("refuses a reference whose digits the spreadsheet threw away", async () => {
+		const { accepted, leftOut } = await importOfCsv([
+			"Reference,Name",
+			"1.23457E+11,Tamsin Wexleyplume",
+			"1e5,Zoë Müller",
+		]);
+		expect(accepted.map((row) => row.customer_reference)).toEqual(["1e5"]);
+		expect(leftOut[0]?.message).toBe(
+			"The spreadsheet shortened this reference to 1.23457E+11, so its digits are lost. Format the column as text, enter the reference again and save the file.",
+		);
+	});
+
+	describe("birth dates", () => {
+		const dated = (...dates: string[]) => [
+			"Reference,Name,Date of Birth",
+			...dates.map((date, n) => `R-${n + 1},Customer ${n + 1},${date}`),
 		];
 
-		const preview = buildCustomerImportPreview(rows, ["REF-001"]);
+		it("that can mean two different days are asked about, not guessed", async () => {
+			const lines = dated("1980-03-04", "04/03/1980", "5/6/90");
+			const question = {
+				text: "04/03/1980",
+				dayFirst: "1980-03-04",
+				monthFirst: "1980-04-03",
+			};
+			expect(await importOfCsv(lines)).toEqual({
+				accepted: [],
+				duplicates: 0,
+				leftOut: [],
+				dateQuestion: question,
+				guessedNames: [],
+			});
 
-		expect(preview.accepted).toEqual([rows[0]]);
-		expect(preview.duplicates).toEqual([
-			{
-				rowNumber: 3,
-				customer_reference: "ref-001",
-				reason: "Already onboarded",
-			},
-			{
-				rowNumber: 4,
-				customer_reference: "NEW-1",
-				reason: "Duplicate in file",
-			},
-		]);
+			const answered = await importOfCsv(lines, "dayFirst");
+			expect(answered.accepted.map((row) => row.dob)).toEqual([
+				"1980-03-04",
+				"1980-03-04",
+				"1990-06-05",
+			]);
+			expect(answered.dateQuestion).toEqual(question);
+		});
+
+		it("need no question when another date in the column settles the order", async () => {
+			const { accepted, dateQuestion } = await importOfCsv(
+				dated("04/03/1980", "13/03/1980"),
+			);
+			expect(dateQuestion).toBeNull();
+			expect(accepted.map((row) => row.dob)).toEqual([
+				"1980-03-04",
+				"1980-03-13",
+			]);
+		});
+	});
+
+	describe("a reference that is already taken", () => {
+		const ada = customer({ customer_reference: "REF-1", name: "Ada Lovelace" });
+
+		it("is only counted when it is the same customer again", async () => {
+			const { accepted, duplicates, leftOut } = await importOf(
+				[
+					{ Reference: "NEW-1", Name: "New One" },
+					{ Reference: "ref-1", Name: "ADA LOVELACE" },
+					{ Reference: "NEW-1", Name: "New One" },
+				],
+				[ada],
+			);
+			expect(accepted.map((row) => row.customer_reference)).toEqual(["NEW-1"]);
+			expect(duplicates).toBe(2);
+			expect(leftOut).toEqual([]);
+		});
+
+		it("leaves somebody else out by name, never in silence", async () => {
+			const { accepted, duplicates, leftOut } = await importOf(
+				[
+					{ Reference: "REF-1", Name: "Boris Vymyshlyenny" },
+					{ Reference: "00123", Name: "Tamsin Wexleyplume" },
+					{ Reference: "123", Name: "Zoë Müller" },
+					{ Reference: "123", Name: "Zoe Muller" },
+				],
+				[ada],
+			);
+			expect(accepted.map((row) => row.customer_reference)).toEqual([
+				"00123",
+				"123",
+			]);
+			expect(duplicates).toBe(0);
+			expect(leftOut).toEqual([
+				{
+					rowNumber: 2,
+					name: "Boris Vymyshlyenny",
+					message: "The reference REF-1 already belongs to Ada Lovelace.",
+				},
+				{
+					rowNumber: 5,
+					name: "Zoe Muller",
+					message: "The reference 123 already belongs to Zoë Müller.",
+				},
+			]);
+		});
 	});
 
 	it("exports a stable, re-importable row shape and escapes formula cells", () => {
@@ -321,17 +387,21 @@ describe("customer transfer", () => {
 	});
 
 	it("round-trips an XLSX export through the same bounded importer", async () => {
-		const blob = await createCustomerExportFile([customer()]);
-		const file = Object.assign(blob, { name: "customers.xlsx" });
-		const result = await readCustomerImportFile(file);
-
-		expect(result.errors).toEqual([]);
-		expect(result.rows[0]).toMatchObject({
-			customer_reference: "REF-001",
-			name: "Ada Lovelace",
+		const exported = {
+			customer_reference: "-00123",
+			name: "+Žofie Křížkovská",
 			country: "GB",
 			dob: "1815-12-10",
-		});
+		};
+		const blob = await createCustomerExportFile([customer(exported)]);
+		const file = Object.assign(blob, { name: "customers.xlsx" });
+		const { accepted, leftOut } = buildCustomerImportPreview(
+			await readCustomerImportFile(file),
+			[],
+		);
+
+		expect(leftOut).toEqual([]);
+		expect(accepted).toEqual([expect.objectContaining(exported)]);
 	});
 
 	it("reads legacy XLS bytes and rejects unsupported macro extensions", async () => {
@@ -344,13 +414,13 @@ describe("customer transfer", () => {
 		const bytes = xlsx.write(workbook, { bookType: "xls", type: "array" });
 		const result = await readCustomerImportBuffer(bytes, "customers.xls");
 
-		expect(result.rows[0]?.customer_reference).toBe("XLS-1");
+		expect(result.rows[0]?.cells.customer_reference).toBe("XLS-1");
 		await expect(
 			readCustomerImportBuffer(bytes, "customers.xlsm"),
 		).rejects.toThrow(/Macro-enabled/);
 	});
 
-	it("rejects multi-sheet workbooks and binary CSV files", async () => {
+	it("rejects multi-sheet workbooks and CSV files that are not text", async () => {
 		const xlsx = await import("xlsx");
 		const workbook = xlsx.utils.book_new();
 		xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet([]), "One");
@@ -364,7 +434,7 @@ describe("customer transfer", () => {
 				new TextEncoder().encode("a\0b").buffer,
 				"customers.csv",
 			),
-		).rejects.toThrow(/binary data/);
+		).rejects.toThrow(/can't read the letters in this file/);
 	});
 
 	it("fails closed before parsing an oversized input", async () => {
@@ -420,8 +490,9 @@ describe("customer transfer", () => {
 		);
 		const success = readCustomerImportFile(file);
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		FakeTransferWorker.last?.emit("message", { rows: [], errors: [] });
-		await expect(success).resolves.toEqual({ rows: [], errors: [] });
+		const nothing = { rows: [], lettersGuessed: false };
+		FakeTransferWorker.last?.emit("message", nothing);
+		await expect(success).resolves.toEqual(nothing);
 
 		const parserError = readCustomerImportFile(file);
 		await new Promise((resolve) => setTimeout(resolve, 0));

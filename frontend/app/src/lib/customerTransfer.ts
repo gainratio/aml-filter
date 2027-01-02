@@ -1,11 +1,32 @@
 import type { CustomerResponse, IdDocument } from "./api";
+import {
+	type DateOrder,
+	dateOrderOf,
+	firstUnclearDate,
+	readDate,
+	type UnclearDate,
+	withFullYear,
+} from "./calendarDate";
+import {
+	hasLostLetter,
+	namesThatShowTheLetters,
+	rereadName,
+} from "./misreadName";
+import {
+	readSpreadsheet,
+	type SheetRow,
+	type SheetText,
+	type SpreadsheetKind,
+} from "./spreadsheetText";
 
 const CUSTOMER_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
-const CUSTOMER_IMPORT_MAX_ROWS = 5_000;
 const MAX_CELL_CHARS = 4_000;
+const MAX_REFERENCE_CHARS = 120;
+const MAX_NAME_CHARS = 240;
 const MAX_DOCUMENTS = 20;
 const MAX_DOCUMENT_JSON_CHARS = 20_000;
-const MAX_COLUMNS = 64;
+/** As much of a cell as a message quotes: enough to find it again in the file. */
+const MAX_QUOTED_CHARS = 60;
 
 export interface CustomerImportRow {
 	readonly rowNumber: number;
@@ -17,26 +38,23 @@ export interface CustomerImportRow {
 	readonly id_documents: ReadonlyArray<IdDocument>;
 }
 
+/** A row that stays out of the import, and why, in words for the person. */
 export interface CustomerImportError {
 	readonly rowNumber: number;
-	readonly field: string;
+	readonly name: string;
 	readonly message: string;
 }
 
-export interface CustomerImportDuplicate {
-	readonly rowNumber: number;
-	readonly customer_reference: string;
-	readonly reason: "Already onboarded" | "Duplicate in file";
-}
-
-export interface CustomerImportParseResult {
-	readonly rows: ReadonlyArray<CustomerImportRow>;
-	readonly errors: ReadonlyArray<CustomerImportError>;
-}
-
+/** What an import would do, for a person to see before anything is saved. */
 export interface CustomerImportPreview {
 	readonly accepted: ReadonlyArray<CustomerImportRow>;
-	readonly duplicates: ReadonlyArray<CustomerImportDuplicate>;
+	/** Rows with the reference and the name of a customer who is already there. */
+	readonly duplicates: number;
+	readonly leftOut: ReadonlyArray<CustomerImportError>;
+	/** Set when only a person can say in which order the dates are written. */
+	readonly dateQuestion: UnclearDate | null;
+	/** A few names to confirm when the letters had to be guessed, or else none. */
+	readonly guessedNames: ReadonlyArray<string>;
 }
 
 export interface CustomerSpreadsheetRow {
@@ -52,11 +70,10 @@ export interface CustomerSpreadsheetRow {
 	readonly updated_at: string;
 }
 
-const HEADER_ALIASES: Record<
-	string,
-	keyof Omit<CustomerImportRow, "rowNumber">
-> = {
-	customer_reference: "customer_reference",
+type Field = Exclude<keyof CustomerImportRow, "rowNumber">;
+type Fields = Readonly<Record<Field, string>>;
+
+const HEADER_ALIASES: Readonly<Record<string, Field>> = {
 	customerreference: "customer_reference",
 	reference: "customer_reference",
 	customerref: "customer_reference",
@@ -74,59 +91,37 @@ const HEADER_ALIASES: Record<
 	documents: "id_documents",
 };
 
-const REQUIRED_FIELDS = ["customer_reference", "name"] as const;
+/** What Excel writes when a cell was too narrow for the number: 1.23457E+11. */
+const SHORTENED_NUMBER = /^\d(?:\.\d+)?E\+\d+$/;
 
 function canonicalHeader(header: string): string {
-	return header
-		.replace(/^\uFEFF/, "")
-		.toLowerCase()
-		.replace(/[^a-z0-9]/g, "");
+	return header.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function canonicalField(
-	header: string,
-): keyof Omit<CustomerImportRow, "rowNumber"> | null {
-	return HEADER_ALIASES[canonicalHeader(header)] ?? null;
+function fieldsOf(cells: SheetRow["cells"]): Fields {
+	const fields: Record<Field, string> = {
+		customer_reference: "",
+		name: "",
+		onboarded_by: "",
+		country: "",
+		dob: "",
+		id_documents: "",
+	};
+	for (const [title, value] of Object.entries(cells)) {
+		const field = HEADER_ALIASES[canonicalHeader(title)];
+		if (field !== undefined) fields[field] = withoutSafetyMark(value).trim();
+	}
+	return { ...fields, dob: withFullYear(fields.dob) };
 }
 
 function text(value: unknown): string {
 	return value === null || value === undefined ? "" : String(value).trim();
 }
 
-function validDate(year: number, month: number, day: number): boolean {
-	const date = new Date(Date.UTC(year, month - 1, day));
-	return (
-		date.getUTCFullYear() === year &&
-		date.getUTCMonth() === month - 1 &&
-		date.getUTCDate() === day
-	);
-}
-
-function normalizeDate(value: unknown): string {
-	if (value instanceof Date && !Number.isNaN(value.getTime())) {
-		return `${value.getUTCFullYear().toString().padStart(4, "0")}-${(value.getUTCMonth() + 1).toString().padStart(2, "0")}-${value.getUTCDate().toString().padStart(2, "0")}`;
-	}
-	const raw = text(value);
-	const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-	const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
-	if (iso && validDate(Number(iso[1]), Number(iso[2]), Number(iso[3])))
-		return raw;
-	if (us) {
-		const [, month, day, year] = us;
-		if (
-			month !== undefined &&
-			day !== undefined &&
-			year !== undefined &&
-			validDate(Number(year), Number(month), Number(day))
-		) {
-			return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-		}
-	}
-	return "";
-}
-
-function parseDocuments(value: unknown): ReadonlyArray<IdDocument> | null {
-	const raw = text(value);
+function parseDocuments(
+	raw: string,
+	dateOrder: DateOrder | null,
+): ReadonlyArray<IdDocument> | null {
 	if (!raw) return [];
 	if (raw.length > MAX_DOCUMENT_JSON_CHARS) return null;
 	try {
@@ -149,142 +144,162 @@ function parseDocuments(value: unknown): ReadonlyArray<IdDocument> | null {
 				(country && !/^[A-Z]{2}$/.test(country))
 			)
 				throw new Error("invalid document");
-			const expiry = expiryValue ? normalizeDate(expiryValue) : "";
+			const expiry = expiryValue ? readDate(expiryValue, dateOrder) : null;
 			if (expiryValue && !expiry) throw new Error("invalid document");
-			return {
-				doc_type: docType,
-				number,
-				issuing_country: country,
-				expiry: expiry || null,
-			};
+			return { doc_type: docType, number, issuing_country: country, expiry };
 		});
 	} catch {
 		return null;
 	}
 }
 
-function normalizeRecord(
-	raw: Record<string, unknown>,
-	rowNumber: number,
-): { row: CustomerImportRow | null; errors: CustomerImportError[] } {
-	const fields: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(raw)) {
-		const field = canonicalField(key);
-		if (field !== null) fields[field] = value;
-	}
-	const errors: CustomerImportError[] = [];
-	for (const [field, value] of Object.entries(fields)) {
-		if (text(value).length > MAX_CELL_CHARS)
-			errors.push({
-				rowNumber,
-				field,
-				message: "Cell exceeds the 4,000-character limit",
-			});
-	}
-	for (const field of REQUIRED_FIELDS) {
-		if (!text(fields[field]))
-			errors.push({
-				rowNumber,
-				field,
-				message:
-					field === "name" ? "Name is required" : "Reference is required",
-			});
-	}
-	const reference = text(fields.customer_reference);
-	const name = text(fields.name);
-	if (reference.length > 120)
-		errors.push({
-			rowNumber,
-			field: "customer_reference",
-			message: "Reference is too long",
-		});
-	if (name.length > 240)
-		errors.push({ rowNumber, field: "name", message: "Name is too long" });
-	const country = text(fields.country).toUpperCase();
-	if (country && !/^[A-Z]{2}$/.test(country))
-		errors.push({
-			rowNumber,
-			field: "country",
-			message: "Country must be an ISO2 code",
-		});
-	const dobValue = text(fields.dob);
-	const dob = normalizeDate(fields.dob);
-	if (dobValue && !dob)
-		errors.push({
-			rowNumber,
-			field: "dob",
-			message: "Date must be YYYY-MM-DD or MM/DD/YYYY",
-		});
-	const documents = parseDocuments(fields.id_documents);
-	if (documents === null)
-		errors.push({
-			rowNumber,
-			field: "id_documents",
-			message: "Documents must be a JSON array",
-		});
-	if (errors.length > 0) return { row: null, errors };
-	return {
-		row: {
-			rowNumber,
-			customer_reference: reference,
-			name,
-			onboarded_by: text(fields.onboarded_by) || "local",
-			country,
-			dob,
-			id_documents: documents ?? [],
-		},
-		errors,
-	};
+function excerpt(value: string): string {
+	return value.length > MAX_QUOTED_CHARS
+		? `${value.slice(0, MAX_QUOTED_CHARS)}…`
+		: value;
 }
 
-export function parseCustomerImportRows(
-	rawRows: ReadonlyArray<Record<string, unknown>>,
-): CustomerImportParseResult {
-	const rows: CustomerImportRow[] = [];
-	const errors: CustomerImportError[] = [];
-	for (let index = 0; index < rawRows.length; index += 1) {
-		const raw = rawRows[index];
-		if (raw === undefined || Object.values(raw).every((value) => !text(value)))
-			continue;
-		const result = normalizeRecord(raw, index + 2);
-		if (result.row !== null) rows.push(result.row);
-		errors.push(...result.errors);
+/** What is wrong with the fields of a row, one sentence each. */
+function problemsIn(fields: Fields, dateOrder: DateOrder | null): string[] {
+	const { customer_reference: reference, name, country, dob } = fields;
+	const original = rereadName(name);
+	const checks: ReadonlyArray<readonly [wrong: boolean, sentence: string]> = [
+		[
+			Object.values(fields).some((value) => value.length > MAX_CELL_CHARS),
+			`One cell in this row is longer than ${MAX_CELL_CHARS.toLocaleString("en-US")} characters.`,
+		],
+		[reference === "", "The reference is missing."],
+		[
+			reference.length > MAX_REFERENCE_CHARS,
+			`The reference is longer than ${MAX_REFERENCE_CHARS} characters.`,
+		],
+		[
+			SHORTENED_NUMBER.test(reference),
+			`The spreadsheet shortened this reference to ${reference}, so its digits are lost. Format the column as text, enter the reference again and save the file.`,
+		],
+		[name === "", "The name is missing."],
+		[
+			name.length > MAX_NAME_CHARS,
+			`The name is longer than ${MAX_NAME_CHARS} characters.`,
+		],
+		[
+			original !== null,
+			`The letters in this name were mixed up before the file got here. It should read ${original}. Correct the name in the file, or add this customer by hand.`,
+		],
+		[
+			original === null && hasLostLetter(name),
+			"This name has a question mark or an unreadable sign where a letter should be. Correct the name in the file, or add this customer by hand.",
+		],
+		[
+			country !== "" && !/^[A-Z]{2}$/i.test(country),
+			`“${excerpt(country)}” is not a two-letter country code such as US.`,
+		],
+		[
+			dob !== "" && readDate(dob, dateOrder) === null,
+			`“${excerpt(dob)}” is not a date we can read. Write it like 1980-03-04.`,
+		],
+	];
+	return checks.flatMap(([wrong, sentence]) => (wrong ? [sentence] : []));
+}
+
+function readRow(
+	rowNumber: number,
+	fields: Fields,
+	dateOrder: DateOrder | null,
+): CustomerImportRow | CustomerImportError {
+	const { customer_reference, name, country, dob, onboarded_by } = fields;
+	const problems = problemsIn(fields, dateOrder);
+	const id_documents = parseDocuments(fields.id_documents, dateOrder);
+	if (id_documents === null || problems.length > 0) {
+		if (id_documents === null)
+			problems.push("We can't read the documents in this row.");
+		return { rowNumber, name: excerpt(name), message: problems.join(" ") };
 	}
-	return { rows, errors };
+	return {
+		rowNumber,
+		customer_reference,
+		name,
+		onboarded_by: onboarded_by || "local",
+		country: country.toUpperCase(),
+		dob: readDate(dob, dateOrder) ?? "",
+		id_documents,
+	};
 }
 
 function referenceKey(reference: string): string {
 	return reference.trim().toUpperCase();
 }
 
-export function buildCustomerImportPreview(
-	rows: ReadonlyArray<CustomerImportRow>,
-	existingReferences: ReadonlyArray<string>,
-): CustomerImportPreview {
-	const existing = new Set(existingReferences.map(referenceKey));
-	const seen = new Set<string>();
+/** The same name, whatever its capitals. */
+function isSameName(one: string, other: string): boolean {
+	return one.localeCompare(other, undefined, { sensitivity: "accent" }) === 0;
+}
+
+type Holder = Pick<CustomerResponse, "customer_reference" | "name">;
+
+/**
+ * Which rows come in. A reference belongs to one customer only, so a row that
+ * gives it to somebody else is left out by name and never dropped in silence.
+ */
+function sortedOut(
+	rows: ReadonlyArray<CustomerImportRow | CustomerImportError>,
+	customers: ReadonlyArray<Holder>,
+): Pick<CustomerImportPreview, "accepted" | "duplicates" | "leftOut"> {
+	const holders = new Map(
+		customers.map((c) => [referenceKey(c.customer_reference), c.name]),
+	);
 	const accepted: CustomerImportRow[] = [];
-	const duplicates: CustomerImportDuplicate[] = [];
+	const leftOut: CustomerImportError[] = [];
 	for (const row of rows) {
-		const key = referenceKey(row.customer_reference);
-		if (existing.has(key))
-			duplicates.push({
-				rowNumber: row.rowNumber,
-				customer_reference: row.customer_reference,
-				reason: "Already onboarded",
-			});
-		else if (seen.has(key))
-			duplicates.push({
-				rowNumber: row.rowNumber,
-				customer_reference: row.customer_reference,
-				reason: "Duplicate in file",
-			});
-		else {
-			seen.add(key);
+		if ("message" in row) {
+			leftOut.push(row);
+			continue;
+		}
+		const { rowNumber, name, customer_reference: reference } = row;
+		const holder = holders.get(referenceKey(reference));
+		if (holder === undefined) {
+			holders.set(referenceKey(reference), name);
 			accepted.push(row);
+		} else if (!isSameName(holder, name)) {
+			const message = `The reference ${reference} already belongs to ${holder}.`;
+			leftOut.push({ rowNumber, name, message });
 		}
 	}
-	return { accepted, duplicates };
+	const duplicates = rows.length - accepted.length - leftOut.length;
+	return { accepted, duplicates, leftOut };
+}
+
+/**
+ * What an import of this file would do. When its dates can be read two ways and
+ * nothing in it says which, no row comes in until a person has chosen an order.
+ */
+export function buildCustomerImportPreview(
+	sheet: SheetText,
+	customers: ReadonlyArray<Holder>,
+	chosenOrder: DateOrder | null = null,
+): CustomerImportPreview {
+	const found = sheet.rows.map(({ rowNumber, cells }) => ({
+		rowNumber,
+		fields: fieldsOf(cells),
+	}));
+	const dates = found.map(({ fields }) => fields.dob);
+	const provenOrder = dateOrderOf(dates);
+	const dateQuestion = provenOrder === null ? firstUnclearDate(dates) : null;
+	const dateOrder = provenOrder ?? chosenOrder;
+	const readable = dateQuestion === null || dateOrder !== null ? found : [];
+	const rows = readable.map(({ rowNumber, fields }) =>
+		readRow(rowNumber, fields, dateOrder),
+	);
+	const texts = found.flatMap(({ fields }) => Object.values(fields));
+	const guessedNames = sheet.lettersGuessed
+		? namesThatShowTheLetters(texts).map(excerpt)
+		: [];
+	return { ...sortedOut(rows, customers), dateQuestion, guessedNames };
+}
+
+/** Undoes `spreadsheetSafe`, so that an exported file can be imported again. */
+function withoutSafetyMark(value: string): string {
+	return value.replace(/^'(?=[=+\-@\t\r])/, "");
 }
 
 function spreadsheetSafe(value: string): string {
@@ -308,15 +323,11 @@ export function customersToSpreadsheetRows(
 	}));
 }
 
-function fileExtension(fileName: string): string {
-	return fileName.toLowerCase().split(".").pop() ?? "";
-}
-
-function assertSupportedFile(fileName: string, bytes: ArrayBuffer): void {
-	const extension = fileExtension(fileName);
+function supportedKind(fileName: string, bytes: ArrayBuffer): SpreadsheetKind {
+	const extension = fileName.toLowerCase().split(".").pop() ?? "";
 	if (["xlsm", "xlsb", "xlam"].includes(extension))
 		throw new Error("Macro-enabled workbooks are not supported");
-	if (!["csv", "xls", "xlsx"].includes(extension))
+	if (extension !== "csv" && extension !== "xls" && extension !== "xlsx")
 		throw new Error("Use a .csv, .xls, or .xlsx file");
 	const signature = new Uint8Array(bytes.slice(0, 8));
 	const isZip = signature[0] === 0x50 && signature[1] === 0x4b;
@@ -329,53 +340,21 @@ function assertSupportedFile(fileName: string, bytes: ArrayBuffer): void {
 		throw new Error("The XLSX file signature is invalid");
 	if (extension === "xls" && !isOle)
 		throw new Error("The XLS file signature is invalid");
-	if (extension === "csv" && new Uint8Array(bytes).includes(0))
-		throw new Error("The CSV file contains binary data");
+	return extension;
 }
 
 export async function readCustomerImportBuffer(
 	buffer: ArrayBuffer,
 	fileName = "customers.xlsx",
-): Promise<CustomerImportParseResult> {
+): Promise<SheetText> {
 	if (buffer.byteLength > CUSTOMER_IMPORT_MAX_BYTES)
 		throw new Error("File is larger than the 10 MB safety limit");
-	assertSupportedFile(fileName, buffer);
-	const xlsx = await import("xlsx");
-	const workbook = xlsx.read(buffer, {
-		type: "array",
-		dense: true,
-		cellDates: true,
-		cellFormula: false,
-		cellHTML: false,
-		cellNF: false,
-		cellStyles: false,
-		bookVBA: false,
-		WTF: true,
-		UTC: true,
-		sheetRows: CUSTOMER_IMPORT_MAX_ROWS + 2,
-	});
-	if (workbook.SheetNames.length === 0)
-		throw new Error("Workbook has no worksheets");
-	if (workbook.SheetNames.length > 1)
-		throw new Error("Use a workbook with one worksheet");
-	const sheet = workbook.Sheets[workbook.SheetNames[0] as string];
-	if (!sheet) throw new Error("Workbook worksheet is unreadable");
-	const rows = xlsx.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-		defval: "",
-		raw: true,
-	});
-	if (rows.length > CUSTOMER_IMPORT_MAX_ROWS)
-		throw new Error(
-			`Workbook exceeds the ${CUSTOMER_IMPORT_MAX_ROWS.toLocaleString()}-row safety limit`,
-		);
-	if (Object.keys(rows[0] ?? {}).length > MAX_COLUMNS)
-		throw new Error("Workbook exceeds the 64-column safety limit");
-	return parseCustomerImportRows(rows);
+	return readSpreadsheet(buffer, supportedKind(fileName, buffer));
 }
 
 export async function readCustomerImportFile(
 	file: Blob & { readonly name?: string },
-): Promise<CustomerImportParseResult> {
+): Promise<SheetText> {
 	if (file.size > CUSTOMER_IMPORT_MAX_BYTES)
 		throw new Error("File is larger than the 10 MB safety limit");
 	const fileName = file.name ?? "customers.xlsx";
@@ -404,7 +383,7 @@ export async function readCustomerImportFile(
 		}, 30_000);
 		worker.addEventListener(
 			"message",
-			(event: MessageEvent<CustomerImportParseResult | { error: string }>) => {
+			(event: MessageEvent<SheetText | { error: string }>) => {
 				finish(() => {
 					if ("error" in event.data) reject(new Error(event.data.error));
 					else resolve(event.data);

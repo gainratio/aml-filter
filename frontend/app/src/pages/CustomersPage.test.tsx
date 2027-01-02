@@ -603,7 +603,8 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 			await screen.findByRole("button", { name: /import 1 customer/i }),
 		);
 
-		const cell = await screen.findByText("CSV-1");
+		await screen.findByText(/^Imported 1 customer/);
+		const cell = screen.getByText("CSV-1");
 		const row = cell.closest("tr");
 		if (!row) throw new Error("row not found");
 		expect(
