@@ -36,8 +36,9 @@
 		"result": {
 			"title": "Import finished",
 			"dismiss": "Dismiss",
-			"checked_one": "{{count}} customer is saved and checked. The results are in the table below.",
-			"checked_other": "{{count}} customers are saved and checked. The results are in the table below.",
+			"checked_one": "{{count}} customer is saved and checked.",
+			"checked_other": "{{count}} customers are saved and checked.",
+			"inTable": "The results are in the table below.",
 			"notChecked_one": "{{count}} customer is saved, but not checked yet.",
 			"notChecked_other": "{{count}} customers are saved, but not checked yet.",
 			"duplicates_one": "{{count}} duplicate was skipped.",

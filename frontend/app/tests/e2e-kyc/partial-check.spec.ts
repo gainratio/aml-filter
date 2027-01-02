@@ -247,6 +247,28 @@ test("with every list turned off, settings and a new customer both say so", asyn
 	await expect(row.locator(".badge-success")).toHaveCount(0);
 });
 
+test("an import on a phone names the lists that were not searched", async ({
+	page,
+}) => {
+	const errors = collectErrors(page);
+	await onADayWithFreshLists(page);
+	await page.goto("/customers");
+	await startReviewing(page);
+	await page.getByLabel("Customer spreadsheet").setInputFiles({
+		name: "customers.csv",
+		mimeType: "text/csv",
+		buffer: Buffer.from(`Reference,Name\n${REFERENCE},${NOBODY}`),
+	});
+	await page.getByRole("button", { name: "Import 1 customer" }).click();
+
+	const result = page.getByRole("region", { name: "Import finished" });
+	await expect(result.getByRole("status")).toHaveText(
+		`1 customer is saved and checked. ${NOT_SEARCHED} The results are in the table below.`,
+		{ timeout: FIRST_CHECK_MS },
+	);
+	expect(errors).toEqual([]);
+});
+
 test("a customer checked against one list reads that way, and keeps the alerts of lists that are turned off later", async ({
 	page,
 }) => {

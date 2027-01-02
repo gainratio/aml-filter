@@ -3,15 +3,17 @@
 // The importer is the real one; only the customer database is mocked.
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomerResponse } from "../lib/api";
 import { apiClient } from "../lib/api";
 import { openCustomerFile } from "../lib/customerFile";
 import { ImportsProvider } from "../lib/imports";
 import { saveFile } from "../lib/saveFile";
 import { importedCustomer } from "../test/customers";
-import { publishedLists } from "../test/lists";
+import { publishedList, publishedLists, stampOf } from "../test/lists";
 import { CustomersPage } from "./CustomersPage";
+
+const TODAY = "2027-01-01";
 
 /** The stamp of the lists that are loaded; empty when all are switched off. */
 const device = vi.hoisted(() => ({ lists: "" }));
@@ -28,7 +30,7 @@ vi.mock("../lib/workstation", () => ({
 	workstation: vi.fn(async () => ({
 		watchlistVersion: () => device.lists,
 		engineBoot: async () => undefined,
-		catalogLists: async () => publishedLists("2027-01-01"),
+		catalogLists: async () => publishedLists(TODAY),
 		reachedWebsite: () => true,
 	})),
 }));
@@ -44,12 +46,17 @@ const TAMSIN = importedCustomer({
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	device.lists = "wl-v1";
+	vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T18:00:00Z`) });
+	device.lists = stampOf(publishedLists(TODAY));
 	mockClient.listReviewMatches.mockResolvedValue([]);
 	mockClient.importCustomers.mockResolvedValue({
 		customers: [],
 		screening: { customersScanned: 1, newHits: 0, clearedHits: 0 },
 	});
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function renderPage(...customers: CustomerResponse[]) {
@@ -495,13 +502,25 @@ describe("the result of an import", () => {
 		);
 	});
 
+	it("names the lists that the check left out, as it does on a phone", async () => {
+		device.lists = stampOf([publishedList("OFAC_SDN", TODAY)]);
+		await renderPage();
+		await importFile(["Reference,Name", "1,Zoë Müller"], "Import 1 customer");
+
+		const line = within(await result()).getByRole("status");
+		expect(line).toHaveTextContent(
+			/^1 customer is saved and checked\. The UN, EU and UK lists were not searched\. The results are in the table below\.$/,
+		);
+		expect(line).toHaveClass("alert-warning");
+	});
+
 	it("never says checked when every list is switched off", async () => {
 		device.lists = "";
 		await renderPage();
 		await importFile(["Reference,Name", "1,Zoë Müller"], "Import 1 customer");
 
 		expect(within(await result()).getByRole("status")).toHaveTextContent(
-			/^1 customer is saved, but not checked yet\.$/,
+			/^1 customer is saved, but not checked yet\. No list was searched\.$/,
 		);
 	});
 

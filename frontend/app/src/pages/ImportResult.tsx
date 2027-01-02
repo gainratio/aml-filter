@@ -3,26 +3,35 @@
  * a file, so that nobody takes them for checked.
  */
 import { useTranslation } from "react-i18next";
+import { coverageSentences } from "../lib/coverageText";
+import type { ListsInUse } from "../lib/customerScreening";
 import type { FinishedImport } from "../lib/imports";
+import { checkCoverage } from "../lib/listCoverage";
 import { ImportPanel, LeftOutRows } from "./ImportPanel";
 
 interface ImportResultProps {
 	readonly finished: FinishedImport;
-	/** False when the check found no list to go through: all are switched off. */
-	readonly hasLists: boolean;
+	/** What customers are checked against now. */
+	readonly lists: ListsInUse;
 	readonly onSaveLeftOut: () => void;
 	readonly onDismiss: () => void;
 }
 
 export function ImportResult({
 	finished: { fileName, plan, isChecked },
-	hasLists,
+	lists,
 	onSaveLeftOut,
 	onDismiss,
 }: ImportResultProps) {
 	const { t } = useTranslation("customers");
 	const { accepted, duplicates, leftOut } = plan;
-	const saved = isChecked && hasLists ? "checked" : "notChecked";
+	const isSearched = isChecked && lists.version !== "";
+	// The lists are not read yet for a moment after a look at another page.
+	const gaps =
+		isChecked && lists.version !== null
+			? coverageSentences(checkCoverage(lists.version, lists.catalog), t)
+			: [];
+	const saved = isSearched ? "checked" : "notChecked";
 	return (
 		<ImportPanel
 			title={t("transfer.result.title")}
@@ -31,12 +40,19 @@ export function ImportResult({
 			onClose={onDismiss}
 		>
 			<p
-				className={saved === "checked" ? undefined : "alert alert-warning"}
+				className={
+					isSearched && gaps.length === 0 ? undefined : "alert alert-warning"
+				}
 				role="status"
 			>
-				{t(`transfer.result.${saved}`, { count: accepted.length })}
-				{duplicates > 0 &&
-					` ${t("transfer.result.duplicates", { count: duplicates })}`}
+				{[
+					t(`transfer.result.${saved}`, { count: accepted.length }),
+					...gaps,
+					...(isSearched ? [t("transfer.result.inTable")] : []),
+					...(duplicates > 0
+						? [t("transfer.result.duplicates", { count: duplicates })]
+						: []),
+				].join(" ")}
 			</p>
 			{leftOut.length > 0 && (
 				<>
