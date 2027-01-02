@@ -5,9 +5,15 @@
 	"status": {
 		"loading": "Loading settings…"
 	},
+	"due": {
+		"notice_one": "{{count}} customer is due for a new check. It starts when you open your customers.",
+		"notice_other": "{{count}} customers are due for a new check. It starts when you open your customers.",
+		"link": "See your customers"
+	},
 	"sensitivity": {
 		"title": "Screening sensitivity",
 		"description": "How close a customer's name must be to a listed name before the app shows a match. Strict shows fewer matches, lenient shows more.",
+		"everyWord": "A listed name with every word you typed always alerts, from two words on.",
 		"ariaLabel": "Screening sensitivity",
 		"levels": {
 			"lenient": "Lenient",

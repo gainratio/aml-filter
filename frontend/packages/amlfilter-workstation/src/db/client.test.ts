@@ -39,6 +39,7 @@ function makeCustomerRow(): CustomerRow {
 		onboarded_by: "local",
 		screened_at: null,
 		screened_list_version: null,
+		matches_left_out: 0,
 		created_at: "2026-06-09T00:00:00.000Z",
 		updated_at: "2026-06-09T00:00:00.000Z",
 	};
@@ -135,6 +136,46 @@ describe("DbClient", () => {
 			result: [],
 		});
 		await expect(promise).resolves.toEqual([]);
+	});
+
+	it("sends how many matches a check left out along with its proof", async () => {
+		const worker = new FakeWorker();
+		const client = new DbClient(worker);
+		const promise = client.markScreened("c-1", "OFAC_SDN@v1", 25);
+		const request = worker.requests[0];
+		if (request === undefined) throw new Error("request missing");
+		expect(request).toMatchObject({
+			kind: "markScreened",
+			customerId: "c-1",
+			listVersion: "OFAC_SDN@v1",
+			leftOut: 25,
+		});
+		worker.reply({
+			ok: true,
+			id: request.id,
+			kind: "markScreened",
+			result: makeCustomerRow(),
+		});
+		await expect(promise).resolves.toEqual(makeCustomerRow());
+	});
+
+	it("asks for the number of matches apart from the matches themselves", async () => {
+		const worker = new FakeWorker();
+		const client = new DbClient(worker);
+		const promise = client.countReviewMatches({ needsReview: true });
+		const request = worker.requests[0];
+		if (request === undefined) throw new Error("request missing");
+		expect(request).toMatchObject({
+			kind: "countReviewMatches",
+			filters: { needsReview: true },
+		});
+		worker.reply({
+			ok: true,
+			id: request.id,
+			kind: "countReviewMatches",
+			result: 252,
+		});
+		await expect(promise).resolves.toBe(252);
 	});
 
 	it("sends atomic createCustomers as one typed worker request", async () => {

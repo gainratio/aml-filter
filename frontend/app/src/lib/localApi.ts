@@ -14,6 +14,7 @@ import type {
 	MatchEvent,
 	RescanService,
 	RescanSummary,
+	ReviewFilters,
 	ReviewRow,
 	ScreeningConfig,
 	WorkstationStore,
@@ -74,6 +75,7 @@ function toCustomerResponse(row: CustomerRow): CustomerResponse {
 		screening_entity_id: null,
 		screened_at: row.screened_at,
 		screened_list_version: row.screened_list_version,
+		matches_left_out: row.matches_left_out,
 		created_at: row.created_at,
 		updated_at: row.updated_at,
 	};
@@ -98,11 +100,19 @@ function toReviewMatch(row: ReviewRow): ReviewMatch {
 		sanctioned_name: row.sanctioned_name,
 		source_list: row.source_list,
 		review_state: row.review_state,
+		named_as: row.named_as,
 		ofac_entity_id: row.ofac_entity_id,
 		list_version: row.list_version,
 		reasons: row.reasons,
 		explanation: row.explanation,
 	};
+}
+
+function toReviewFilters(params: ReviewMatchListParams = {}): ReviewFilters {
+	const { resolution_status, ...filters } = params;
+	return resolution_status === undefined
+		? filters
+		: { ...filters, resolutionStatus: resolution_status };
 }
 
 /** Deep-equal two screening configs: same sensitivity and same overrides. */
@@ -204,21 +214,15 @@ export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
 		params?: ReviewMatchListParams,
 	): Promise<ReviewMatch[]> {
 		const { store } = await this.#services();
-		const rows = await store.listReviewMatches({
-			...(params?.tier !== undefined ? { tier: params.tier } : {}),
-			...(params?.resolution_status !== undefined
-				? { resolutionStatus: params.resolution_status }
-				: {}),
-			...(params?.reviewState !== undefined
-				? { reviewState: params.reviewState }
-				: {}),
-			...(params?.needsReview !== undefined
-				? { needsReview: params.needsReview }
-				: {}),
-			...(params?.limit !== undefined ? { limit: params.limit } : {}),
-			...(params?.offset !== undefined ? { offset: params.offset } : {}),
-		});
+		const rows = await store.listReviewMatches(toReviewFilters(params));
 		return rows.map(toReviewMatch);
+	}
+
+	public async countReviewMatches(
+		params?: ReviewMatchListParams,
+	): Promise<number> {
+		const { store } = await this.#services();
+		return store.countReviewMatches(toReviewFilters(params));
 	}
 
 	public async resolveReviewMatch(

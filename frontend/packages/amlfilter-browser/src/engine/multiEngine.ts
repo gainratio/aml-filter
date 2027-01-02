@@ -2,10 +2,10 @@
 // loaded watchlists (one ScreeningEngine per list), one scoring contract.
 //
 // The query is embedded ONCE; each per-list ScreeningEngine is driven via its
-// async screenWithVector(...) with the shared vector. The per-list
-// matches are concatenated, re-sorted by score, and truncated to top-k, so a
-// strong hit in ANY list surfaces. Per-list thresholds let one list set a
-// stricter bar without suppressing another list's strong hit.
+// async screenWithVector(...) with the shared vector. The per-list matches share
+// one limit (see ./shortlist), so a strong hit in ANY list surfaces. Per-list
+// thresholds let one list set a stricter bar without suppressing another list's
+// strong hit.
 //
 // It satisfies the same `screen(query): Promise<ScreenResponse>` shape as a
 // single ScreeningEngine, so onboarding/rescan/review consume it unchanged.
@@ -21,6 +21,7 @@ import {
 	type ScreeningEngine,
 	type ScreenOptions,
 } from "./screeningEngine";
+import { SHORTLIST_SIZE, shortlist } from "./shortlist";
 import type { LoadedWatchlist } from "./watchlist";
 
 /** Per-list score floors: a default for every list + optional overrides by id. */
@@ -183,6 +184,7 @@ export class MultiListScreeningEngine {
 		const start = Date.now();
 		const queryVec = await this.#embedder.embed(query.name);
 		const matches: Match[] = [];
+		let leftOut = 0;
 		const versions: Record<string, string> = {};
 		const searched: Record<string, string> = {};
 		if (this.#lists.every((list) => list.engine !== undefined)) {
@@ -201,6 +203,7 @@ export class MultiListScreeningEngine {
 			);
 			for (const res of responses) {
 				matches.push(...res.matches);
+				leftOut += res.left_out;
 				Object.assign(versions, res.list_versions_used);
 				Object.assign(searched, res.lists_searched);
 			}
@@ -248,6 +251,7 @@ export class MultiListScreeningEngine {
 						options,
 					);
 					matches.push(...res.matches);
+					leftOut += res.left_out;
 					Object.assign(versions, res.list_versions_used);
 					Object.assign(searched, res.lists_searched);
 				} catch (error) {
@@ -259,12 +263,15 @@ export class MultiListScreeningEngine {
 				}
 			}
 		}
-		matches.sort((a, b) => b.score - a.score);
-		// Seal AFTER sort + top-k so we sign only what the caller actually receives
-		// — never the truncated tail. Signing lives here (not in the synchronous
+		// Seal AFTER the limit so we sign only what the caller actually receives —
+		// never the matches it left out. Signing lives here (not in the synchronous
 		// per-list screenWithVector) because Ed25519 signing is async.
-		const top = matches.slice(0, query.k ?? 20);
-		const sealed = await this.#sealer.seal(top, {
+		const closest = shortlist(
+			matches,
+			query.k ?? SHORTLIST_SIZE,
+			new Set(query.decided),
+		);
+		const sealed = await this.#sealer.seal(closest.matches, {
 			query,
 			listVersions: versions,
 			possibleThresholdFor: (match) =>
@@ -273,6 +280,7 @@ export class MultiListScreeningEngine {
 		return {
 			request_id: crypto.randomUUID(),
 			matches: sealed,
+			left_out: leftOut + closest.left_out,
 			list_versions_used: versions,
 			lists_searched: searched,
 			execution_time_ms: Date.now() - start,

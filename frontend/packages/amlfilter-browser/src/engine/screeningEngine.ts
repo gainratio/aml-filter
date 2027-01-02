@@ -5,12 +5,15 @@
 //      publisher), giving the `name_vector` signal via cosine over the
 //      watchlist's stored, L2-normalized embeddings;
 //   2. build the candidate set as a UNION — the vector index's top k*2, plus
-//      every entity the lexical/phonetic index reaches (see below);
+//      every entity the lexical/phonetic index reaches (see below), plus every
+//      entity with a name that holds all the typed words (see ./typedWords);
 //   3. for each candidate, derive the lexical signal from a SequenceMatcher
 //      ratio over canonical names, then run the ported scoring policy
 //      (alias/dob/country signals + preset weights);
-//   4. keep candidates at or above the threshold, sort by score, take top-k;
-//   5. project to the backend's Match / SearchResponse shape.
+//   4. keep candidates at or above the threshold, and those whose name holds all
+//      the typed words whatever they score;
+//   5. project to the backend's Match / SearchResponse shape and hand back the
+//      closest ones (see ./shortlist).
 //
 // WHY THE UNION. Step 2 used to be vector top-k ONLY, with no similarity floor.
 // Every scoring signal therefore only ever saw ~40 of 19,181 entities, and the
@@ -43,6 +46,8 @@ import {
 	type ScoringWeights,
 } from "./scoring";
 import { sequenceRatio } from "./sequenceMatcher";
+import { SHORTLIST_SIZE, shortlist } from "./shortlist";
+import { holdsEveryWordOf } from "./typedWords";
 import type { VectorIndex } from "./vectorIndex";
 import type { LoadedWatchlist } from "./watchlist";
 
@@ -76,6 +81,15 @@ function bestNameSimilarity(queryCanonical: string, entity: Entity): number {
 	return best;
 }
 
+/** The version of every list that one of these matches comes from. */
+function versionsOf(
+	matches: ReadonlyArray<Match>,
+): Readonly<Record<string, string>> {
+	return Object.fromEntries(
+		matches.map((match) => [match.source_list, match.list_version]),
+	);
+}
+
 /** Synthesize the engine's OfacBundleMeta from a loaded watchlist. */
 function metaOf(loaded: LoadedWatchlist): OfacBundleMeta {
 	return {
@@ -87,12 +101,6 @@ function metaOf(loaded: LoadedWatchlist): OfacBundleMeta {
 	};
 }
 
-interface Scored {
-	readonly score: number;
-	readonly entity: Entity;
-	readonly match: Match;
-}
-
 /**
  * One retrieval candidate: an entity id, its honest cosine to the query, and
  * every channel that reached it (provenance only — never scored).
@@ -101,6 +109,8 @@ interface Candidate {
 	readonly id: string;
 	readonly score: number;
 	readonly retrievedVia: ReadonlyArray<RetrievalChannel>;
+	/** Its published name that holds every typed word, if one does. */
+	readonly namedAs: string | undefined;
 }
 
 /**
@@ -166,32 +176,54 @@ export class ScreeningEngine {
 		const start = Date.now();
 		const preset = PRESETS[options.preset ?? "balanced"];
 		const threshold = query.threshold ?? preset.threshold;
-		const k = query.k ?? 20;
+		const k = query.k ?? SHORTLIST_SIZE;
 		const queryCanonical = canonicalize(query.name);
+		const decided = new Set(query.decided);
 
-		const candidates = await this.#retrieve(queryVec, queryCanonical, k);
-		const scored = this.#scoreCandidates(
+		const candidates = await this.#retrieve(
+			queryVec,
+			queryCanonical,
+			k + decided.size,
+			this.#namedBy(query.name),
+		);
+		const matches = this.#scoreCandidates(
 			candidates,
 			query,
 			queryCanonical,
 			preset.weights,
-			threshold,
+		).filter(
+			(match) => match.score >= threshold || match.named_as !== undefined,
 		);
-		scored.sort((a, b) => b.score - a.score);
-		const top = scored.slice(0, k);
+		const closest = shortlist(matches, k, decided);
 
 		return {
 			request_id: crypto.randomUUID(),
-			matches: top.map((s) => s.match),
-			list_versions_used: this.#versionsOf(top),
+			...closest,
+			list_versions_used: versionsOf(closest.matches),
 			lists_searched: { [this.#meta.list_id]: this.#meta.version },
 			execution_time_ms: Date.now() - start,
 		};
 	}
 
+	/** Every entity with a published name that holds all the typed words, and that name. */
+	#namedBy(typed: string): ReadonlyMap<string, string> {
+		const holdsTyped = holdsEveryWordOf(typed);
+		const named = new Map<string, string>();
+		for (const [id, entity] of this.#entities) {
+			const name = holdsTyped(entity.name_canonical)
+				? entity.primary_name
+				: entity.aliases.find((alias) => holdsTyped(alias.name_canonical))
+						?.name;
+			if (name !== undefined) {
+				named.set(id, name);
+			}
+		}
+		return named;
+	}
+
 	/**
 	 * The candidate union: vector top-k first (they already carry their cosine),
-	 * then every lexical/phonetic candidate the vector scan did not reach. Their
+	 * then every lexical/phonetic or named candidate the scan did not reach. Their
 	 * REAL cosines are resolved together in one named-row sqlite-vector scan;
 	 * nothing is invented and the number of scans does not grow with candidate
 	 * count. Nothing that reached the old engine is dropped — this only ever adds.
@@ -199,31 +231,36 @@ export class ScreeningEngine {
 	 * Provenance rides alongside without touching that set or its order: an id
 	 * is labelled `token`/`phonetic` only when it is in the (possibly capped)
 	 * lexical candidate list AND the per-namespace lookup reached it, so a label
-	 * never claims a channel that did not actually deliver the candidate.
+	 * never claims a channel that did not actually deliver the candidate. A named
+	 * entity shares whole words with what was typed, so it is always `token`.
 	 */
 	async #retrieve(
 		queryVec: Float32Array,
 		queryCanonical: string,
 		k: number,
+		named: ReadonlyMap<string, string>,
 	): Promise<readonly Candidate[]> {
 		const [vectorHits, lexicalAll] = await Promise.all([
 			this.#index.search(queryVec, k * VECTOR_OVERFETCH),
 			this.#lexical.candidates(queryCanonical),
 		]);
 		const vectorIds = new Set(vectorHits.map((hit) => hit.id));
-		const lexicalIds = lexicalAll.filter((id) => !vectorIds.has(id));
+		const lexicalIds = [...new Set([...lexicalAll, ...named.keys()])].filter(
+			(id) => !vectorIds.has(id),
+		);
 		const [lexicalHits, channelsOf] = await Promise.all([
 			lexicalIds.length === 0
 				? Promise.resolve<
 						ReadonlyArray<{ readonly id: string; readonly score: number }>
 					>([])
 				: this.#index.searchByIds(queryVec, lexicalIds),
-			this.#provenance(queryCanonical, vectorIds, lexicalAll),
+			this.#provenance(queryCanonical, vectorIds, lexicalAll, named),
 		]);
 		return [...vectorHits, ...lexicalHits].map((hit) => ({
 			id: hit.id,
 			score: hit.score,
 			retrievedVia: channelsOf(hit.id),
+			namedAs: named.get(hit.id),
 		}));
 	}
 
@@ -232,6 +269,7 @@ export class ScreeningEngine {
 		queryCanonical: string,
 		vectorIds: ReadonlySet<string>,
 		lexicalIds: readonly string[],
+		named: ReadonlyMap<string, string>,
 	): Promise<(id: string) => ReadonlyArray<RetrievalChannel>> {
 		const lexical = new Set(lexicalIds);
 		const reach =
@@ -240,11 +278,10 @@ export class ScreeningEngine {
 				: await this.#lexical.provenance(queryCanonical);
 		return (id) => {
 			const channels: RetrievalChannel[] = [];
+			const looked = lexical.has(id) ? reach : null;
 			if (vectorIds.has(id)) channels.push("vector");
-			if (reach !== null && lexical.has(id)) {
-				if (reach.token.has(id)) channels.push("token");
-				if (reach.phonetic.has(id)) channels.push("phonetic");
-			}
+			if (named.has(id) || looked?.token.has(id)) channels.push("token");
+			if (looked?.phonetic.has(id)) channels.push("phonetic");
 			return channels;
 		};
 	}
@@ -254,26 +291,13 @@ export class ScreeningEngine {
 		query: ScreenQuery,
 		queryCanonical: string,
 		weights: ScoringWeights,
-		threshold: number,
-	): Scored[] {
-		const out: Scored[] = [];
-		for (const candidate of candidates) {
+	): Match[] {
+		return candidates.flatMap((candidate) => {
 			const entity = this.#entities.get(candidate.id);
-			if (entity === undefined) {
-				continue;
-			}
-			const scored = this.#scoreOne(
-				entity,
-				candidate,
-				query,
-				queryCanonical,
-				weights,
-			);
-			if (scored.score >= threshold) {
-				out.push(scored);
-			}
-		}
-		return out;
+			return entity === undefined
+				? []
+				: [this.#scoreOne(entity, candidate, query, queryCanonical, weights)];
+		});
 	}
 
 	#scoreOne(
@@ -282,7 +306,7 @@ export class ScreeningEngine {
 		query: ScreenQuery,
 		queryCanonical: string,
 		weights: ScoringWeights,
-	): Scored {
+	): Match {
 		const result = computeScore(
 			entity,
 			{
@@ -302,7 +326,7 @@ export class ScreeningEngine {
 			},
 			weights,
 		);
-		const match: Match = {
+		return {
 			entity_id: entity.entity_id,
 			score: result.score,
 			entity_type: entity.entity_type,
@@ -321,16 +345,10 @@ export class ScreeningEngine {
 			score_evidence: result.assay,
 			// Provenance only: attached AFTER computeScore, which never sees it.
 			retrieved_via: candidate.retrievedVia,
+			...(candidate.namedAs === undefined
+				? {}
+				: { named_as: candidate.namedAs }),
 		};
-		return { score: result.score, entity, match };
-	}
-
-	#versionsOf(scored: ReadonlyArray<Scored>): Readonly<Record<string, string>> {
-		const versions: Record<string, string> = {};
-		for (const { entity } of scored) {
-			versions[entity.source_list] = entity.list_version;
-		}
-		return versions;
 	}
 }
 

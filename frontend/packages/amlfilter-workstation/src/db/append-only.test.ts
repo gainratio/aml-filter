@@ -53,6 +53,7 @@ function makeTiered(overrides: Partial<TieredMatch> = {}): TieredMatch {
 		],
 		explanation: "Match due to: strong vector similarity",
 		material_fingerprint: "fp-default",
+		named_as: null,
 		...overrides,
 	};
 }

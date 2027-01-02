@@ -21,10 +21,14 @@ function words(
 		loaded = stamp,
 		catalog = LISTS,
 		matches = [],
+		leftOut = 0,
+		checking = false,
 	}: {
 		loaded?: string | null;
 		catalog?: ReadonlyArray<CatalogListInfo>;
 		matches?: ReadonlyArray<ReviewMatch["resolution_status"]>;
+		leftOut?: number;
+		checking?: boolean;
 	} = {},
 ) {
 	return screeningWords(
@@ -35,8 +39,12 @@ function words(
 						({ customer_id: "c-1", resolution_status }) as ReviewMatch,
 				),
 			),
-			{ customer_id: "c-1", screened_list_version: stamp },
-			{ version: loaded, catalog, failed: false },
+			{
+				customer_id: "c-1",
+				screened_list_version: stamp,
+				matches_left_out: leftOut,
+			},
+			{ version: loaded, catalog, failed: false, checking },
 			NOW,
 		),
 		t,
@@ -80,12 +88,78 @@ describe("screeningWords", () => {
 		});
 	});
 
-	it("a record without its lists asks for a new check", () => {
+	it("a customer nobody checked the way we check now is asked to be checked", () => {
 		expect(words(null, { loaded: US_ONLY })).toEqual({
 			badge: "Check again",
+			details: ["Not checked yet the way we compare names now."],
+		});
+	});
+
+	it("says nothing but that while the customer is being checked", () => {
+		expect(words(null, { loaded: US_ONLY, checking: true })).toEqual({
+			badge: "Checking",
+			details: [],
+		});
+	});
+
+	it("keeps the matches of an older check on the row, and says how old it is", () => {
+		const older = {
+			loaded: stampOf(LISTS),
+			matches: ["PENDING"],
+		} as const;
+		expect(words("OFAC_SDN@2026-12-03", older)).toEqual({
+			badge: "1 to review",
 			details: [
-				"We don't know which lists this was checked against. Check again.",
+				"Last checked against US (3 December 2026), not yet against the lists used now.",
 			],
+		});
+		expect(words(null, { ...older, checking: true })).toEqual({
+			badge: "1 to review",
+			details: [],
+		});
+	});
+
+	it("does not talk about lists when the matches could not be read", () => {
+		const view = screeningStateFor(
+			null,
+			{
+				customer_id: "c-1",
+				screened_list_version: US_ONLY,
+				matches_left_out: 0,
+			},
+			{ version: US_ONLY, catalog: LISTS, failed: false, checking: false },
+			NOW,
+		);
+		expect(screeningWords(view, t, NOW)).toEqual({
+			badge: "Not checked",
+			details: [],
+		});
+	});
+
+	it("says how many matches come after the ones to review", () => {
+		expect(
+			words(stampOf(LISTS), { matches: ["PENDING", "PENDING"], leftOut: 25 }),
+		).toEqual({ badge: "2 to review, then 25 more", details: [] });
+	});
+
+	it("says how many are left when the ones shown are decided, never that there is no match", () => {
+		expect(
+			words(US_ONLY, { matches: ["FALSE_POSITIVE"], leftOut: 25 }),
+		).toEqual({
+			badge: "25 more to check",
+			details: [
+				"Check again to see the next ones.",
+				"The UN, EU and UK lists were not searched.",
+			],
+		});
+	});
+
+	it("says how many are left beside a confirmed match", () => {
+		expect(
+			words(stampOf(LISTS), { matches: ["TRUE_POSITIVE"], leftOut: 25 }),
+		).toEqual({
+			badge: "Confirmed match, 25 more to check",
+			details: ["Check again to see the next ones."],
 		});
 	});
 

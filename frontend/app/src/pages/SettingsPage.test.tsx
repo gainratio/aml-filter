@@ -87,6 +87,16 @@ describe("SettingsPage", () => {
 		);
 	});
 
+	it("says what no sensitivity changes: every typed word in one listed name always alerts", async () => {
+		render(<SettingsPage />);
+
+		expect(
+			await screen.findByText(
+				/A listed name with every word you typed always alerts, from two words on\./,
+			),
+		).toBeInTheDocument();
+	});
+
 	it("offers the key for score proofs (export, import, reset)", async () => {
 		render(<SettingsPage />);
 

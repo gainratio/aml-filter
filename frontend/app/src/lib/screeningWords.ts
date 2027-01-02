@@ -7,7 +7,7 @@ import type { CatalogListInfo } from "@amlfilter/browser";
 import type { TFunction } from "i18next";
 import type { CheckedLists, CustomerResponse } from "./api";
 import { coverageSentences, datedNames, listNames } from "./coverageText";
-import type { ScreeningView } from "./customerScreening";
+import { hasNextMatches, type ScreeningView } from "./customerScreening";
 import { checkCoverage, type ListCoverage } from "./listCoverage";
 
 export interface ScreeningWords {
@@ -22,23 +22,41 @@ function searchedLists({ searched }: ListCoverage, t: TFunction) {
 	return { count: searched.length, lists: listNames(searched, t) };
 }
 
-function badgeText({ state, open, coverage }: ScreeningView, t: TFunction) {
+function badgeText(
+	{ state, open, more, coverage }: ScreeningView,
+	t: TFunction,
+) {
 	const shortOfClear = state === "partial" || state === "partialCleared";
-	return shortOfClear && coverage !== null
-		? t(`${KEY}.shortOfClear.${coverage.kind}`, searchedLists(coverage, t))
-		: t(`${KEY}.${state}`, { count: open });
+	if (shortOfClear && coverage !== null) {
+		const text = `${KEY}.shortOfClear.${coverage.kind}`;
+		return t(text, searchedLists(coverage, t));
+	}
+	return more > 0 && (state === "toReview" || state === "confirmed")
+		? t(`${KEY}.thenMore.${state}`, { open, more })
+		: t(`${KEY}.${state}`, { count: open, more });
 }
 
 /** What the check did find out, before the sentences on what it left out. */
 function resultSentences(
-	state: ScreeningView["state"],
+	view: ScreeningView,
 	coverage: ListCoverage,
 	t: TFunction,
 ): string[] {
-	if (state === "partialCleared") return [t(`${KEY}.allDismissed`)];
-	return state === "partial" && coverage.searched.length > 0
+	if (hasNextMatches(view)) return [t(`${KEY}.nextOnes`)];
+	if (view.state === "partialCleared") return [t(`${KEY}.allDismissed`)];
+	return view.state === "partial" && coverage.searched.length > 0
 		? [t(`${KEY}.noMatchOn`, searchedLists(coverage, t))]
 		: [];
+}
+
+/** When a customer who is due for a check was last checked, and against what. */
+export function lastCheckSentence(
+	{ searched }: ListCoverage,
+	t: TFunction,
+): string {
+	return searched.length > 0
+		? t(`${KEY}.lastChecked`, { lists: datedNames(searched, t) })
+		: t(`${KEY}.notCheckedYet`);
 }
 
 export function screeningWords(
@@ -46,17 +64,14 @@ export function screeningWords(
 	t: TFunction,
 	now?: Date,
 ): ScreeningWords {
-	const { state, coverage } = view;
+	const { due, checking, coverage } = view;
 	const badge = badgeText(view, t);
-	if (coverage === null) return { badge, details: [] };
-	if (state === "checkAgain" && coverage.searched.length > 0) {
-		const lists = datedNames(coverage.searched, t);
-		return { badge, details: [t(`${KEY}.lastChecked`, { lists })] };
-	}
+	if (coverage === null || checking) return { badge, details: [] };
+	if (due) return { badge, details: [lastCheckSentence(coverage, t)] };
 	return {
 		badge,
 		details: [
-			...resultSentences(state, coverage, t),
+			...resultSentences(view, coverage, t),
 			...coverageSentences(coverage, t, now),
 		],
 	};

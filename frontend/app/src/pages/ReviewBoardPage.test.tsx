@@ -17,6 +17,7 @@ vi.mock("../lib/api", () => ({
 	apiClient: {
 		listCustomers: vi.fn(async () => []),
 		listReviewMatches: vi.fn(),
+		countReviewMatches: vi.fn(async () => 0),
 		resolveReviewMatch: vi.fn(),
 		getMatchEvents: vi.fn(),
 		listSars: vi.fn(),
@@ -26,7 +27,10 @@ vi.mock("../lib/api", () => ({
 }));
 
 vi.mock("../lib/workstation", () => ({
-	workstation: vi.fn(async () => ({ publishedLists: async () => [] })),
+	workstation: vi.fn(async () => ({
+		publishedLists: async () => [],
+		versionInUse: async () => "",
+	})),
 }));
 
 const mockClient = vi.mocked(apiClient);
@@ -57,6 +61,7 @@ function makeMatch(overrides: Partial<ReviewMatch> = {}): ReviewMatch {
 		sanctioned_name: "John Fakename",
 		source_list: "OFAC_SDN",
 		review_state: "CURRENT",
+		named_as: null,
 		...overrides,
 	};
 }
@@ -298,6 +303,28 @@ describe("ReviewBoardPage", () => {
 		expect(
 			within(currentRow).queryByText(/CHANGED — needs re-review/i),
 		).toBeNull();
+	});
+
+	it("keeps a decided match that the last check did not find, and says so", async () => {
+		mockClient.listReviewMatches.mockResolvedValue([
+			makeMatch({
+				resolution_status: "TRUE_POSITIVE",
+				reviewer_id: "Avery Analyst",
+				review_state: "NOT_FOUND",
+			}),
+		]);
+
+		renderBoard();
+
+		const row = (await screen.findByText("REF-001")).closest("tr");
+		if (row === null) throw new Error("row not found");
+		expect(
+			within(row).getByText("Confirmed match", { selector: "span.badge" }),
+		).toBeInTheDocument();
+		expect(within(row).getByText("Avery Analyst")).toBeInTheDocument();
+		expect(
+			within(row).getByText("Not in the results of the last check."),
+		).toBeInTheDocument();
 	});
 
 	it("shows the decision form for a CHANGED row that already has a disposition", async () => {

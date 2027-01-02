@@ -53,6 +53,7 @@ function customer(overrides: Partial<CustomerResponse> = {}): CustomerResponse {
 		screening_entity_id: null,
 		screened_at: null,
 		screened_list_version: null,
+		matches_left_out: 0,
 		created_at: "2026-07-19T10:00:00Z",
 		updated_at: "2026-07-19T10:00:00Z",
 		...overrides,
@@ -75,7 +76,7 @@ function screeningWith(
 			screeningStateFor(
 				screeningSummaries(matches),
 				customer,
-				{ version, catalog, failed: false },
+				{ version, catalog, failed: false, checking: false },
 				NOW,
 			),
 	};
@@ -347,8 +348,7 @@ describe("customer transfer", () => {
 				onboarding_status: "ACTIVE",
 				kyc_risk_rating: "",
 				screening_result: "Check again",
-				screening_note:
-					"We don't know which lists this was checked against. Check again.",
+				screening_note: "Not checked yet the way we compare names now.",
 				screened_at: "",
 				lists_searched: "not known",
 				lists_not_searched: "not known",

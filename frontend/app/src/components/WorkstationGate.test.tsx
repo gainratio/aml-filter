@@ -5,6 +5,7 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkForWatchlistUpdates } from "../lib/sync";
 import { retainWorkstationRuntime, workstation } from "../lib/workstation";
@@ -551,9 +552,9 @@ describe("EngineStatusStrip watchlist-update polling", () => {
 // Claim: one onboarding = one event on screen. The first engine boot on a
 // device has no previously recorded watchlist version, so its sync re-screens
 // the customer just onboarded — that is a baseline, not a watchlist update, and
-// must not raise a second "Watchlist updated" notice beside the onboarding alert.
-describe("EngineStatusStrip — watchlist-updated notice", () => {
-	function handleWithPriorVersion(prior: string | null) {
+// must not raise a second "checked again" notice beside the onboarding alert.
+describe("EngineStatusStrip — checked-again notice", () => {
+	function handleWithPriorVersion(prior: string | null, newRule = false) {
 		const handle = makeHandle("Avery Analyst");
 		handle.store.getSetting = vi.fn((key: string) =>
 			Promise.resolve(
@@ -562,43 +563,98 @@ describe("EngineStatusStrip — watchlist-updated notice", () => {
 		);
 		handle.rescan.syncWatchlist = vi.fn().mockResolvedValue({
 			changed: true,
+			newRule,
 			version: "wl-test",
-			customersScanned: 1,
-			newHits: 3,
+			customersScanned: 252,
+			newHits: 5,
 			clearedHits: 0,
 		});
 		return handle;
 	}
 
-	it("stays silent on the first-ever list load (no prior version recorded)", async () => {
-		const handle = handleWithPriorVersion(null);
+	function renderGate(handle: unknown) {
 		// biome-ignore lint/suspicious/noExplicitAny: structural fake for the mocked seam
 		mockWorkstation.mockResolvedValue(handle as any);
 		render(
-			<WorkstationGate>
-				<div>WORKSTATION CONTENT</div>
-			</WorkstationGate>,
+			<MemoryRouter>
+				<WorkstationGate>
+					<div>WORKSTATION CONTENT</div>
+				</WorkstationGate>
+			</MemoryRouter>,
 		);
+	}
+
+	it("stays silent on the first-ever list load (no prior version recorded)", async () => {
+		const handle = handleWithPriorVersion(null);
+		renderGate(handle);
 		await screen.findByText("WORKSTATION CONTENT");
 		await waitFor(() => expect(handle.rescan.syncWatchlist).toHaveBeenCalled());
 		// Let the sync promise chain settle before asserting absence.
 		await act(async () => {
 			await Promise.resolve();
 		});
-		expect(screen.queryByText(/watchlist updated/i)).toBeNull();
+		expect(screen.queryByText(/We checked/)).toBeNull();
 	});
 
 	it("announces a genuine version change since the last recorded sync", async () => {
-		const handle = handleWithPriorVersion("wl-previous");
-		// biome-ignore lint/suspicious/noExplicitAny: structural fake for the mocked seam
-		mockWorkstation.mockResolvedValue(handle as any);
-		render(
-			<WorkstationGate>
-				<div>WORKSTATION CONTENT</div>
-			</WorkstationGate>,
-		);
+		renderGate(handleWithPriorVersion("wl-previous"));
 		expect(
-			await screen.findByText(/watchlist updated: re-screened 1 customer/i),
+			await screen.findByText(
+				"The sanctions lists were updated. We checked 252 customers again and found 5 new possible matches. Your decisions are still there.",
+			),
 		).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Go to Review" })).toHaveAttribute(
+			"href",
+			"/review",
+		);
+	});
+
+	it("tells people whom an older version checked why they are checked again", async () => {
+		// The older version wrote down the lists, and no rule for names.
+		const sameLists = "EU_CONSOLIDATED@2026-12-31|OFAC_SDN@2026-12-31";
+		renderGate(handleWithPriorVersion(sameLists, true));
+		expect(
+			await screen.findByText(
+				"We now compare names more carefully. We checked 252 customers again and found 5 new possible matches. Your decisions are still there.",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("Retry after a check that broke off checks the customers again", async () => {
+		const handle = handleWithPriorVersion("wl-previous");
+		handle.rescan.syncWatchlist.mockRejectedValueOnce(
+			new Error("the engine stopped"),
+		);
+		renderGate(handle);
+		fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+		expect(await screen.findByText(/^The sanctions lists/)).toBeInTheDocument();
+		expect(handle.rescan.syncWatchlist).toHaveBeenCalledTimes(2);
+	});
+
+	it("says so too when newer lists arrive while the page is open", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			renderGate(makeHandle("Avery Analyst"));
+			await screen.findByText("WORKSTATION CONTENT");
+			await act(async () => undefined);
+			mockCheckForWatchlistUpdates.mockResolvedValueOnce({
+				changed: true,
+				newRule: false,
+				version: "wl-next",
+				customersScanned: 1,
+				newHits: 0,
+				clearedHits: 0,
+			});
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(WATCHLIST_POLL_INTERVAL_MS);
+			});
+			expect(
+				screen.getByText(
+					"The sanctions lists were updated. We checked 1 customer again and found no new possible matches. Your decisions are still there.",
+				),
+			).toBeInTheDocument();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

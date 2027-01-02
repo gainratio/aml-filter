@@ -14,10 +14,12 @@ export type { MatchTier };
 /**
  * Whether a match still reflects the facts a reviewer last saw. CURRENT = the
  * disposition (if any) is still valid; CHANGED = the watchlist entity moved
- * materially since it was last dispositioned and needs a fresh look. Set by
- * replaceMatches on a fingerprint change; reset to CURRENT on re-disposition.
+ * materially since it was last dispositioned and needs a fresh look; NOT_FOUND =
+ * somebody decided about it, and it was not in the results of the last check that
+ * searched its list. Set by replaceMatches; a new decision turns CHANGED into
+ * CURRENT.
  */
-export type ReviewState = "CURRENT" | "CHANGED";
+export type ReviewState = "CURRENT" | "CHANGED" | "NOT_FOUND";
 
 /**
  * One append-only audit entry on a match's lifecycle. Lifecycle operations never
@@ -76,8 +78,11 @@ export interface CustomerRow {
 	readonly onboarded_by: string;
 	/** When the customer was last screened; null = never (or identity changed since). */
 	readonly screened_at: string | null;
-	/** Composite stamp of the lists that screen ran against; null = unproven. */
+	/** Composite stamp of the lists that screen ran against; null = unproven, or
+	 * proven by an older rule for names, which counts for nothing (proof.ts). */
 	readonly screened_list_version: string | null;
+	/** How many more matches that screen found than it could hand over. */
+	readonly matches_left_out: number;
 	readonly created_at: string;
 	readonly updated_at: string;
 }
@@ -130,6 +135,8 @@ export interface TieredMatch {
 	 * re-surfaced when the underlying facts actually moved. See fingerprint.ts.
 	 */
 	readonly material_fingerprint: string;
+	/** The listed name that holds every typed word, or null when none does. */
+	readonly named_as: string | null;
 }
 
 /** A review-board row: match + denormalized customer fields (review.py:31). */
@@ -152,10 +159,17 @@ export interface ReviewRow {
 	readonly explanation: string;
 	/** Whether this match changed materially since it was last dispositioned. */
 	readonly review_state: ReviewState;
+	/** The listed name that holds every word of the customer's, or null. */
+	readonly named_as: string | null;
 }
+
+/** As a `limit`: every match there is. Reading them page by page while a check
+ * is running can miss one that moves to an earlier page. */
+export const NO_LIMIT = Number.MAX_SAFE_INTEGER;
 
 /** Review-board filters (review.py:128–139 query params, camelCased). */
 export interface ReviewFilters {
+	readonly customerId?: string;
 	readonly tier?: MatchTier;
 	readonly resolutionStatus?: ResolutionStatus;
 	/** Filter to matches in a given review state (CURRENT vs CHANGED). */
@@ -198,9 +212,16 @@ export interface WorkstationStore {
 		matches: ReadonlyArray<TieredMatch>,
 		searchedLists: ReadonlyArray<string>,
 	): Promise<ReadonlyArray<ReviewRow>>;
-	/** Record a completed screen against the lists stamped `listVersion`. */
-	markScreened(customerId: string, listVersion: string): Promise<CustomerRow>;
+	/** Record a completed screen against the lists stamped `listVersion`, and how
+	 * many matches it found beyond the ones it handed over. */
+	markScreened(
+		customerId: string,
+		listVersion: string,
+		leftOut: number,
+	): Promise<CustomerRow>;
 	listReviewMatches(filters: ReviewFilters): Promise<ReadonlyArray<ReviewRow>>;
+	/** How many matches fit the filters, whatever `limit` and `offset` say. */
+	countReviewMatches(filters: ReviewFilters): Promise<number>;
 	resolveMatch(
 		matchId: string,
 		resolution: string,

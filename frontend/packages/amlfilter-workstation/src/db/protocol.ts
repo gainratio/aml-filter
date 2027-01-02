@@ -60,9 +60,10 @@ export type DbRequest =
 			readonly id: number;
 			readonly customerId: string;
 			readonly listVersion: string;
+			readonly leftOut: number;
 	  }
 	| {
-			readonly kind: "listReviewMatches";
+			readonly kind: "listReviewMatches" | "countReviewMatches";
 			readonly id: number;
 			readonly filters: ReviewFilters;
 	  }
@@ -113,6 +114,7 @@ export type DbResponse =
 	| DbOk<"replaceMatches", ReadonlyArray<ReviewRow>>
 	| DbOk<"markScreened", CustomerRow>
 	| DbOk<"listReviewMatches", ReadonlyArray<ReviewRow>>
+	| DbOk<"countReviewMatches", number>
 	| DbOk<"resolveMatch", ReviewRow>
 	| DbOk<"getMatchEvents", ReadonlyArray<MatchEvent>>
 	| DbOk<"getSetting", string | null>
