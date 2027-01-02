@@ -19,7 +19,7 @@ import {
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dayText } from "../lib/coverageText";
+import { dateInWords } from "../lib/calendarDate";
 import { useKeyService } from "../lib/installKeysContext";
 import {
 	countryName,
@@ -120,7 +120,9 @@ function identifierLines(
 
 /** "14 March 1971". An entry that gives only a year or a month keeps it as it is. */
 function birthDate(date: string): string {
-	return /^\d{4}-\d{2}-\d{2}$/.test(date) ? (dayText(date) ?? date) : date;
+	const isDay =
+		/^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date));
+	return isDay ? dateInWords(date) : date;
 }
 
 /**

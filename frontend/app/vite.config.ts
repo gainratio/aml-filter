@@ -209,6 +209,8 @@ export default defineConfig({
 		environment: "jsdom",
 		globals: true,
 		setupFiles: ["./src/test/setup.ts"],
+		// Dates follow the reader's clock, so every test starts on the same one.
+		env: { TZ: "UTC" },
 		// Playwright owns tests/ (e2e). The build scripts in scripts/ are split by
 		// runner, not by directory: the *.test.ts specs there are ordinary Vitest
 		// unit tests and must run here, while the *.test.mjs files are node:test

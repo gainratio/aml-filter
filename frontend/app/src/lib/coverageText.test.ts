@@ -1,10 +1,9 @@
 import type { CatalogListInfo } from "@amlfilter/browser";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "../i18n";
 import {
 	coverageSentences,
 	datedNames,
-	dayText,
 	listAgeText,
 	listDates,
 	listLimits,
@@ -168,11 +167,36 @@ describe("the names and dates of lists", () => {
 	});
 
 	it("never invents a date", () => {
-		expect(dayText("not a date")).toBeNull();
-		expect(dayText(null)).toBeNull();
 		expect(datedNames(searched([entry("OFAC_SDN", "not a date")]), t)).toBe(
 			"US (date not known)",
 		);
+	});
+});
+
+describe("list dates in California, where it is still the evening before", () => {
+	const TONIGHT = "2027-01-02T03:25:00Z"; // 7:25 in the evening of 1 January
+	const LATER = new Date("2027-01-02T06:25:00Z");
+	const dates = (list: CatalogListInfo) =>
+		listDates(
+			listCoverage({ [list.id]: list.version }, [list], LATER).searched,
+			t,
+		);
+
+	beforeEach(() => vi.stubEnv("TZ", "America/Los_Angeles"));
+	afterEach(() => vi.unstubAllEnvs());
+
+	it("gives the day it was there, never a day that is still to come", () => {
+		const list = entry("OFAC_SDN", TONIGHT);
+		expect(dates(list)).toBe("1 January 2027");
+		expect(listAgeText(list, t, LATER).text).toBe(
+			"updated 3 hours ago (1 January 2027)",
+		);
+	});
+
+	// An old check left only the day its list was published, by London's clock.
+	it("reads a bare day as its first minute, so the date is never too new", () => {
+		const { searched } = listCoverage({ OFAC_SDN: "2026-12-30" }, [US], LATER);
+		expect(listDates(searched, t)).toBe("29 December 2026");
 	});
 });
 

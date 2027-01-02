@@ -31,7 +31,11 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** "1 January 2027" on the reader's own clock, or null when there is no such day. */
+/**
+ * "1 January 2027" on the reader's own clock, or null when there is no such day.
+ * A bare day such as "2026-12-30" starts at midnight in London, so further west
+ * it reads as the day before. That is never newer than the list really is.
+ */
 export function dayText(instant: string | number | null): string | null {
 	const day = new Date(instant ?? Number.NaN);
 	return Number.isNaN(day.getTime())

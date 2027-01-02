@@ -579,7 +579,7 @@ describe("DossierCard plain labels", () => {
 		const { container } = renderCard(
 			scoredMatch({
 				aliases: ["Vanya Fakovich"],
-				dob: ["1971-03-14", "1972"],
+				dob: ["1971-03-14", "1972", "1960-00-00"],
 				countries: ["RU"],
 			}),
 		);
@@ -588,9 +588,16 @@ describe("DossierCard plain labels", () => {
 		);
 		expect(facts).toEqual([
 			["Also known as", "Vanya Fakovich"],
-			["Born", "14 March 1971, 1972"],
+			["Born", "14 March 1971, 1972, 1960-00-00"],
 			["Country", "Russia"],
 		]);
+	});
+
+	it("gives a birthday the same day on every clock", () => {
+		vi.stubEnv("TZ", "America/Los_Angeles");
+		renderCard(scoredMatch({ dob: ["1971-03-14"] }));
+		expect(screen.getByText("14 March 1971")).toBeVisible();
+		vi.unstubAllEnvs();
 	});
 
 	it("says a no-reason low score is weak instead of printing the engine line", () => {
