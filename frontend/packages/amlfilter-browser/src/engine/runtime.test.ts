@@ -486,6 +486,28 @@ describe("EngineRuntime.reload", () => {
 		expect(makeEmbedder).toHaveBeenCalledTimes(1);
 	});
 
+	it("reports how far the download is to the caller of this reload, and to no later one", async () => {
+		const tick = { fetched: 3, total: 10, bytes: 300 };
+		const runtime = new EngineRuntime({
+			makeEmbedder: () => instantEmbedder(),
+			clearCache: () => Promise.resolve(),
+			openBundleSource: (_baseUrl, _pubkeyUrl, _bundleDeps, onProgress) => {
+				onProgress?.(tick);
+				return Promise.resolve(
+					fakeBundleSource(catalogOf([["OFAC_SDN", "demo-1"]]), (entry) =>
+						loadedAt(entry.version, "OFAC_SDN:E"),
+					),
+				);
+			},
+		});
+		await runtime.bootstrap(CONFIG);
+		const onProgress = vi.fn();
+		await runtime.reload(undefined, onProgress);
+		expect(onProgress.mock.calls).toEqual([[tick]]);
+		await runtime.reload();
+		expect(onProgress).toHaveBeenCalledTimes(1);
+	});
+
 	it("disposes the prior eager index before loading a replacement", async () => {
 		const events: string[] = [];
 		let opens = 0;

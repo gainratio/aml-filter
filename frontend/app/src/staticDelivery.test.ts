@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FIRST_VISIT_MB, FIRST_VISIT_PHONE_MB } from "./lib/firstVisit";
 
 const APP_ROOT = join(import.meta.dirname, "..");
 const PUBLIC_ROOT = join(APP_ROOT, "public");
@@ -35,6 +36,43 @@ function parseHtml(relativePath: string): Document {
 function metaContent(document: Document, selector: string): string | null {
 	return document.querySelector<HTMLMetaElement>(selector)?.content ?? null;
 }
+
+/** The link preview and the home page, before and after the app has started. */
+function frontPageText(): string {
+	const document = parseHtml("index.html");
+	const { demoFooter, layoutFooter } = JSON.parse(
+		readAppFile("src/locales/en/common.json"),
+	) as { readonly demoFooter: object; readonly layoutFooter: string };
+	return [
+		...[...document.querySelectorAll("title, meta[content]")].map(
+			(node) => node.getAttribute("content") ?? node.textContent,
+		),
+		document.querySelector("#root")?.textContent,
+		readAppFile("src/locales/en/landing.json"),
+		JSON.stringify(demoFooter),
+		layoutFooter,
+	].join("\n");
+}
+
+/** Promises the app can't keep, and words that only an engineer knows. */
+const NEVER_WRITTEN = [
+	[
+		"that it is fine to deal with somebody",
+		/\bsafe(ly)?\b|all clear|\bcleared\b|not sanctioned/i,
+	],
+	[
+		"that no name is missed",
+		/never (a |miss|wrong|show)|(?<!no search )finds every|guarantee|always finds/i,
+	],
+	[
+		"that it works without a connection",
+		/(?<!no )\boffline\b|without an? (internet )?connection/i,
+	],
+	[
+		"what only an engineer understands",
+		/signed bundle|content-addressed|fail-closed|egress|backend|SaaS|delta|in-tab|local-first|KYC tier|MiniLM|SQLite/i,
+	],
+] as const;
 
 describe("static discovery artifacts", () => {
 	test("the root document is crawlable before React boots", () => {
@@ -73,22 +111,18 @@ describe("static discovery artifacts", () => {
 		}
 	});
 
-	test("the front page explains itself without jargon", () => {
-		// The reader is a small-business owner, not an engineer. Exact terms belong
-		// on /trust and in the docs, where they are explained.
-		const frontPage = `${parseHtml("index.html").querySelector("#root")?.textContent} ${readAppFile("src/locales/en/landing.json")}`;
-		expect(frontPage).not.toMatch(
-			/ed25519|sha-?256|content-addressed|fail-closed|egress|backend|SaaS|delta|chunk|in-tab|local-first|KYC tier/i,
-		);
-	});
+	test.each(NEVER_WRITTEN)(
+		"the page, its link preview and llms.txt never say %s",
+		(_promise, wording) => {
+			const everything = `${frontPageText()}\n${readPublicFile("llms.txt")}`;
+			expect(everything).not.toMatch(wording);
+		},
+	);
 
-	test("the front page never says that a result can be relied on", () => {
-		// "No match" can be wrong: a name can be spelled in a way no search finds.
-		const frontPage = `${parseHtml("index.html").querySelector("#root")?.textContent} ${readAppFile("src/locales/en/landing.json")}`;
-		expect(frontPage).not.toMatch(
-			/never (a |miss|wrong|show)|(?<!no search )finds every|guarantee|always finds|all clear/i,
-		);
-		expect(frontPage).toMatch(/no search finds every spelling/i);
+	test("the front page leaves the exact terms to /trust", () => {
+		// The reader is a small-business owner, not an engineer. /trust, llms.txt
+		// and the docs explain these words; the front page does without them.
+		expect(frontPageText()).not.toMatch(/ed25519|sha-?256|chunk/i);
 	});
 
 	test("the crawlable copy describes a live product, never a demo", () => {
@@ -101,16 +135,16 @@ describe("static discovery artifacts", () => {
 	test("the root document publishes Open Graph, Twitter, and JSON-LD metadata", () => {
 		const document = parseHtml("index.html");
 
-		expect(metaContent(document, 'meta[property="og:title"]')).toContain(
-			"AML-Filter",
+		expect(metaContent(document, 'meta[property="og:title"]')).toBe(
+			document.title,
 		);
 		expect(
 			metaContent(document, 'meta[property="og:description"]'),
 		).toBeTruthy();
 		expect(metaContent(document, 'meta[property="og:url"]')).toBe(`${ORIGIN}/`);
 		expect(metaContent(document, 'meta[name="twitter:card"]')).toBe("summary");
-		expect(metaContent(document, 'meta[name="twitter:title"]')).toContain(
-			"AML-Filter",
+		expect(metaContent(document, 'meta[name="twitter:title"]')).toBe(
+			document.title,
 		);
 
 		const schema = document.querySelector(
@@ -227,17 +261,22 @@ describe("static discovery artifacts", () => {
 		}
 	});
 
-	test("no page types in how big the first download is", () => {
-		// The lists grow, and a number written on ten pages is wrong on nine of them.
-		// src/lib/firstVisit.ts holds it; the home page and the loading screen show it.
+	test("every page gives the same size for the first download", () => {
+		// The lists grow, so the number changes. The app reads it from
+		// src/lib/firstVisit.ts; a page that is not part of the app has to repeat it.
+		const known = [FIRST_VISIT_MB, FIRST_VISIT_PHONE_MB].map(String);
+		const sizesIn = (file: string) =>
+			[...readAppFile(file).matchAll(/(\d+)\s?MB/g)].map(([, size]) => size);
+		for (const file of ["index.html", "screen.html", "public/llms.txt"]) {
+			expect(sizesIn(file), file).toContain(known[0]);
+			expect(known, file).toEqual(expect.arrayContaining(sizesIn(file)));
+		}
 		for (const file of [
-			"index.html",
-			"public/llms.txt",
 			...GUIDE_ROUTES.map((route) => `public${route}index.html`),
 			"src/locales/en/landing.json",
 			"src/locales/en/screen.json",
 		]) {
-			expect(readAppFile(file), file).not.toMatch(/\d ?MB/);
+			expect(sizesIn(file), file).toEqual([]);
 		}
 	});
 
@@ -284,6 +323,7 @@ describe("static discovery artifacts", () => {
 		expect(llms).toContain("Ed25519");
 		expect(llms).not.toContain("currently private");
 		expect(llms).toContain("not a compliance product");
+		expect(llms).toContain("No search finds every spelling");
 		expect(llms.split("\n").length).toBeLessThan(40);
 	});
 

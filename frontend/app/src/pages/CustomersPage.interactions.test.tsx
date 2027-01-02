@@ -419,7 +419,9 @@ describe("CustomersPage", () => {
 			await waitFor(() => expect(mockEngineBoot).toHaveBeenCalledTimes(1));
 			await waitFor(() => expect(mockSyncWatchlist).toHaveBeenCalledWith(V1));
 			expect(
-				await screen.findByText("The lists are already up to date."),
+				await screen.findByText(
+					"No newer lists yet. Yours are from 31 December 2026.",
+				),
 			).toBeInTheDocument();
 		});
 

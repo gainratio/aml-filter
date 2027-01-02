@@ -200,6 +200,7 @@ function ResultBanner({
 	summary,
 	error,
 	appliedChange,
+	allOff,
 	onRetry,
 	t,
 }: {
@@ -209,6 +210,8 @@ function ResultBanner({
 	 * zero-customer book rescans 0 customers even for a REAL change, so the
 	 * summary alone cannot distinguish "applied" from "nothing to apply". */
 	readonly appliedChange: boolean;
+	/** True when no list is in use, so that nobody can have been checked. */
+	readonly allOff: boolean;
 	readonly onRetry?: (() => void) | undefined;
 	readonly t: TFunction;
 }) {
@@ -225,6 +228,13 @@ function ResultBanner({
 		);
 	}
 	if (summary === null) return null;
+	if (allOff) {
+		return (
+			<div className="alert alert-warning" role="status">
+				{t("banner.allOff")}
+			</div>
+		);
+	}
 	if (summary.customersScanned === 0) {
 		return (
 			<div className="alert alert-success" role="status">
@@ -572,6 +582,7 @@ export function SettingsPage() {
 				summary={summary}
 				error={error}
 				appliedChange={appliedChange}
+				allOff={baseline?.enabled.size === 0}
 				onRetry={loadFailed ? retryLoad : undefined}
 				t={t}
 			/>

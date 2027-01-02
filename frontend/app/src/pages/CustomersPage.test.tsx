@@ -399,7 +399,7 @@ describe("CustomersPage", () => {
 		).toBeInTheDocument();
 	});
 
-	it("Check for updates on an unchanged watchlist shows 'already current'", async () => {
+	it("Check for updates on an unchanged watchlist says how old the lists are", async () => {
 		mockSyncWatchlist.mockResolvedValue({
 			changed: false,
 			version: V1,
@@ -415,7 +415,9 @@ describe("CustomersPage", () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText("The lists are already up to date."),
+				screen.getByText(
+					"No newer lists yet. Yours are from 31 December 2026.",
+				),
 			).toBeInTheDocument(),
 		);
 		// No new publish → no reload.

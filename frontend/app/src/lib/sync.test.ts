@@ -1,5 +1,7 @@
+import type { CatalogListInfo } from "@amlfilter/browser";
 import type { SyncResult } from "@amlfilter/workstation";
 import { describe, expect, it, vi } from "vitest";
+import { publishedList, publishedLists, stampOf } from "../test/lists";
 import {
 	checkForWatchlistUpdates,
 	onRescreen,
@@ -147,22 +149,42 @@ describe("onRescreen", () => {
 });
 
 describe("syncSummaryText", () => {
+	const nothingNew = (lists: ReadonlyArray<CatalogListInfo>): SyncResult => ({
+		changed: false,
+		version: stampOf(lists),
+		customersScanned: 0,
+		newHits: 0,
+		clearedHits: 0,
+	});
+
 	it("reports the rescan counts when the watchlist changed", () => {
-		expect(syncSummaryText(SUMMARY)).toBe(
+		expect(syncSummaryText(SUMMARY, null)).toBe(
 			"Re-screened 3 customer(s): 1 new possible match(es), 0 no longer matching.",
 		);
 	});
 
-	it("reports 'already current' when nothing changed", () => {
-		expect(
-			syncSummaryText({
-				changed: false,
-				version: "v1",
-				customersScanned: 0,
-				newHits: 0,
-				clearedHits: 0,
-			}),
-		).toBe("The lists are already up to date.");
+	// "Already current" stood right above "197 days old".
+	it("dates the lists when there are no newer ones, and never calls them current", () => {
+		const old = publishedLists("2026-06-19");
+		expect(syncSummaryText(nothingNew(old), old)).toBe(
+			"No newer lists yet. Yours are from 19 June 2026.",
+		);
+	});
+
+	it("gives each list its own date when they differ", () => {
+		const lists = [
+			publishedList("OFAC_SDN", "2027-01-01"),
+			publishedList("EU_CONSOLIDATED", "2026-12-31"),
+		];
+		expect(syncSummaryText(nothingNew(lists), lists)).toBe(
+			"No newer lists yet. Lists updated: US (1 January 2027), EU (31 December 2026)",
+		);
+	});
+
+	it("has no date to give when every list is switched off", () => {
+		expect(syncSummaryText(nothingNew([]), publishedLists("2027-01-01"))).toBe(
+			"No newer lists yet.",
+		);
 	});
 });
 

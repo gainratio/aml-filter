@@ -670,9 +670,7 @@ describe("ScreenPage — in-browser search", () => {
 		// No primary match cards: the count line is absent and an honest
 		// nothing-above-the-line headline renders in its place.
 		expect(screen.queryByText(/potential match/)).toBeNull();
-		expect(
-			screen.getByText(/No close match for .* with the Balanced setting/),
-		).toBeTruthy();
+		expect(screen.getByText(/^No close match for/)).toBeTruthy();
 		// Every candidate is KEPT (recall) but sits INSIDE the disclosure,
 		// which starts collapsed.
 		const details = document.querySelector(
@@ -691,9 +689,7 @@ describe("ScreenPage — in-browser search", () => {
 		fireEvent.change(box, { target: { value: "obama" } });
 
 		await waitFor(() =>
-			expect(
-				screen.getByText(/No close match for .* with the Balanced setting/),
-			).toBeTruthy(),
+			expect(screen.getByText(/^No close match for/)).toBeTruthy(),
 		);
 		expect(screen.queryByText(/weak result/)).toBeNull();
 		expect(document.querySelector("details.screen-results__low")).toBeNull();

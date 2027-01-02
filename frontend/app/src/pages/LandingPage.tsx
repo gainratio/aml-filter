@@ -9,6 +9,7 @@ import { Link } from "react-router";
 import { Footer } from "../components/Footer";
 import { DEMO_STATS } from "../generated/landing-stats";
 import { FIRST_VISIT_MB } from "../lib/firstVisit";
+import { dayText } from "../lib/listAge";
 import { listName } from "../lib/plainLabels";
 import "../styles/landing.css";
 
@@ -90,11 +91,10 @@ const STEPS: readonly Step[] = [
 	{ n: "3", labelKey: "howItWorks.steps.decide" },
 ];
 
-const CUSTOMERS_FLOW = [
-	"customers.flow.add",
-	"customers.flow.check",
-	"customers.flow.review",
-	"customers.flow.saved",
+const CUSTOMER_LIMITS = [
+	"customers.limits.spelling",
+	"customers.limits.device",
+	"customers.limits.storage",
 ] as const;
 
 // The example beside the hero is a made-up person on the made-up sample list.
@@ -120,27 +120,22 @@ function MetricTile({ metric }: { readonly metric: Metric }) {
 	);
 }
 
-/** What a visitor gets for one name. Decorative: the copy beside it says the same. */
+/** What a visitor gets for one name. */
 function ExampleResult() {
 	const { t } = useTranslation("landing");
 	return (
-		<aside className="landing__dossier" aria-hidden="true">
-			<div className="landing__dossier-head">
+		<figure className="landing__dossier">
+			<figcaption className="landing__dossier-head">
 				<div className="landing__dossier-status">
 					<span className="landing__dossier-pulse" />
 					<span>{t("example.heading")}</span>
 				</div>
 				<span className="landing__dossier-made-up">{t("example.madeUp")}</span>
-			</div>
+			</figcaption>
 
 			<div className="landing__dossier-body">
 				<div className="landing__dossier-query">
-					<div className="landing__dossier-label">
-						<span>{t("example.typed")}</span>
-						<span className="landing__dossier-egress">
-							{t("example.stays")}
-						</span>
-					</div>
+					<div className="landing__dossier-label">{t("example.typed")}</div>
 					<div className="landing__dossier-query-val">{t("example.name")}</div>
 				</div>
 
@@ -174,7 +169,7 @@ function ExampleResult() {
 
 				<div className="landing__dossier-foot">{t("example.decide")}</div>
 			</div>
-		</aside>
+		</figure>
 	);
 }
 
@@ -202,7 +197,7 @@ function Hero() {
 					</h1>
 
 					<p className="landing__lede">{t("hero.lede")}</p>
-					<p className="landing__audience">{t("hero.audience")}</p>
+					<p className="landing__phone">{t("hero.phone")}</p>
 
 					<div className="landing__cta">
 						<Link to="/screen" className="landing__btn landing__btn--primary">
@@ -215,6 +210,7 @@ function Hero() {
 					<p className="landing__footnote">
 						{t("hero.footnote", { firstVisitMb: FIRST_VISIT_MB })}
 					</p>
+					<p className="landing__limits">{t("hero.limits")}</p>
 				</div>
 
 				<ExampleResult />
@@ -269,6 +265,10 @@ function LiveListsTile({
 	}
 	const total = lists.reduce((sum, list) => sum + list.entitiesCount, 0);
 	const names = lists.map((list) => listName(list.id, t, list.title));
+	// The oldest copy's day: every list is at least that recent.
+	const asOf = dayText(
+		Math.min(...lists.map((list) => Date.parse(list.fetchedAt))),
+	);
 	return (
 		<div className="landing__tile">
 			<div className="landing__tile-num">
@@ -278,6 +278,11 @@ function LiveListsTile({
 				{t("metrics.lists.label", { count: lists.length })}
 			</div>
 			<div className="landing__tile-sub">{names.join(" · ")}</div>
+			{asOf === null ? null : (
+				<div className="landing__tile-sub">
+					{t("metrics.lists.asOf", { date: asOf })}
+				</div>
+			)}
 		</div>
 	);
 }
@@ -292,7 +297,6 @@ function MetricsBand({
 		<section className="landing__band" aria-label={t("metrics.ariaLabel")}>
 			<div className="landing__band-head">
 				<h2 className="landing__band-title">{t("metrics.title")}</h2>
-				<div className="landing__band-note">{t("metrics.note")}</div>
 			</div>
 			<div className="landing__tiles">
 				<MetricTile metric={PRICE} />
@@ -348,21 +352,16 @@ function CustomerRecords() {
 			className="landing__workstation"
 			aria-label={t("customers.ariaLabel")}
 		>
-			<div className="landing__workstation-kicker">{t("customers.kicker")}</div>
 			<h2 className="landing__workstation-title">{t("customers.title")}</h2>
 			<p className="landing__workstation-lede">{t("customers.lede")}</p>
-			<ol className="landing__workstation-flow">
-				{CUSTOMERS_FLOW.map((flowKey, i) => (
-					<li key={flowKey} className="landing__workstation-step">
-						<span className="landing__workstation-pill">{t(flowKey)}</span>
-						{i < CUSTOMERS_FLOW.length - 1 ? (
-							<span className="landing__workstation-arrow" aria-hidden="true">
-								→
-							</span>
-						) : null}
-					</li>
+			<h3 className="landing__workstation-subtitle">
+				{t("customers.limitsTitle")}
+			</h3>
+			<ul className="landing__workstation-limits">
+				{CUSTOMER_LIMITS.map((limitKey) => (
+					<li key={limitKey}>{t(limitKey)}</li>
 				))}
-			</ol>
+			</ul>
 			<Link to="/customers" className="landing__btn landing__btn--invert">
 				{t("customers.cta")}
 			</Link>

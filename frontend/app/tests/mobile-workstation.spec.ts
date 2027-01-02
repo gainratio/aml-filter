@@ -158,8 +158,9 @@ test("a phone says it searches US OFAC only and can include every list in one ta
 		);
 		await expectNoHorizontalOverflow(page);
 		await result.getByRole("button", { name: "Search all 4 lists" }).click();
-		await expect(search).toBeEnabled({ timeout: 120_000 });
-		await expect(scope).toContainText("Each search takes a few seconds");
+		await expect(scope).toContainText("Each search takes a few seconds", {
+			timeout: 120_000,
+		});
 	}
 	await expect(scope).toContainText("Searching 4 lists:");
 

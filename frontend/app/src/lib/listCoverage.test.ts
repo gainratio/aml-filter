@@ -100,6 +100,11 @@ describe("listCoverage — an old copy of a list", () => {
 		expect(kindAt("not a date")).toBe("outOfDate");
 	});
 
+	it("is out of date when it is dated after this device's clock", () => {
+		expect(kindAt("2027-01-01T18:00:01Z")).toBe("outOfDate");
+		expect(kindAt("2027-01-20T00:00:00Z")).toBe("outOfDate");
+	});
+
 	it("left-out lists weigh more than old ones, so the kind stays partial", () => {
 		const old = [
 			entry("OFAC_SDN", { fetchedAt: "2026-06-19T00:00:00Z" }),

@@ -199,8 +199,9 @@ The boot + screen flow:
    postings share that database, while SQLite and sqlite-vector execute in a Worker.
    On the public `/screen` route (`pages/screenScope.ts`), a desktop eagerly awaits all
    four catalog databases before reporting Ready, while a phone or tablet starts with the
-   OFAC database and offers a one-tap switch to all four lists. Static Worker/WASM assets
-   and vector rows are therefore local before a user types; search causes no network request.
+   OFAC database and offers a one-tap switch to all four lists, which is saved for the
+   whole app. Static Worker/WASM assets and vector rows are therefore local before a user
+   types; search causes no network request.
 4. **Embed** the query name in-tab through the `Embedder` seam (`engine/embedder.ts`;
    stubbable for tests via `createEmbedder`) — **once**, then reused across all lists.
 5. **Retrieve + score + merge**: the `ScreeningEngine` unions sqlite-vector neighbours

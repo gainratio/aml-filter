@@ -33,6 +33,7 @@ import {
 	onRescreen,
 	reportUserSync,
 } from "../lib/sync";
+import { useHourlyRefresh } from "../lib/useHourlyRefresh";
 import { useLoadedLists } from "../lib/useLoadedLists";
 import { workstation } from "../lib/workstation";
 import {
@@ -151,6 +152,7 @@ export function CustomersPage() {
 	const [transferMessage, setTransferMessage] = useState<string | null>(null);
 	const importInputRef = useRef<HTMLInputElement>(null);
 	const lists = useLoadedLists();
+	useHourlyRefresh();
 	const refreshLists = lists.refresh;
 	const [screeningNow, setScreeningNow] = useState(false);
 
@@ -246,7 +248,7 @@ export function CustomersPage() {
 				setSyncMessage(t("sync.enginePending"));
 				return;
 			}
-			setSyncMessage(reportUserSync(result));
+			setSyncMessage(reportUserSync(result, lists.catalog));
 			setLastSynced({ version: result.version, at: new Date().toISOString() });
 		} catch (err) {
 			setError(errorMessage(err, t("errors.checkUpdates")));
