@@ -13,7 +13,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiClient } from "../lib/api";
+import { apiClient, type CustomerResponse } from "../lib/api";
 import { workstation } from "../lib/workstation";
 import { CustomersPage } from "../pages/CustomersPage";
 import { WorkstationGate } from "./WorkstationGate";
@@ -34,7 +34,8 @@ vi.mock("../lib/workstation", () => ({
 	retainWorkstationRuntime: vi.fn(() => vi.fn()),
 }));
 
-const RESCREENED = /re-screened \d+ customer\(s\)/i;
+const RESCREENED =
+	/re-screened \d+ customer\(s\)|checked your customers again/i;
 
 /**
  * A handle whose syncWatchlist hands the boot-time sync (call 1) and the click
@@ -121,11 +122,43 @@ describe("re-screen banner", () => {
 	it("the background banner is up first: the click's report of the same run replaces it", async () => {
 		const { handle } = sharedRunHandle("gate");
 		renderGateWithCustomers(handle);
-		await screen.findByText(/watchlist updated: re-screened 1 customer/i);
+		await screen.findByText(/checked your customers again. Checked: 1\./i);
 		fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
 		await screen.findByText(/^Re-screened 1 customer\(s\)/);
 		await flush();
 		expect(screen.getAllByText(RESCREENED)).toHaveLength(1);
-		expect(screen.queryByText(/watchlist updated/i)).toBeNull();
+		expect(screen.queryByText(/checked your customers again/i)).toBeNull();
+	});
+
+	it("the rows show what the background check found, without a reload", async () => {
+		const unchecked: CustomerResponse = {
+			customer_id: "cust-1",
+			tenant_id: "tenant-1",
+			customer_reference: "REF-001",
+			name: "Jon Q. Fakename",
+			country: null,
+			dob: null,
+			onboarding_status: "PENDING_REVIEW",
+			kyc_risk_rating: null,
+			id_documents: [],
+			onboarded_by: "local",
+			screening_entity_id: null,
+			screened_at: null,
+			screened_list_version: null,
+			created_at: "2026-06-06T10:00:00Z",
+			updated_at: "2026-06-06T10:00:00Z",
+		};
+		vi.mocked(apiClient.listCustomers).mockResolvedValue([unchecked]);
+		// "click": the gate's own background run stays open until it is settled.
+		const { handle, settleGate } = sharedRunHandle("click");
+		renderGateWithCustomers(handle);
+		await screen.findByText("Not screened yet");
+
+		vi.mocked(apiClient.listCustomers).mockResolvedValue([
+			{ ...unchecked, screened_list_version: "wl-v1" },
+		]);
+		await act(async () => settleGate());
+
+		expect(await screen.findByText("No matches")).toBeInTheDocument();
 	});
 });

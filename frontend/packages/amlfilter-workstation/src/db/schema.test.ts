@@ -149,12 +149,41 @@ describe("schema migrations", () => {
 			 VALUES ('c1', 'REF-1', 'Ivan', 't', 't')`,
 		);
 		expect(migrate(db)).toBe(SCHEMA_VERSION);
-		expect(SCHEMA_VERSION).toBe(5);
 		const rows = db.selectObjects(
 			"SELECT screened_at, screened_list_version FROM customers WHERE customer_id = 'c1'",
 		);
 		expect(rows[0]?.screened_at).toBeNull();
 		expect(rows[0]?.screened_list_version).toBeNull();
+	});
+
+	it("applies v6 — everyone checked under the old name rule is due for a new check", () => {
+		// A customer the old rule found clear against the lists still in use. Nothing
+		// but the rule changed, so only the migration can tell it is out of date.
+		migrate(db);
+		db.exec(
+			`INSERT INTO customers (customer_id, customer_reference, name, created_at,
+			   updated_at, screened_at, screened_list_version)
+			 VALUES ('c1', 'REF-1', 'Ivan', 't', 't', 't', 'OFAC_SDN@1')`,
+		);
+		db.exec(
+			"INSERT INTO settings (key, value) VALUES ('last_synced_watchlist_version', 'OFAC_SDN@1')",
+		);
+		db.exec("DELETE FROM schema_migrations WHERE version >= 6");
+
+		expect(migrate(db)).toBe(6);
+
+		expect(
+			db.selectObjects(
+				"SELECT screened_at, screened_list_version FROM customers",
+			),
+		).toEqual([{ screened_at: null, screened_list_version: null }]);
+		// Still recorded as synced once, so the re-check is announced and not taken
+		// for the first list load on a new device.
+		expect(
+			db.selectObjects(
+				"SELECT value FROM settings WHERE key = 'last_synced_watchlist_version'",
+			),
+		).toEqual([{ value: "" }]);
 	});
 
 	it("applies v4 — the match_events append-only triggers", () => {

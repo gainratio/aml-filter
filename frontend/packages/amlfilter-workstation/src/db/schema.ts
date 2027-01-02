@@ -8,7 +8,7 @@
 
 import type { SqlDatabase } from "./sqlite";
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const MIGRATION_V1: ReadonlyArray<string> = [
 	`CREATE TABLE customers (
@@ -121,6 +121,17 @@ const MIGRATION_V5: ReadonlyArray<string> = [
 	"ALTER TABLE customers ADD COLUMN screened_list_version TEXT",
 ];
 
+// v6 — no new columns: every customer is due for a new check. The rule for "could
+// this listed name be that customer?" became wider (typedWords.ts in
+// @amlfilter/browser), so "no match" from an earlier check counts for nothing.
+// Without its proof a row stops saying "No matches" at once, and the next start
+// checks it again. The synced version is blanked, not deleted: a start with none
+// on record is taken for a new device and says nothing. Decisions stay as they are.
+const MIGRATION_V6: ReadonlyArray<string> = [
+	"UPDATE customers SET screened_at = NULL, screened_list_version = NULL",
+	"UPDATE settings SET value = '' WHERE key = 'last_synced_watchlist_version'",
+];
+
 /** Ordered migration ledger: index i holds the step that takes vi → v(i+1). */
 const MIGRATIONS: ReadonlyArray<ReadonlyArray<string>> = [
 	MIGRATION_V1,
@@ -128,6 +139,7 @@ const MIGRATIONS: ReadonlyArray<ReadonlyArray<string>> = [
 	MIGRATION_V3,
 	MIGRATION_V4,
 	MIGRATION_V5,
+	MIGRATION_V6,
 ];
 
 function currentVersion(db: SqlDatabase): number {

@@ -24,6 +24,20 @@ import {
 import { i18n } from "../i18n";
 import type { WorkstationHandle } from "./workstation";
 
+const rescreenListeners = new Set<() => void>();
+
+/**
+ * Hear when the customers were compared with the loaded lists, whoever started
+ * it, so an open page never goes on showing the result of an older check.
+ * Returns the unsubscribe function.
+ */
+export function onRescreen(listener: () => void): () => void {
+	rescreenListeners.add(listener);
+	return () => {
+		rescreenListeners.delete(listener);
+	};
+}
+
 /**
  * Sync the in-tab KYC records against the currently-loaded watchlist version.
  * Returns null when the engine has not booted yet (no version to sync against);
@@ -36,12 +50,17 @@ export async function runWatchlistSync(
 	if (version === null) {
 		return null;
 	}
-	return handle.rescan.syncWatchlist(version);
+	const result = await handle.rescan.syncWatchlist(version);
+	for (const listener of rescreenListeners) {
+		listener();
+	}
+	return result;
 }
 
 /**
- * The once-per-boot sync, reduced to what deserves a "Watchlist updated" notice.
- * The sync always runs; the result is returned only when the list genuinely
+ * The once-per-boot sync, reduced to what deserves a "checked again" notice.
+ * The sync always runs; the result is returned only when the lists (or the way
+ * names are compared, which blanks the recorded version: schema v6) genuinely
  * changed since a PREVIOUSLY RECORDED sync and re-screened someone. The first
  * list load on a device has no prior version: its re-screen is a baseline (it
  * re-checks the customer being onboarded right now), not an update, so it stays

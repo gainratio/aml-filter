@@ -2,6 +2,7 @@ import type { SyncResult } from "@amlfilter/workstation";
 import { describe, expect, it, vi } from "vitest";
 import {
 	checkForWatchlistUpdates,
+	onRescreen,
 	runWatchlistSync,
 	syncSummaryText,
 	syncToAnnounce,
@@ -118,6 +119,19 @@ describe("checkForWatchlistUpdates", () => {
 		// the "already current" summary when nothing drifted.
 		expect(m.syncWatchlist).toHaveBeenCalledWith("demo-1");
 		expect(result).toEqual(unchanged);
+	});
+});
+
+describe("onRescreen", () => {
+	it("tells an open page that the customers were checked again, until it leaves", async () => {
+		const { handle } = makeHandle("v2");
+		const listener = vi.fn();
+		const stop = onRescreen(listener);
+		await runWatchlistSync(handle);
+		expect(listener).toHaveBeenCalledTimes(1);
+		stop();
+		await runWatchlistSync(handle);
+		expect(listener).toHaveBeenCalledTimes(1);
 	});
 });
 

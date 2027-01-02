@@ -109,7 +109,7 @@
 			"loadingModel": "loading the name-matching model…{{detail}}"
 		},
 		"engineStatus": "Screening engine: {{label}}",
-		"watchlistUpdated": "Watchlist updated: re-screened {{count}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
+		"watchlistUpdated": "The lists or the way we compare names changed, so we checked your customers again. Checked: {{count}}. New matches: {{newHits}}. Cleared: {{clearedHits}}."
 	},
 	"cacheRecovery": {
 		"rollbackWarning": "The server offered an older version of the screening lists than the one you already have. That can mean someone is tampering with it. Only clear if you trust this.",

@@ -26,6 +26,7 @@
 		"measure-decision": "vite-node src/decision/emitDecisionMain.ts && uv run --project ../../../eval python -m amlfilter_eval write",
 		"build-demo-bundle": "vite-node src/buildDemoBundle.ts",
 		"build-demo-bundle-v2": "vite-node src/buildDemoBundleV2.ts",
+		"build-listed-names-bundle": "vite-node src/buildListedNamesBundle.ts",
 		"next-published-sequence": "vite-node src/nextPublishedSequenceMain.ts --",
 		"verify-published-origin": "vite-node src/verifyPublishedOriginMain.ts --",
 		"mirror-published-origin": "vite-node src/mirrorPublishedOriginMain.ts --",

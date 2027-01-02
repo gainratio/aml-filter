@@ -27,7 +27,11 @@ import {
 	createCustomerExportFile,
 	readCustomerImportFile,
 } from "../lib/customerTransfer";
-import { checkForWatchlistUpdates, reportUserSync } from "../lib/sync";
+import {
+	checkForWatchlistUpdates,
+	onRescreen,
+	reportUserSync,
+} from "../lib/sync";
 import { useLoadedListVersion } from "../lib/useLoadedListVersion";
 import { workstation } from "../lib/workstation";
 import {
@@ -151,7 +155,6 @@ export function CustomersPage() {
 
 	const loadCustomers = useCallback(async () => {
 		try {
-			setLoading(true);
 			setError(null);
 			const data = await apiClient.listCustomers();
 			setCustomers(data);
@@ -193,6 +196,7 @@ export function CustomersPage() {
 
 	useEffect(() => {
 		loadCustomers();
+		return onRescreen(loadCustomers);
 	}, [loadCustomers]);
 
 	const handleOnboard = async (e: React.FormEvent) => {

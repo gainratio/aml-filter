@@ -549,8 +549,8 @@ describe("EngineStatusStrip watchlist-update polling", () => {
 // Claim: one onboarding = one event on screen. The first engine boot on a
 // device has no previously recorded watchlist version, so its sync re-screens
 // the customer just onboarded — that is a baseline, not a watchlist update, and
-// must not raise a second "Watchlist updated" notice beside the onboarding alert.
-describe("EngineStatusStrip — watchlist-updated notice", () => {
+// must not raise a second "checked again" notice beside the onboarding alert.
+describe("EngineStatusStrip — checked-again notice", () => {
 	function handleWithPriorVersion(prior: string | null) {
 		const handle = makeHandle("Avery Analyst");
 		handle.store.getSetting = vi.fn((key: string) =>
@@ -583,7 +583,7 @@ describe("EngineStatusStrip — watchlist-updated notice", () => {
 		await act(async () => {
 			await Promise.resolve();
 		});
-		expect(screen.queryByText(/watchlist updated/i)).toBeNull();
+		expect(screen.queryByText(/checked your customers again/i)).toBeNull();
 	});
 
 	it("announces a genuine version change since the last recorded sync", async () => {
@@ -596,7 +596,9 @@ describe("EngineStatusStrip — watchlist-updated notice", () => {
 			</WorkstationGate>,
 		);
 		expect(
-			await screen.findByText(/watchlist updated: re-screened 1 customer/i),
+			await screen.findByText(
+				"The lists or the way we compare names changed, so we checked your customers again. Checked: 1. New matches: 3. Cleared: 0.",
+			),
 		).toBeInTheDocument();
 	});
 });

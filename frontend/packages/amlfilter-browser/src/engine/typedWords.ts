@@ -31,12 +31,19 @@ function wordsOf(name: string): ReadonlyArray<string> {
 		.filter((word) => word !== "");
 }
 
-/** The words without initials and kinds of company, unless nothing else is left. */
+/** The words that are not `dropped`, or all of them when nothing else is left. */
+function without(
+	words: ReadonlyArray<string>,
+	dropped: (word: string) => boolean,
+): ReadonlyArray<string> {
+	const kept = words.filter((word) => !dropped(word));
+	return kept.length > 0 ? kept : words;
+}
+
+/** The words that tell one name from another: no kind of company, no initial. */
 function tellingWords(words: ReadonlyArray<string>): ReadonlyArray<string> {
-	const telling = words.filter(
-		(word) => word.length > 1 && !KIND_WORDS.has(word),
-	);
-	return telling.length > 0 ? telling : words;
+	const named = without(words, (word) => KIND_WORDS.has(word));
+	return without(named, (word) => word.length === 1);
 }
 
 function countOf(word: string, words: ReadonlyArray<string>): number {

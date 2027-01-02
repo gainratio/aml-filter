@@ -73,13 +73,17 @@ normalize → embed → SQLite vector + lexical retrieve → explainable weighte
    Worker. TypeScript derives exact canonical-token and Double-Metaphone keys from every
    primary name and alias. SQLite stores those postings beside the vectors, filters
    high-document-frequency keys, and returns a bounded deterministic id set. The engine
-   unions those ids with sqlite-vector neighbours; `MultiListScreeningEngine` then merges
-   and deterministically re-ranks the per-list candidates.
+   unions those ids with sqlite-vector neighbours and with every entity one of whose
+   published names holds all the typed words (`typedWords.ts`); `MultiListScreeningEngine`
+   then merges and deterministically re-ranks the per-list candidates.
 4. **Score.** `computeScore` (`scoring.ts`) adapts five typed AML signals into the exact
    `@gainratio/assay@0.5.0-dev.6` additive contract. Assay is the score source of truth.
 5. **Threshold → reasons.** A candidate whose final score is **at or above the active
    threshold for its list** becomes a match (per-list threshold =
-   `perList[id] ?? query.threshold ?? default`). Each match carries `reasons[]` (one per
+   `perList[id] ?? query.threshold ?? default`). One kind of candidate needs no score: an
+   entity with a published name that holds every typed word, leaving out company forms,
+   `MV`/`MT` and initials. "Nicolas Maduro" scores only 0.54 against the listed "MADURO
+   MOROS, Nicolas", so no threshold may hide it. Each match carries `reasons[]` (one per
    signal: its value, weight, contribution, and a plain-language description), the
    `source_list` it came from, plus a single plain-language `explanation`. It also
    carries `retrieved_via` — the retrieval channels (`vector`, `token`, `phonetic`)
@@ -208,8 +212,9 @@ The boot + screen flow:
    with exact token/Double-Metaphone candidates resolved from the same SQLite database,
    obtains the real cosine for every candidate, and runs the unchanged transparent
    scorer. The `MultiListScreeningEngine` (`engine/multiEngine.ts`) applies the per-list
-   threshold (`perList[id] ?? query.threshold ?? default`), then concatenates and
-   re-ranks the matches so a strong hit in *any* list surfaces.
+   threshold (`perList[id] ?? query.threshold ?? default`), which never hides a name that
+   holds every typed word, then concatenates and re-ranks the matches so a strong hit in
+   *any* list surfaces.
 
 The retrieval schema deliberately uses neither an FTS5 trigram table nor spellfix1.
 The base SQLite build has FTS5 available, but the AML database does not create such an
@@ -477,7 +482,7 @@ here.)
 ## Local data model (SQLite-WASM)
 
 The schema lives in `frontend/packages/amlfilter-workstation/src/db/schema.ts`
-(`SCHEMA_VERSION = 5`; migrations are an ordered ledger applied by `migrate()`; v5 adds `screened_at` and `screened_list_version` to `customers`). The
+(`SCHEMA_VERSION = 6`; migrations are an ordered ledger applied by `migrate()`; v5 adds `screened_at` and `screened_list_version` to `customers`; v6 clears them, because the rule for a match became wider, so the next start checks every customer again). The
 tables that hold the workstation's state:
 
 - **`customers`** — a KYC customer.
@@ -530,7 +535,8 @@ explanation** — it only triages:
 
 - **STRONG** — score ≥ `0.8` (`STRONG_TIER_FLOOR`).
 - **POSSIBLE** — score ≥ the active preset threshold.
-- **WEAK** — below that.
+- **WEAK** — below that: a listed name that holds every typed word, shown whatever it
+  scores.
 
 Boundaries are inclusive on the lower edge of each tier. The TS implementation is the
 **source of truth**, parity-locked by a **frozen committed golden** snapshot

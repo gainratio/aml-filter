@@ -8,6 +8,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The Customers page no longer says "no matches" for a listed person typed without
+  the middle name.** It raised an alert only above a score of 0.65, and "Nicolas
+  Maduro" scores 0.54 against the listed "MADURO MOROS, Nicolas". A listed name or
+  alias that holds every typed word now always comes back, on every strictness level,
+  with company forms, `MV`/`MT` and initials left out of the comparison. The score is
+  unchanged and still sorts. On the live lists of 1 January 2027, 3,813 listed names
+  typed in 23 ways: 691 came back as "no matches" before, 321 do now; typed as
+  published, none do. Of 800 made-up ordinary names, 104 raise an alert, up from 81.
+  Customers already in the workstation are checked again at the next start, and
+  decisions already made stay. Reversed test contracts: a high floor no longer hides a
+  name typed exactly as it is listed.
+
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
   a bot challenge on the custom domain made every PR red on a 403 unrelated to the

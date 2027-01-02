@@ -240,15 +240,17 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	await page.getByRole("button", { name: "Check for updates" }).click();
 	// A real re-screen ran against the newly-published list (≥1 customer scanned).
 	// Either the click's "Re-screened N customer(s)" or the background poll's
-	// "Watchlist updated: re-screened N customer(s)" proves it: the poll can win the
+	// "…so we checked your customers again" proves it: the poll can win the
 	// race against the click, after which the click correctly says "already current"
 	// (seen in the trace of a failed run). The OFAC_SDN@demo-2 stamp below is the
 	// assertion that the new publish genuinely loaded. When the poll and the click
 	// share one re-screen, the user sees ONE banner (CI run 37240578597 once showed
 	// both); the strict locator below fails if two are ever on screen again.
-	await expect(page.getByText(/re-screened \d+ customer\(s\)/i)).toBeVisible({
-		timeout: 120_000,
-	});
+	await expect(
+		page.getByText(
+			/re-screened \d+ customer\(s\)|checked your customers again/i,
+		),
+	).toBeVisible({ timeout: 120_000 });
 	// The UI now reports the advanced composite stamp as the last-synced version:
 	// the OFAC list moved to demo-2 (EU/UN/UK stay demo-1), so the composite
 	// "Last synced: …|OFAC_SDN@demo-2|…" carries OFAC_SDN@demo-2. Matching that
