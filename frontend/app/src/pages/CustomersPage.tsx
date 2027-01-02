@@ -248,7 +248,7 @@ export function CustomersPage() {
 				setSyncMessage(t("sync.enginePending"));
 				return;
 			}
-			setSyncMessage(reportUserSync(result));
+			setSyncMessage(reportUserSync(result, lists.catalog));
 			setLastSynced({ version: result.version, at: new Date().toISOString() });
 		} catch (err) {
 			setError(errorMessage(err, t("errors.checkUpdates")));

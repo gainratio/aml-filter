@@ -64,7 +64,7 @@ describe("coverageSentences — what a check did not cover", () => {
 				old,
 			),
 		).toEqual([
-			"The US list is from 19 June 2026 (196 days old). Anyone added since then is missing.",
+			"The US list is from 19 June 2026 (196 days old). People put on the list after that day are not in our copy.",
 		]);
 	});
 
@@ -81,8 +81,8 @@ describe("coverageSentences — what a check did not cover", () => {
 				old,
 			),
 		).toEqual([
-			"The US and UN lists are from 19 June 2026 (196 days old). Anyone added since then is missing.",
-			"The EU list is from 20 December 2026 (12 days old). Anyone added since then is missing.",
+			"The US and UN lists are from 19 June 2026 (196 days old). People put on the lists after that day are not in our copy.",
+			"The EU list is from 20 December 2026 (12 days old). People put on the list after that day are not in our copy.",
 		]);
 	});
 
@@ -90,7 +90,7 @@ describe("coverageSentences — what a check did not cover", () => {
 		const lists = [entry("OFAC_SDN", "2026-06-19T00:00:00Z"), EU];
 		expect(sentences(["OFAC_SDN"], lists)).toEqual([
 			"The EU list was not searched.",
-			"The US list is from 19 June 2026 (196 days old). Anyone added since then is missing.",
+			"The US list is from 19 June 2026 (196 days old). People put on the list after that day are not in our copy.",
 		]);
 	});
 

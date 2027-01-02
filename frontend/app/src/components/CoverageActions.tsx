@@ -40,10 +40,11 @@ export function SearchAllButton({
 	);
 }
 
-export interface CoverageActionsProps {
+interface CoverageActionsProps {
 	readonly coverage: ListCoverage;
-	/** False when the last look for newer lists got no answer from the website. */
-	readonly reachedWebsite: boolean;
+	/** False when the last look for newer lists got no answer from the website;
+	 * null when that look is talked about already. */
+	readonly reachedWebsite: boolean | null;
 	readonly onSearchAll: () => void;
 	readonly onLookForNewer: () => void;
 	readonly disabled?: boolean;
@@ -70,13 +71,15 @@ export function CoverageActions({
 	if (kind !== "outOfDate") return null;
 	return (
 		<>
-			<p>
-				{t(
-					reachedWebsite
-						? "coverage.noNewerCopy"
-						: "coverage.newerCopyUnreachable",
-				)}
-			</p>
+			{reachedWebsite !== null && (
+				<p>
+					{t(
+						reachedWebsite
+							? "coverage.noNewerCopy"
+							: "coverage.newerCopyUnreachable",
+					)}
+				</p>
+			)}
 			<button
 				type="button"
 				className="screen-pill"

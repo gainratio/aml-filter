@@ -56,13 +56,18 @@ export function datedNames(
 		.join(", ");
 }
 
+/** The day that all the copies are from; null when they differ or none is known. */
+export function sharedDay(lists: ReadonlyArray<CoveredList>): string | null {
+	const [first, ...others] = new Set(lists.map((l) => dayText(l.fetchedAt)));
+	return others.length === 0 ? (first ?? null) : null;
+}
+
 /** The one date the lists share, or each list with its own. */
 export function listDates(
 	lists: ReadonlyArray<CoveredList>,
 	t: Translate,
 ): string {
-	const [first, ...others] = new Set(lists.map((l) => dayText(l.fetchedAt)));
-	return first != null && others.length === 0 ? first : datedNames(lists, t);
+	return sharedDay(lists) ?? datedNames(lists, t);
 }
 
 function oldListSentences(

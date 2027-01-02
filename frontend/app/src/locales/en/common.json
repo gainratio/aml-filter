@@ -98,8 +98,8 @@
 		},
 		"notSearched_one": "The {{lists}} list was not searched.",
 		"notSearched_other": "The {{lists}} lists were not searched.",
-		"old_one": "The {{lists}} list is from {{date}} ({{age}} old). Anyone added since then is missing.",
-		"old_other": "The {{lists}} lists are from {{date}} ({{age}} old). Anyone added since then is missing.",
+		"old_one": "The {{lists}} list is from {{date}} ({{age}} old). People put on the list after that day are not in our copy.",
+		"old_other": "The {{lists}} lists are from {{date}} ({{age}} old). People put on the lists after that day are not in our copy.",
 		"ageUnknown_one": "We can't tell how old the {{lists}} list is.",
 		"ageUnknown_other": "We can't tell how old the {{lists}} lists are.",
 		"clockBehind": "The clock on this device seems to be behind: check its date and time.",
@@ -135,7 +135,8 @@
 		"dismiss": "Dismiss"
 	},
 	"sync": {
-		"alreadyCurrent": "Watchlist already current.",
+		"noneNewer": "No newer lists yet.",
+		"yours": "Yours are from {{date}}.",
 		"summary": "Re-screened {{scanned}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
 	},
 	"demoFooter": {

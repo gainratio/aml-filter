@@ -17,12 +17,18 @@
  * for the tab's lifetime.
  */
 
+import type { CatalogListInfo } from "@amlfilter/browser";
 import {
 	LAST_SYNCED_VERSION_KEY,
 	type SyncResult,
 } from "@amlfilter/workstation";
 import { i18n } from "../i18n";
+import { datedNames, sharedDay } from "./coverageText";
+import { type CoveredList, checkCoverage } from "./listCoverage";
 import type { WorkstationHandle } from "./workstation";
+
+/** The lists on offer; null when they could not be read. */
+type Catalog = ReadonlyArray<CatalogListInfo> | null;
 
 const rescreenListeners = new Set<() => void>();
 
@@ -82,7 +88,7 @@ export async function syncToAnnounce(
  * running engine and re-screen every customer against it. Returns null when the
  * engine has not booted yet (nothing loaded to compare against). When the
  * published version matches the loaded one, no reload happens and the
- * (idempotent) sync against the loaded version yields the "already current"
+ * (idempotent) sync against the loaded version yields the "no newer lists"
  * summary.
  */
 export async function checkForWatchlistUpdates(
@@ -114,12 +120,12 @@ const reportedToUser = new WeakSet<SyncResult>();
 const userReportListeners = new Set<(result: SyncResult) => void>();
 
 /** Report a sync the user asked for; returns the summary line to show. */
-export function reportUserSync(result: SyncResult): string {
+export function reportUserSync(result: SyncResult, catalog: Catalog): string {
 	reportedToUser.add(result);
 	for (const listener of userReportListeners) {
 		listener(result);
 	}
-	return syncSummaryText(result);
+	return syncSummaryText(result, catalog);
 }
 
 /** True when the user's own check already reported this exact sync run. */
@@ -137,10 +143,20 @@ export function onUserSyncReport(
 	};
 }
 
+/** "Yours are from 1 January 2027.", or each list with its own date. */
+function datesText(lists: ReadonlyArray<CoveredList>): string {
+	const date = sharedDay(lists);
+	return date === null
+		? i18n.t("common:coverage.listDates", { dates: datedNames(lists, i18n.t) })
+		: i18n.t("common:sync.yours", { date });
+}
+
 /** Plain-language one-liner for a completed sync — shared by every surface. */
-export function syncSummaryText(result: SyncResult): string {
+export function syncSummaryText(result: SyncResult, catalog: Catalog): string {
 	if (!result.changed) {
-		return i18n.t("common:sync.alreadyCurrent");
+		const { searched } = checkCoverage(result.version, catalog);
+		const dates = searched.length === 0 ? [] : [datesText(searched)];
+		return [i18n.t("common:sync.noneNewer"), ...dates].join(" ");
 	}
 	return i18n.t("common:sync.summary", {
 		scanned: result.customersScanned,

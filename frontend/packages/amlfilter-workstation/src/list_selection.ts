@@ -31,6 +31,14 @@ function parseIdArray(raw: string | null): ReadonlyArray<string> | null {
 	return parsed as ReadonlyArray<string>;
 }
 
+/** The lists chosen on this device, none included; null when nobody has chosen
+ * yet, or when what is stored cannot be read. */
+export async function loadChosenLists(
+	store: SettingsStore,
+): Promise<ReadonlyArray<string> | null> {
+	return parseIdArray(await store.getSetting(ENABLED_WATCHLISTS_KEY));
+}
+
 /**
  * Load the enabled-watchlist selection, intersected with the live catalog ids so a
  * stored id whose list was removed silently drops out. An unset or malformed value
@@ -41,7 +49,7 @@ export async function loadEnabledLists(
 	store: SettingsStore,
 	catalogIds: ReadonlyArray<string>,
 ): Promise<ReadonlyArray<string>> {
-	const stored = parseIdArray(await store.getSetting(ENABLED_WATCHLISTS_KEY));
+	const stored = await loadChosenLists(store);
 	if (stored === null) {
 		return [...catalogIds];
 	}

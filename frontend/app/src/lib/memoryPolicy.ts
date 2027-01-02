@@ -14,6 +14,9 @@
 
 export type EngineResidency = "eager" | "streaming";
 
+/** US OFAC, the one list a device with little memory starts with. */
+export const US_LIST_ID = "OFAC_SDN";
+
 export interface BrowserMemorySignals {
 	readonly userAgent: string;
 	readonly deviceMemory?: number;
