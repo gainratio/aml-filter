@@ -652,13 +652,8 @@ function reviewRowById(db: SqlDatabase, matchId: string): ReviewRow {
 	return first;
 }
 
-/**
- * Resolve a match — the OBSERVED backend contract, ported as-is:
- * regex-validated resolution (review.py:148), unconditional overwrite of
- * status + resolved_at, reviewer/notes only overwritten when provided
- * (match_tracker.py:251–266). No PENDING-only transition guard exists
- * on either side.
- */
+/** Record a decision. It takes the place of the one before, with its own reviewer
+ * and note; who decided what before, and why, stays in the match's events. */
 export function resolveMatch(
 	db: SqlDatabase,
 	matchId: string,
@@ -680,8 +675,8 @@ export function resolveMatch(
 		`UPDATE kyc_matches SET
 		   resolution_status = ?,
 		   resolved_at = ?,
-		   reviewer_id = COALESCE(?, reviewer_id),
-		   review_notes = COALESCE(?, review_notes),
+		   reviewer_id = ?,
+		   review_notes = ?,
 		   review_state = CASE review_state WHEN 'CHANGED' THEN 'CURRENT' ELSE review_state END
 		 WHERE match_id = ?`,
 		[resolution, at, reviewerId ?? null, notes ?? null, matchId],

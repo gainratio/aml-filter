@@ -408,7 +408,7 @@ describe("resolveMatch", () => {
 		expect(resolved.review_notes).toBe("noise");
 	});
 
-	it("re-resolution overwrites unconditionally — no PENDING-only guard (match_tracker.py:251–266)", () => {
+	it("records a new decision as it was made, and puts nobody else's name or note on it", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
@@ -417,10 +417,20 @@ describe("resolveMatch", () => {
 		if (row === undefined) throw new Error("row missing");
 		resolveMatch(db, row.match_id, "FALSE_POSITIVE", "alice", "noise");
 		const flipped = resolveMatch(db, row.match_id, "TRUE_POSITIVE");
-		expect(flipped.resolution_status).toBe("TRUE_POSITIVE");
-		// reviewer/notes only overwritten when provided (the Python None-guard).
-		expect(flipped.reviewer_id).toBe("alice");
-		expect(flipped.review_notes).toBe("noise");
+
+		expect(flipped).toMatchObject({
+			resolution_status: "TRUE_POSITIVE",
+			reviewer_id: null,
+			review_notes: null,
+		});
+		// What alice decided, and why, stays in the history.
+		expect(getMatchEvents(db, row.match_id)).toContainEqual(
+			expect.objectContaining({
+				to_status: "FALSE_POSITIVE",
+				reviewer_id: "alice",
+				notes: "noise",
+			}),
+		);
 	});
 
 	it("rejects values outside the API regex (review.py:148)", () => {
