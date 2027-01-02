@@ -82,6 +82,7 @@ async function importOfCsv(
 
 describe("customer transfer", () => {
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		FakeTransferWorker.last = null;
 	});
@@ -480,6 +481,20 @@ describe("customer transfer", () => {
 				"customers.xlsx",
 			),
 		).rejects.toThrow(/10 MB safety limit/);
+	});
+
+	it("gives up on a file that takes longer than 30 seconds to read", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("Worker", FakeTransferWorker);
+		const never = readCustomerImportFile(
+			Object.assign(new Blob(["Reference,Name\n"]), { name: "slow.csv" }),
+		);
+		const refusal = expect(never).rejects.toThrow(
+			"Spreadsheet parsing timed out; the file was not imported",
+		);
+		await vi.advanceTimersByTimeAsync(30_000);
+		await refusal;
+		expect(FakeTransferWorker.last?.terminate).toHaveBeenCalledOnce();
 	});
 
 	it("rejects worker failures and accepts worker results", async () => {

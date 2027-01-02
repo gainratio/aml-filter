@@ -156,6 +156,18 @@ describe("the preview of a customer import", () => {
 		).toBeDisabled();
 	});
 
+	it("gives way to the reason when a file cannot be read", async () => {
+		await renderPage();
+		chooseCsv(["Reference,Name", "R-1,Zoë Müller"]);
+		await preview();
+
+		chooseCsv(["Reference,Name", "R-2,\0"]);
+		expect(
+			await screen.findByText(/^Error: We can't read the letters in this file/),
+		).toBeInTheDocument();
+		expect(screen.queryByRole("region", { name: /import/i })).toBeNull();
+	});
+
 	it("saves nothing when the import is cancelled", async () => {
 		await renderPage();
 		chooseCsv(["Reference,Name", "R-1,Zoë Müller"]);

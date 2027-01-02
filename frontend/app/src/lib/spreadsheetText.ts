@@ -119,12 +119,11 @@ function cellText(xlsx: SheetJs, cell: CellObject | undefined): string {
 		.replace(/^="(.*)"$/, "$1");
 }
 
-function onlySheet(workbook: WorkBook): WorkSheet {
-	const [name, ...others] = workbook.SheetNames;
-	if (name === undefined) throw new Error("Workbook has no worksheets");
-	if (others.length > 0) throw new Error("Use a workbook with one worksheet");
-	const sheet = workbook.Sheets[name];
-	if (!sheet) throw new Error("Workbook worksheet is unreadable");
+function onlySheet({ SheetNames, Sheets }: WorkBook): WorkSheet {
+	if (SheetNames.length > 1)
+		throw new Error("Use a workbook with one worksheet");
+	const sheet = Sheets[SheetNames[0] ?? ""];
+	if (sheet === undefined) throw new Error("Workbook has no worksheets");
 	return sheet;
 }
 

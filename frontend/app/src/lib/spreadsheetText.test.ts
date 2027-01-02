@@ -285,6 +285,27 @@ describe("rows", () => {
 		},
 	);
 
+	it("are none in an empty file", async () => {
+		expect((await readSpreadsheet(utf8(""), "csv")).rows).toEqual([]);
+	});
+
+	it("cannot be read from a workbook that lost its sheet", async () => {
+		const { CFB } = await import("xlsx");
+		const parts = CFB.read(new Uint8Array(await workbookOf([], "xlsx")), {
+			type: "array",
+		});
+		const book = CFB.find(parts, "/xl/workbook.xml");
+		if (book === null) throw new Error("the workbook has no list of sheets");
+		const list = new TextDecoder().decode(Uint8Array.from(book.content));
+		const broken = list.replace(/<sheets>.*<\/sheets>/, "<sheets></sheets>");
+		book.content = [...new TextEncoder().encode(broken)];
+		book.size = book.content.length;
+		const bytes = CFB.write(parts, { fileType: "zip", type: "array" });
+		await expect(
+			readSpreadsheet(Uint8Array.from(bytes).buffer, "xlsx"),
+		).rejects.toThrow("Workbook has no worksheets");
+	});
+
 	it("leave a cell empty that is an error in the sheet", async () => {
 		const bytes = await workbookOf([text("R-1"), { t: "e", v: 42 }], "xlsx");
 		expect((await read("Value", bytes, "xlsx")).texts).toEqual(["R-1"]);

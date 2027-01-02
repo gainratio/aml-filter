@@ -33,10 +33,9 @@ export function rereadName(name: string): string | null {
 	const bytes = Array.from(name, byteOf);
 	if (!MISREAD_SIGN.test(name) || bytes.includes(-1)) return null;
 	try {
-		const original = new TextDecoder("utf-8", { fatal: true }).decode(
+		return new TextDecoder("utf-8", { fatal: true }).decode(
 			Uint8Array.from(bytes),
 		);
-		return original === name ? null : original;
 	} catch {
 		return null;
 	}

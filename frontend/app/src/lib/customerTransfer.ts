@@ -24,7 +24,6 @@ const MAX_CELL_CHARS = 4_000;
 const MAX_REFERENCE_CHARS = 120;
 const MAX_NAME_CHARS = 240;
 const MAX_DOCUMENTS = 20;
-const MAX_DOCUMENT_JSON_CHARS = 20_000;
 /** As much of a cell as a message quotes: enough to find it again in the file. */
 const MAX_QUOTED_CHARS = 60;
 
@@ -123,7 +122,6 @@ function parseDocuments(
 	dateOrder: DateOrder | null,
 ): ReadonlyArray<IdDocument> | null {
 	if (!raw) return [];
-	if (raw.length > MAX_DOCUMENT_JSON_CHARS) return null;
 	try {
 		const parsed: unknown = JSON.parse(raw);
 		if (!Array.isArray(parsed)) return null;
