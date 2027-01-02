@@ -2,7 +2,13 @@
 // it. An empty board must never pass for "nobody is on any list" when some
 // customers were checked against a few lists only, or against old ones.
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CustomerResponse, ReviewMatch } from "../lib/api";
@@ -104,6 +110,18 @@ describe("ReviewBoardPage — what an empty board is worth", () => {
 		await openBoard();
 		await waitFor(() => expect(publishedListsNow).toHaveBeenCalled());
 		expect(note()).toBeNull();
+	});
+
+	it("speaks up in an open page once the lists of the last check are old", async () => {
+		mockClient.listCustomers.mockResolvedValue(checkedAgainst([ALL]));
+		await openBoard();
+		await waitFor(() => expect(publishedListsNow).toHaveBeenCalled());
+		expect(note()).toBeNull();
+		vi.setSystemTime(new Date("2027-01-04T18:00:00Z"));
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		expect(note()).toHaveTextContent("from 1 January 2027 (3 days old)");
 	});
 
 	it("does not vouch for a check when it cannot see which lists there are", async () => {

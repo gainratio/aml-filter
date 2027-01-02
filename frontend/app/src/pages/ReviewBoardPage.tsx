@@ -19,6 +19,7 @@ import {
 } from "../lib/api";
 import { resolutionLabel, tierLabel } from "../lib/plainLabels";
 import { checkedLists, NO_CHECK_ON_RECORD } from "../lib/screeningWords";
+import { useHourlyRefresh } from "../lib/useHourlyRefresh";
 import { workstation } from "../lib/workstation";
 import {
 	type HistoryEntry,
@@ -107,6 +108,7 @@ function deriveQueueTab(
 
 export function ReviewBoardPage() {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
+	useHourlyRefresh();
 	const [matches, setMatches] = useState<ReviewMatch[]>([]);
 	const [sars, setSars] = useState<SarRecord[]>([]);
 	const [loading, setLoading] = useState(true);

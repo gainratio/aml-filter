@@ -50,11 +50,6 @@ describe("listAge — unit selection at the boundaries", () => {
 			unit: "day",
 		});
 	});
-
-	it("clamps a future fetchedAt to zero rather than reporting a negative age", () => {
-		const future = new Date(NOW.getTime() + DAY).toISOString();
-		expect(listAge(future, NOW)).toMatchObject({ value: 0, unit: "second" });
-	});
 });
 
 describe("listAge — human phrasing", () => {
@@ -93,6 +88,13 @@ describe("listAge — unusable input yields null, never a fabricated age", () =>
 
 	it("returns null for an unparseable string", () => {
 		expect(listAge("last Tuesday", NOW)).toBeNull();
+	});
+
+	// REVERSED CONTRACT: this used to read as "fetched this second". A list from
+	// the future means that the clock is wrong, and then any age is a guess.
+	it("returns null for an instant that is still to come", () => {
+		expect(listAge(ago(-1), NOW)).toBeNull();
+		expect(listAge(ago(-DAY), NOW)).toBeNull();
 	});
 
 	it("returns null for a non-string", () => {

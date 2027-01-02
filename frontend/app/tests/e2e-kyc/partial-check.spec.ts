@@ -10,6 +10,8 @@ import { onADayWithFreshLists } from "../freshLists";
  * sanctions match", and his customer row with a green "No matches".
  */
 const EU_ONLY = "Boris Vymyshlyenny";
+/** Made up as well, and on no list. */
+const NOBODY = "Quillon Vantressa Obbledorf";
 const REFERENCE = "PHONE-001";
 const NOT_SEARCHED = "The EU, UN and UK lists were not searched.";
 const SEARCH_ALL = /^Search all 4 lists \(about 9 KB the first time\)$/;
@@ -70,6 +72,39 @@ test("a name that is only on the EU list never looks clear on the search page", 
 	expect(errors).toEqual([]);
 });
 
+test("the last name's all-clear never carries over to the next name", async ({
+	page,
+}) => {
+	await onADayWithFreshLists(page);
+	await page.goto("/screen");
+	await searchFor(page, NOBODY);
+	await page.getByRole("button", { name: SEARCH_ALL }).click();
+	await expect(page.locator(".screen-results--clear")).toContainText(NOBODY, {
+		timeout: FIRST_CHECK_MS,
+	});
+
+	// Notes every all-clear from here on, however short it is on the page.
+	const allClears = await page.evaluateHandle(() => {
+		const texts: string[] = [];
+		new MutationObserver(() => {
+			const box = document.querySelector(".screen-results--clear");
+			texts.push(box?.textContent ?? "");
+		}).observe(document.body, {
+			characterData: true,
+			childList: true,
+			subtree: true,
+		});
+		return texts;
+	});
+	await searchFor(page, EU_ONLY);
+	await expect(
+		page.locator(".match-card__name", { hasText: EU_ONLY }),
+	).toBeVisible({ timeout: FIRST_CHECK_MS });
+	expect(await allClears.jsonValue()).not.toContainEqual(
+		expect.stringContaining(EU_ONLY),
+	);
+});
+
 test("asking for the other lists without a connection says so, and clears nobody", async ({
 	context,
 	page,
@@ -100,7 +135,7 @@ test("lists that are months old never look clear, even when all were searched", 
 	page,
 }) => {
 	await page.goto("/screen");
-	await searchFor(page, "Quillon Vantressa Obbledorf");
+	await searchFor(page, NOBODY);
 
 	const result = page.locator(".screen-results");
 	await result.getByRole("button", { name: SEARCH_ALL }).click();

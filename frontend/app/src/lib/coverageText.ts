@@ -78,9 +78,14 @@ function oldListSentences(
 	return [...byDay].map(([date, group]) => {
 		const names = { count: group.length, lists: listNames(group, t) };
 		const age = listAge(group[0]?.fetchedAt, now)?.duration;
+		if (age !== undefined) {
+			return t("common:coverage.old", { ...names, date, age });
+		}
+		const unknown = t("common:coverage.ageUnknown", names);
+		// A date, and still no age: it lies ahead of this device's clock.
 		return date === null
-			? t("common:coverage.ageUnknown", names)
-			: t("common:coverage.old", { ...names, date, age });
+			? unknown
+			: `${unknown} ${t("common:coverage.clockBehind")}`;
 	});
 }
 

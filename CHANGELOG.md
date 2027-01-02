@@ -20,6 +20,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   A customer whose record does not say which lists were used reads "We don't know which
   lists this was checked against. Check again." With every list turned off, a new customer
   reads "No list was searched."
+- **An answer stands only under the question it was given to.** While a search ran, the
+  search page kept the last answer and put the new name in it, so a listed person stood
+  under the last name's green "no match" for up to 2.4 seconds on a phone. The same
+  happened after a change of strictness. The page now says "Searching…" until the answer
+  for this name, birth date, strictness and these lists is in.
+- **The green "no match" goes away when the lists get old or the clock is wrong.** A page
+  that stayed open for three days without a connection stayed green; it now looks at the
+  clock every hour and when its tab comes back into view. **Reversed contract:** a list
+  dated after this device's clock used to count as new. Its age is now unknown, which is
+  never green, and the page asks you to check the date and time.
+- Settings no longer report a check in green when every list is switched off. They say
+  that nobody was checked.
 - **A check no longer deletes matches from lists it did not search.** Checking a
   customer again with fewer lists removed the matches found on the others and turned the
   customer green. **Reversed contract:** turning a list off used to remove its matches;

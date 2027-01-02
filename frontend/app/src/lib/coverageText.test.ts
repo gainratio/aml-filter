@@ -100,6 +100,14 @@ describe("coverageSentences — what a check did not cover", () => {
 		]);
 	});
 
+	it("blames the clock for a list that is dated after it", () => {
+		expect(
+			sentences(["OFAC_SDN"], [entry("OFAC_SDN", "2027-01-20T00:00:00Z")]),
+		).toEqual([
+			"We can't tell how old the US list is. The clock on this device seems to be behind: check its date and time.",
+		]);
+	});
+
 	it("says so when nothing was searched, or nobody knows what was", () => {
 		expect(sentences([])).toEqual(["No list was searched."]);
 		expect(sentences(null)).toEqual([

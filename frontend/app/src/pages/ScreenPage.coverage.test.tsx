@@ -5,6 +5,7 @@
 // does: from the lists it was loaded with, and it says which ones those were.
 
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -19,12 +20,15 @@ const IPHONE =
 const NOW = new Date("2027-01-01T18:00:00Z");
 const TODAY = "2027-01-01T06:10:00Z";
 const LONG_AGO = "2026-06-19T00:00:00Z";
+const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** A made-up person who is on the EU list and on no other. */
 const EU_ONLY = "Boris Vymyshlyenny";
 const NOBODY = "Quillon Obbledorf";
 /** Nobody either, but the US list holds a name that is a little like it. */
 const LOOSELY_ALIKE = "Quillon Vantressa";
+/** Made up too. The US list holds a name that "Balanced" shows and "Strict" hides. */
+const ONLY_AT_BALANCED = "Tabitha Marchbanks";
 
 function catalogList(id: string, fetchedAt: string, entitiesCount: number) {
 	return {
@@ -82,12 +86,23 @@ const weakUsMatch = {
 	],
 };
 
+/** Alike enough for a card at "Balanced" (0.35), not at "Strict" (0.5). */
+const balancedUsMatch = { ...weakUsMatch, score: 0.503 };
+
+const MATCHES: Readonly<Record<string, typeof euMatch | typeof weakUsMatch>> = {
+	[EU_ONLY]: euMatch,
+	[LOOSELY_ALIKE]: weakUsMatch,
+	[ONLY_AT_BALANCED]: balancedUsMatch,
+};
+
 /** What the website offers, and how the next load of the lists goes. */
 const site = {
 	catalog: catalogFrom(TODAY) as ReturnType<typeof catalogFrom> | null,
 	reachable: true,
 	/** Runs when the page loads the lists again. */
 	onReload: () => {},
+	/** The engine answers once this settles; a real search takes up to seconds. */
+	answers: Promise.resolve(),
 };
 
 vi.mock("@amlfilter/browser", async (importActual) => {
@@ -128,19 +143,20 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 			const lists_searched = this.#loaded;
 			return {
 				allEntities: () => [],
-				screen: ({ name }: { readonly name: string }) =>
-					Promise.resolve({
+				screen: async ({ name }: { readonly name: string }) => {
+					await site.answers;
+					const match = MATCHES[name];
+					return {
 						request_id: "t",
 						lists_searched,
 						list_versions_used: {},
 						execution_time_ms: 1,
-						matches: [
-							...(name === EU_ONLY && "EU_CONSOLIDATED" in lists_searched
-								? [euMatch]
-								: []),
-							...(name === LOOSELY_ALIKE ? [weakUsMatch] : []),
-						],
-					}),
+						matches:
+							match !== undefined && match.source_list in lists_searched
+								? [match]
+								: [],
+					};
+				},
 			};
 		}
 		dispose() {}
@@ -161,6 +177,7 @@ beforeEach(() => {
 	site.catalog = catalogFrom(TODAY);
 	site.reachable = true;
 	site.onReload = () => {};
+	site.answers = Promise.resolve();
 });
 
 afterEach(() => {
@@ -187,6 +204,15 @@ async function resultFor(name: string): Promise<HTMLElement> {
 		expect(result?.textContent).toMatch(/match/i);
 		return result as HTMLElement;
 	});
+}
+
+/** Hold the engine's answers back. The function it returns lets them through. */
+function holdAnswers(): () => void {
+	let release = () => {};
+	site.answers = new Promise((resolve) => {
+		release = resolve;
+	});
+	return release;
 }
 
 /** The look and the words of an all-clear. None may appear after a partial check. */
@@ -280,6 +306,80 @@ describe("ScreenPage — every list searched", () => {
 	});
 });
 
+// A search takes up to seconds on a phone. Until its answer is in, the answer to
+// the last question is not an answer: under the new name it reads as a false
+// all-clear. Each change below has its answer held back.
+describe("ScreenPage — while the answer is on its way", () => {
+	const search = () => screen.getByRole("searchbox");
+	const CHANGES = {
+		name: () => fireEvent.change(search(), { target: { value: EU_ONLY } }),
+		strictness: () =>
+			fireEvent.click(screen.getByRole("radio", { name: "Balanced" })),
+		"date of birth": () =>
+			fireEvent.change(screen.getByLabelText(/date of birth/i), {
+				target: { value: "1971-03-14" },
+			}),
+	};
+
+	function expectSearching(): void {
+		expect(screen.getByText("Searching…")).toBeVisible();
+		expect(document.querySelector(".screen-results")).toBeNull();
+	}
+
+	it.each(Object.entries(CHANGES))(
+		"another %s takes the last answer off the page at once",
+		async (_what, change) => {
+			await open();
+			fireEvent.click(screen.getByRole("radio", { name: "Strict" }));
+			await resultFor(ONLY_AT_BALANCED);
+			holdAnswers();
+			change();
+			expectSearching();
+		},
+	);
+
+	it("a listed person never stands under the last name's all-clear", async () => {
+		await open();
+		await resultFor(NOBODY);
+		expect(document.querySelector(".screen-results--clear")).toBeVisible();
+		const answer = holdAnswers();
+		CHANGES.name();
+		expectSearching();
+		answer();
+		expect(
+			await screen.findByText(EU_ONLY, { selector: ".match-card__name" }),
+		).toBeVisible();
+	});
+
+	it("the match that Strict hid shows up at Balanced without an all-clear first", async () => {
+		await open();
+		fireEvent.click(screen.getByRole("radio", { name: "Strict" }));
+		await resultFor(ONLY_AT_BALANCED);
+		const answer = holdAnswers();
+		CHANGES.strictness();
+		expectSearching();
+		answer();
+		expect(
+			await screen.findByText(balancedUsMatch.primary_name, {
+				selector: ".match-card__name",
+			}),
+		).toBeVisible();
+	});
+
+	it("other lists need a search of their own", async () => {
+		await openOnPhone();
+		const result = await resultFor(NOBODY);
+		const answer = holdAnswers();
+		fireEvent.click(within(result).getByRole("button", { name: /all 4/ }));
+		await waitFor(() => expect(search()).toBeEnabled());
+		expectSearching();
+		answer();
+		await waitFor(() =>
+			expect(document.querySelector(".screen-results--clear")).toBeVisible(),
+		);
+	});
+});
+
 describe("ScreenPage — lists that are out of date", () => {
 	beforeEach(() => {
 		site.catalog = catalogFrom(LONG_AGO);
@@ -306,6 +406,17 @@ describe("ScreenPage — lists that are out of date", () => {
 		);
 	});
 
+	it("turns up in an open page too, once its lists get old", async () => {
+		site.catalog = catalogFrom(TODAY);
+		await open();
+		await resultFor(NOBODY);
+		expect(document.querySelector(".screen-results--clear")).toBeVisible();
+		await act(() => vi.advanceTimersByTimeAsync(THREE_DAYS_MS));
+		const result = document.querySelector<HTMLElement>(".screen-results");
+		expectNoAllClear(result as HTMLElement);
+		expect(result).toHaveTextContent("from 1 January 2027 (3 days old)");
+	});
+
 	it("turns into an all-clear once a newer copy is found and searched", async () => {
 		await open();
 		const result = await resultFor(NOBODY);
@@ -317,6 +428,18 @@ describe("ScreenPage — lists that are out of date", () => {
 		);
 		await waitFor(() =>
 			expect(document.querySelector(".screen-results--clear")).toBeVisible(),
+		);
+	});
+});
+
+describe("ScreenPage — a device whose clock is behind", () => {
+	it("never shows an all-clear, because nobody can tell how old the lists are", async () => {
+		vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+		await open();
+		const result = await resultFor(NOBODY);
+		expectNoAllClear(result);
+		expect(result).toHaveTextContent(
+			"We can't tell how old the US, UN, EU and UK lists are. The clock on this device seems to be behind: check its date and time.",
 		);
 	});
 });

@@ -102,6 +102,7 @@
 		"old_other": "The {{lists}} lists are from {{date}} ({{age}} old). Anyone added since then is missing.",
 		"ageUnknown_one": "We can't tell how old the {{lists}} list is.",
 		"ageUnknown_other": "We can't tell how old the {{lists}} lists are.",
+		"clockBehind": "The clock on this device seems to be behind: check its date and time.",
 		"none": "No list was searched.",
 		"unknown": "We don't know which lists this was checked against. Check again.",
 		"catalogUnknown": "We could not see whether there are more lists. Reload the page and check again.",

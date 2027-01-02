@@ -33,6 +33,7 @@ import {
 	onRescreen,
 	reportUserSync,
 } from "../lib/sync";
+import { useHourlyRefresh } from "../lib/useHourlyRefresh";
 import { useLoadedLists } from "../lib/useLoadedLists";
 import { workstation } from "../lib/workstation";
 import {
@@ -151,6 +152,7 @@ export function CustomersPage() {
 	const [transferMessage, setTransferMessage] = useState<string | null>(null);
 	const importInputRef = useRef<HTMLInputElement>(null);
 	const lists = useLoadedLists();
+	useHourlyRefresh();
 	const refreshLists = lists.refresh;
 	const [screeningNow, setScreeningNow] = useState(false);
 

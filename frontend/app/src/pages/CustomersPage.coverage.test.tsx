@@ -245,6 +245,39 @@ describe("CustomersPage — every list, all up to date", () => {
 	});
 });
 
+// A page can stay open for days while our website is out of reach. Nothing then
+// loads or checks anything, so the page itself has to notice that its lists got old.
+describe("CustomersPage — a page that stays open", () => {
+	const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+
+	beforeEach(async () => {
+		device.enabled = device.catalog.map(({ id }) => id);
+		device.customers = [customer("C-1", stampOf(device.catalog))];
+		render(<CustomersPage />);
+		expect(await screeningCell("C-1")).toHaveTextContent("✓ No matches");
+	});
+
+	async function expectOldLists(): Promise<void> {
+		const cell = await screeningCell("C-1");
+		expectNotClear(cell);
+		expect(cell).toHaveTextContent("⚠ Old lists");
+		expect(await listsNote()).toHaveTextContent("Not up to date");
+	}
+
+	it("stops vouching for its rows once the lists are old", async () => {
+		await act(() => vi.advanceTimersByTimeAsync(THREE_DAYS_MS));
+		await expectOldLists();
+	});
+
+	it("looks at the clock again when the tab comes back into view", async () => {
+		vi.setSystemTime(NOW.getTime() + THREE_DAYS_MS);
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		await expectOldLists();
+	});
+});
+
 describe("CustomersPage — lists that are out of date", () => {
 	beforeEach(() => {
 		device.catalog = publishedLists("2026-06-19");

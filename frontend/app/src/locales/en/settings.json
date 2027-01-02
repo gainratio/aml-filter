@@ -47,6 +47,7 @@
 		"error": "Error: {{error}}",
 		"applied": "Settings applied — no customers needed re-screening.",
 		"unchanged": "Settings unchanged — no changes to apply.",
+		"allOff": "All lists are switched off, so nobody was checked.",
 		"rescanned": "Re-screened {{customers}} customers — {{newHits}} new hits, {{clearedHits}} cleared."
 	},
 	"buttons": {

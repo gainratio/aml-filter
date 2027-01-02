@@ -7,6 +7,7 @@ import {
 	type Entity,
 	engineSupport,
 	type Match,
+	type MultiListScreeningEngine,
 } from "@amlfilter/browser";
 import type { TFunction } from "i18next";
 import {
@@ -31,6 +32,7 @@ import { listAgeText, listDates, listNames } from "../lib/coverageText";
 import { formatBytes } from "../lib/formatBytes";
 import { type ListCoverage, listCoverage } from "../lib/listCoverage";
 import { listName } from "../lib/plainLabels";
+import { useHourlyRefresh } from "../lib/useHourlyRefresh";
 import {
 	type BundleCacheRecovery,
 	bootErrorMessage,
@@ -304,6 +306,39 @@ type SearchOutcome =
 	  }
 	| { readonly kind: "error"; readonly message: string };
 
+/** What one load of the lists brought to this device. */
+interface LoadedLists {
+	readonly entities: ReadonlyArray<Entity>;
+	/** The signed catalog's lists; null when they could not be read, which the
+	 * page shows as "age unknown". */
+	readonly catalog: ReadonlyArray<CatalogListInfo> | null;
+	readonly syncStats: BundleSyncStats | null;
+}
+
+const NOTHING_LOADED: LoadedLists = {
+	entities: [],
+	catalog: null,
+	syncStats: null,
+};
+
+/**
+ * Everything an answer depends on. A new one is made whenever any part changes,
+ * and an answer is shown only for the very question it was given to. The answer
+ * to the last question would read as a false all-clear for this one.
+ */
+interface Question {
+	readonly name: string;
+	/** `YYYY-MM-DD`, or empty when none was given. */
+	readonly dob: string;
+	readonly level: StrictnessLevel;
+	readonly lists: LoadedLists;
+}
+
+interface Answer {
+	readonly question: Question;
+	readonly outcome: SearchOutcome;
+}
+
 // A screen call that rejects mid-session must be shown as a hard error, never as
 // a clear — an unscreened name is NOT a cleared name. This surfaces the cause
 // (so a crashed worker / model fault is diagnosable) into the `results.searchError`
@@ -312,8 +347,31 @@ function errorDetail(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/** Puts one question to the engine. */
+async function search(
+	engine: MultiListScreeningEngine,
+	{ name, dob, level }: Question,
+): Promise<SearchOutcome> {
+	const result = await engine.screen({
+		name,
+		// A native date input is already ISO `YYYY-MM-DD`; omit when empty so
+		// the scorer never sees a blank dob (which it would treat as null).
+		...(dob.length > 0 ? { dob } : {}),
+		threshold: level.floor,
+		k: SEARCH_K,
+	});
+	return {
+		kind: "matches",
+		matches: result.matches.filter((m) => passesStrictness(m, name, level)),
+		listsSearched: result.lists_searched,
+		ms: result.execution_time_ms,
+		capped: result.matches.length === SEARCH_K,
+	};
+}
+
 export function ScreenPage() {
 	const { t } = useTranslation("screen");
+	useHourlyRefresh();
 	const runtime = useMemo(() => new EngineRuntime(), []);
 	// Capability preflight (once): before spawning any Worker or touching durable storage,
 	// check this browser can actually run the local engine. On an unsupported
@@ -334,19 +392,19 @@ export function ScreenPage() {
 	// ISO before the parity-locked dob_match scorer). Empty = no dob supplied.
 	const [dob, setDob] = useState("");
 	const [strictness, setStrictness] = useState<Strictness>("balanced");
-	const [entities, setEntities] = useState<ReadonlyArray<Entity>>([]);
-	const [search, setSearch] = useState<SearchOutcome | null>(null);
+	const [lists, setLists] = useState(NOTHING_LOADED);
+	const { entities, catalog, syncStats } = lists;
+	const name = query.trim();
+	const question = useMemo<Question>(
+		() => ({ name, dob, level: LEVEL[strictness], lists }),
+		[name, dob, strictness, lists],
+	);
+	const [answer, setAnswer] = useState<Answer | null>(null);
 	// Which lists the search covers (see ./screenScope). Held in a ref too, so
 	// the once-only boot effect reads the current scope without re-firing.
 	const [scope, setScope] = useState<ScreenScope>(() => initialScreenScope());
 	const scopeRef = useRef(scope);
 	scopeRef.current = scope;
-	// The signed catalog's lists, read before the page says it is ready; null
-	// when they could not be read, which the page shows as "age unknown".
-	const [catalog, setCatalog] = useState<ReadonlyArray<CatalogListInfo> | null>(
-		null,
-	);
-	const [syncStats, setSyncStats] = useState<BundleSyncStats | null>(null);
 	// The screen in flight, so a new query waits for it and a superseded one is
 	// skipped rather than queued (a streaming search takes seconds).
 	const inflight = useRef<Promise<void>>(Promise.resolve());
@@ -398,11 +456,13 @@ export function ScreenPage() {
 	// The lists are loaded. Read the catalog before saying "ready": a result has
 	// to say which lists it left out from the very first search.
 	const showReady = useCallback(async () => {
-		const lists = await readCatalog(runtime);
+		const catalog = await readCatalog(runtime);
 		if (alive.current) {
-			setEntities(runtime.engine()?.allEntities() ?? []);
-			setSyncStats(runtime.syncStats?.() ?? null);
-			setCatalog(lists);
+			setLists({
+				entities: runtime.engine()?.allEntities() ?? [],
+				catalog,
+				syncStats: runtime.syncStats?.() ?? null,
+			});
 			setPhase({ kind: "ready" });
 		}
 	}, [runtime]);
@@ -465,7 +525,6 @@ export function ScreenPage() {
 	const reloadLists = useCallback(
 		(next: ScreenScope) => {
 			setPhase({ kind: "booting", stage: { kind: "downloading" } });
-			setSearch(null);
 			runtime
 				.reload(screenSelection(next))
 				.then(() => {
@@ -481,13 +540,12 @@ export function ScreenPage() {
 		[reloadLists],
 	);
 
-	const runSearch = useCallback(
-		async (text: string, dobIso: string) => {
+	const ask = useCallback(
+		async (asked: Question) => {
 			const engine = runtime.engine();
 			if (engine === null) {
 				return;
 			}
-			const level = LEVEL[strictness];
 			const mine = ++seq.current;
 			const previous = inflight.current;
 			let done: () => void = () => {};
@@ -499,57 +557,37 @@ export function ScreenPage() {
 				done();
 				return;
 			}
+			const reply = (outcome: SearchOutcome) => {
+				if (alive.current) setAnswer({ question: asked, outcome });
+			};
 			try {
-				const result = await engine.screen({
-					name: text,
-					// A native date input is already ISO `YYYY-MM-DD`; omit when empty so
-					// the scorer never sees a blank dob (which it would treat as null).
-					...(dobIso.length > 0 ? { dob: dobIso } : {}),
-					threshold: level.floor,
-					k: SEARCH_K,
-				});
-				if (mine === seq.current && alive.current) {
-					const matches = result.matches.filter((m) =>
-						passesStrictness(m, text, level),
-					);
-					setSearch({
-						kind: "matches",
-						matches,
-						listsSearched: result.lists_searched,
-						ms: result.execution_time_ms,
-						capped: result.matches.length === SEARCH_K,
-					});
-				}
+				reply(await search(engine, asked));
 			} catch (error) {
-				// Fail LOUD, never silent: a dropped screen rejection would let the
-				// prior (stale/empty) result linger and read as a clear. Surface a
-				// visible error for this exact query instead.
-				if (mine === seq.current && alive.current) {
-					setSearch({
-						kind: "error",
-						message: t("results.searchError", { detail: errorDetail(error) }),
-					});
-				}
+				// Fail LOUD, never silent: a dropped screen rejection would leave the
+				// page at "Searching…" for good. Surface a visible error for this exact
+				// question instead.
+				reply({
+					kind: "error",
+					message: t("results.searchError", { detail: errorDetail(error) }),
+				});
 			} finally {
 				done();
 			}
 		},
-		[runtime, strictness, t],
+		[runtime, t],
 	);
 
 	useEffect(() => {
 		if (phase.kind !== "ready") {
 			return;
 		}
-		const trimmed = query.trim();
-		if (trimmed.length === 0) {
-			seq.current += 1; // cancel any in-flight search
-			setSearch(null);
+		if (question.name.length === 0) {
+			seq.current += 1; // drop a search that still waits for its turn
 			return;
 		}
-		const timer = setTimeout(() => void runSearch(trimmed, dob), DEBOUNCE_MS);
+		const timer = setTimeout(() => void ask(question), DEBOUNCE_MS);
 		return () => clearTimeout(timer);
-	}, [query, dob, phase.kind, runSearch]);
+	}, [question, phase.kind, ask]);
 
 	return (
 		<div className="screen-page">
@@ -624,10 +662,10 @@ export function ScreenPage() {
 
 			{phase.kind === "ready" && (
 				<Results
-					query={query.trim()}
+					query={name}
 					entities={entities}
-					search={search}
-					level={LEVEL[strictness]}
+					search={answer?.question === question ? answer.outcome : null}
+					level={question.level}
 					catalog={catalog}
 					reachedWebsite={syncStats?.reachedServer !== false}
 					onSearchAll={searchAllLists}

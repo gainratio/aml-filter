@@ -53,8 +53,8 @@ function bucket(elapsedMs: number): { value: number; unit: AgeUnit } {
  * fail-closed bundle guard should make that unreachable for a verified bundle —
  * this is the same rule enforced again at the render boundary.
  *
- * A `fetchedAt` in the future (clock skew) is clamped to zero rather than
- * reported as a negative age.
+ * An instant after `now` is `null` too: then the clock of this device is wrong,
+ * and any age worked out with it would be a guess.
  */
 export function listAge(
 	fetchedAt: string | null | undefined,
@@ -64,11 +64,11 @@ export function listAge(
 	if (typeof fetchedAt !== "string") {
 		return null;
 	}
-	const fetchedMs = Date.parse(fetchedAt);
-	if (!Number.isFinite(fetchedMs)) {
+	const elapsedMs = now.getTime() - Date.parse(fetchedAt);
+	if (Number.isNaN(elapsedMs) || elapsedMs < 0) {
 		return null;
 	}
-	const { value, unit } = bucket(Math.max(0, now.getTime() - fetchedMs));
+	const { value, unit } = bucket(elapsedMs);
 	return {
 		value,
 		unit,
