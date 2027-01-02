@@ -30,6 +30,7 @@ import {
 	type QueueView,
 	type ReviewFilter,
 } from "../lib/reviewQueues";
+import { reportAbout } from "../lib/sarRegistry";
 import { checkedLists, NO_CHECK_ON_RECORD } from "../lib/screeningWords";
 import { onRescreen } from "../lib/sync";
 import { useHourlyRefresh } from "../lib/useHourlyRefresh";
@@ -285,14 +286,6 @@ export function ReviewBoardPage() {
 		}
 	};
 
-	const sarByMatchId = useMemo(() => {
-		const map = new Map<string, SarRecord>();
-		for (const sar of sars) {
-			if (!map.has(sar.match_id)) map.set(sar.match_id, sar);
-		}
-		return map;
-	}, [sars]);
-
 	const searchedFor = useMemo(
 		() =>
 			new Map(
@@ -526,7 +519,7 @@ export function ReviewBoardPage() {
 												searchedFor.get(match.customer_id ?? "") ?? null
 											}
 											draft={draftFor(match)}
-											filedSar={sarByMatchId.get(match.match_id)}
+											filedSar={reportAbout(sars, match)}
 											onChange={(field, value) =>
 												updateDraft(match, field, value)
 											}

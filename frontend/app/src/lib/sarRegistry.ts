@@ -8,7 +8,12 @@
 
 import type { SettingsStore } from "@amlfilter/workstation";
 import { i18n } from "../i18n";
-import type { CreateSarPayload, SarRecord, UpdateSarPayload } from "./api";
+import type {
+	CreateSarPayload,
+	ReviewMatch,
+	SarRecord,
+	UpdateSarPayload,
+} from "./api";
 import { checkedLists, NO_CHECK_ON_RECORD } from "./screeningWords";
 
 export const SAR_REGISTRY_KEY = "compliance.sar_registry.v1";
@@ -27,6 +32,19 @@ function buildFilingReference(nowIso: string, index: number): string {
 	const dateStamp = nowIso.slice(0, 10).replaceAll("-", "");
 	const seq = String(index).padStart(4, "0");
 	return `SAR-${dateStamp}-${seq}`;
+}
+
+/** The newest report about the same customer and listed name as `match`. Not
+ * looked up by the match's id: earlier versions gave it a new one at every check. */
+export function reportAbout(
+	sars: ReadonlyArray<SarRecord>,
+	match: ReviewMatch,
+): SarRecord | undefined {
+	return sars.find(
+		(sar) =>
+			sar.customer_id === match.customer_id &&
+			sar.ofac_entity_id === match.ofac_entity_id,
+	);
 }
 
 export async function loadSarRegistry(

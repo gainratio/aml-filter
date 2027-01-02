@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MatchEvent, ReviewMatch } from "../lib/api";
+import type { MatchEvent, ReviewMatch, SarRecord } from "../lib/api";
 import { apiClient } from "../lib/api";
 import { ReviewBoardPage } from "./ReviewBoardPage";
 
@@ -17,7 +17,6 @@ vi.mock("../lib/api", () => ({
 	apiClient: {
 		listCustomers: vi.fn(async () => []),
 		listReviewMatches: vi.fn(),
-		countReviewMatches: vi.fn(async () => 0),
 		resolveReviewMatch: vi.fn(),
 		getMatchEvents: vi.fn(),
 		listSars: vi.fn(),
@@ -56,6 +55,7 @@ function makeMatch(overrides: Partial<ReviewMatch> = {}): ReviewMatch {
 		review_notes: null,
 		detected_at: "2026-06-06T10:00:00Z",
 		customer_id: "cust-1",
+		ofac_entity_id: "ofac-1",
 		customer_reference: "REF-001",
 		customer_name: "Jon Q. Fakename",
 		sanctioned_name: "John Fakename",
@@ -558,7 +558,7 @@ describe("ReviewBoardPage", () => {
 			customer_reference: "R-TP",
 			subject_name: "Jon Q. Fakename",
 			sanctioned_name: "John Fakename",
-			ofac_entity_id: "John Fakename",
+			ofac_entity_id: "ofac-1",
 			source_list: "OFAC_SDN",
 			match_score: 0.95,
 			activity_category: "EVASION_ATTEMPT",
@@ -583,7 +583,7 @@ describe("ReviewBoardPage", () => {
 			customer_reference: "R-TP",
 			subject_name: "Jon Q. Fakename",
 			sanctioned_name: "John Fakename",
-			ofac_entity_id: "John Fakename",
+			ofac_entity_id: "ofac-1",
 			source_list: "OFAC_SDN",
 			match_score: 0.95,
 			activity_category: "EVASION_ATTEMPT",
@@ -671,6 +671,35 @@ describe("ReviewBoardPage", () => {
 				status: "FILED",
 			}),
 		);
+	});
+
+	it("shows a report on its match, although an earlier version gave the match another id", async () => {
+		mockClient.listReviewMatches.mockResolvedValue([
+			makeMatch({
+				match_id: "m-now",
+				customer_reference: "REPORTED",
+				ofac_entity_id: "OFAC_SDN:1",
+			}),
+			makeMatch({
+				match_id: "m-other",
+				customer_reference: "ANOTHER LISTED PERSON",
+				ofac_entity_id: "OFAC_SDN:2",
+			}),
+		]);
+		mockClient.listSars.mockResolvedValue([
+			{
+				sar_id: "sar-1",
+				filing_reference: "SAR-1",
+				status: "DRAFT",
+				match_id: "m-before",
+				customer_id: "cust-1",
+				ofac_entity_id: "OFAC_SDN:1",
+			} as SarRecord,
+		]);
+		renderBoard();
+
+		const badge = await screen.findByText("SAR draft (SAR-1)");
+		expect(badge.closest("tr")).toHaveTextContent("REPORTED");
 	});
 
 	it("says so when there are no reports yet", async () => {
