@@ -8,6 +8,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Names, customer numbers and birth dates arrive from a file as they are written in
+  it.** A plain UTF-8 CSV, which is what web shops and Google Sheets save, was read in the
+  wrong alphabet: "Дмитрий" was stored as "Ð”Ð¼Ð¸Ñ‚Ñ€Ð¸Ð¹", and of 32 people on the lists
+  18 came back as "No matches". `00123` became `123`, and the next customer with number
+  123 was dropped as a duplicate. East of London every birth date moved back by a day, and
+  `04/03/1980` always meant 3 April. Now UTF-8 and UTF-16 arrive as written, a reference
+  keeps its zeros, and a date never passes through the computer's time zone. Where the
+  file leaves something open, the page asks: whether a few names look right when it had to
+  guess the letters, and which day `04/03/1980` means when no other date in the column
+  says so. The first five customers are shown before anything is saved, and every row that
+  stays out is named with the reason.
+- **The customers table shows names.** It listed customers by reference only. The name now
+  comes first, with the reference under it.
+
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
   a bot challenge on the custom domain made every PR red on a 403 unrelated to the
