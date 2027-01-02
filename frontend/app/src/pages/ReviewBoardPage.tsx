@@ -15,6 +15,7 @@ import {
 	type ReviewMatch,
 	type ReviewResolutionStatus,
 	type SarRecord,
+	type SarSender,
 } from "../lib/api";
 import {
 	dueCustomers,
@@ -30,7 +31,7 @@ import {
 	type QueueView,
 	type ReviewFilter,
 } from "../lib/reviewQueues";
-import { reportAbout } from "../lib/sarRegistry";
+import { lastSender, reportAbout } from "../lib/sarRegistry";
 import { checkedLists, NO_CHECK_ON_RECORD } from "../lib/screeningWords";
 import { onRescreen } from "../lib/sync";
 import { useHourlyRefresh } from "../lib/useHourlyRefresh";
@@ -174,6 +175,13 @@ export function ReviewBoardPage() {
 
 	const draftFor = (match: ReviewMatch): ResolveDraft =>
 		drafts[match.match_id] ?? freshDraft(match);
+
+	/** The names on the latest report; who decided this match signs for it. */
+	const senderFor = (match: ReviewMatch): SarSender => {
+		const names = lastSender(sars);
+		const officer = draftFor(match).reviewer_id || match.reviewer_id;
+		return officer ? { ...names, filing_officer: officer } : names;
+	};
 
 	const updateDraft = (
 		match: ReviewMatch,
@@ -544,19 +552,15 @@ export function ReviewBoardPage() {
 				</>
 			)}
 
-			<SarFilingModal
-				match={sarModalMatch}
-				lastCheck={lastCheck}
-				defaultOfficer={
-					sarModalMatch
-						? draftFor(sarModalMatch).reviewer_id ||
-							sarModalMatch.reviewer_id ||
-							""
-						: ""
-				}
-				onClose={() => setSarModalMatch(null)}
-				onSubmit={handleCreateSar}
-			/>
+			{sarModalMatch && (
+				<SarFilingModal
+					match={sarModalMatch}
+					lastCheck={lastCheck}
+					lastSender={senderFor(sarModalMatch)}
+					onClose={() => setSarModalMatch(null)}
+					onSubmit={handleCreateSar}
+				/>
+			)}
 		</div>
 	);
 }

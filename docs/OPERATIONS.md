@@ -1,10 +1,14 @@
-# Security, privacy, reliability, and performance contract
+# Keeping it running: privacy, security, limits and releases
 
-**TL;DR.** AML-Filter is a static site with two trust domains: public signed
-watchlist/model bytes arrive from the same-origin CDN, while customer names and review
-data stay inside the browser. A release is blocked if signed data can roll back, typed
-queries make a network request, customer deletion leaves review history behind, any
-operation is unbounded, or the deployed site cannot prove its exact Git commit.
+This page is for whoever runs a copy of AML-Filter. It says where each kind of data goes, what
+protects it, how slow or large anything may get, how to recover when something breaks, and how to
+release a new version.
+
+In short: the lists and the program that compares names come from the site's own address, and
+customer names and decisions stay in the browser. A release is stopped if an older list could
+replace a newer one, if typing a name makes a network request, if deleting a customer leaves their
+review history behind, if anything can run or grow without a limit, or if the live site can't say
+which commit it was built from.
 
 ## Threat and privacy data flow
 
@@ -41,17 +45,18 @@ application-supported device-level reset.
 - **A stale deploy reports success.** Each workflow writes the checked-out 40-character
   Git SHA and GitHub run id to `build.json`, deploys it with the app, then polls the real
   domain until that exact identity is served. A no-op/stale Pages deploy fails.
-- **Origin or network stalls.** Each fetch aborts after 15 seconds. Only a typed
+- **Origin or network stalls.** A download stops after 30 seconds without new data, however
+  long it takes in all. Only a typed
   network-unreachable failure may use an already verified active cache; integrity
   failures never fall back.
-- **Storage is small/corrupt or a write is interrupted.** Sync checks reported quota,
-  validates cached bytes on read, evicts zero-byte/poisoned chunks, and refetches them on
-  retry. Database migrations and privacy deletion are transactions.
-- **Two tabs sync or clear concurrently.** Web Locks let syncs stage CAS bytes together,
-  serialize the final active-pointer re-check/promotion, and make clear exclusive. Every
-  acquisition aborts after 10 seconds with a typed retryable error; the UI surfaces the
-  existing Retry path instead of waiting forever on a stalled tab. Missing Web Locks is
-  detected before boot and is unsupported, not silently unsafe.
+- **Storage is small/corrupt or a write is interrupted.** Nothing asks for the free space
+  beforehand. If the browser refuses a write, the app says "Device storage is full". Cached
+  bytes are checked each time they are read, and damaged ones are removed and downloaded
+  again on retry. Database migrations and privacy deletion are transactions.
+- **Two tabs sync or clear concurrently.** One tab at a time loads or clears the lists (a Web
+  Lock). A tab that has to wait gives up after 60 seconds without an answer and offers Retry.
+  Clearing gives up after 30 seconds and says so. A browser without Web Locks is refused before
+  the start.
 - **Large lists exhaust the tab.** Chunk fetches use an eight-worker queue; the real-list
   directory renders 24 cards per page; the vector matrix is a single row-major
   `Float32Array` transferred across worker boundaries instead of cloned.
@@ -69,10 +74,11 @@ They are fixed in tests before measurement.
 
 | Workload | Budget | Enforcement |
 | --- | ---: | --- |
-| One bundle/model fetch | ≤ 15 s | `FETCH_TIMEOUT_MS` + abort test |
-| Cross-tab store-lock acquisition | ≤ 10 s | abortable Web Locks regression tests |
-| Model load | ≤ 120 s | `MODEL_LOAD_TIMEOUT_MS` + never-settles/retry tests |
-| Whole cold boot | ≤ 180 s (C1 uses a tighter 160 s vote) | runtime timeout + minified Chromium |
+| One download without new data | ≤ 30 s | `FETCH_STALL_TIMEOUT_MS` in `@gainratio/browser` |
+| Waiting for an answer from the list Worker, also for another tab | ≤ 60 s | `DEFAULT_REQUEST_TIMEOUT_MS` in `@gainratio/browser` |
+| Clearing the cached lists, with the wait for another tab | ≤ 30 s | `CLEAR_BUNDLE_STORE_TIMEOUT_MS` + test |
+| Loading the model without progress | ≤ 90 s | `MODEL_LOAD_IDLE_TIMEOUT_MS` + stall/retry tests |
+| Whole cold boot | ≤ 900 s | `BOOT_TIMEOUT_MS` + test; the real-browser tests allow 160 to 180 s |
 | Warm typed query through rendered result | ≤ 10 s | minified Chromium C1 |
 | Exact top-10 retrieval, 31,348 × 384 | p50 ≤ 500 ms; p95 ≤ 1,000 ms | repeatable 20-run Vitest performance contract |
 | Vector matrix, 31,348 × 384 | ≤ 50 MiB | realistic performance contract (actual 48,150,528 B) |
@@ -109,8 +115,9 @@ for real-domain measurement.
   the last verified active pointer.
 - **Boot timeout:** show a visible alert and working Retry; memoized failed boot state is
   cleared so Retry performs real work.
-- **Store-lock timeout:** close a stale AML-Filter tab and Retry. A timed-out request does
-  not enter its critical section or mutate the active pointer.
+- **Another tab is loading the lists:** the start waits for it, for up to 60 seconds, and then offers
+  Retry. If that tab hangs, close it. If clearing the lists times out, close the other
+  AML-Filter tabs and try again.
 - **Database contention:** eight bounded acquisition attempts with 50–800 ms backoff.
 - **Browser storage loss:** a customer-table XLSX export can recover the exported
   profiles, but it cannot restore matches, audit events, settings, or watchlist cache.

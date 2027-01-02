@@ -12,11 +12,35 @@ import type {
 	CreateSarPayload,
 	ReviewMatch,
 	SarRecord,
+	SarSender,
 	UpdateSarPayload,
 } from "./api";
 import { checkedLists, NO_CHECK_ON_RECORD } from "./screeningWords";
 
 export const SAR_REGISTRY_KEY = "compliance.sar_registry.v1";
+
+/** Earlier versions wrote these into every report; nobody had typed them. */
+const MADE_UP_SENDER: ReadonlyArray<string> = [
+	"GainRatio Compliance Ops",
+	"compliance@institution.example",
+];
+
+/** True for a report that names a business or an email address nobody typed. */
+export function hasMadeUpSender(sar: SarSender): boolean {
+	return [sar.institution_name, sar.contact_email].some((text) =>
+		MADE_UP_SENDER.includes(text),
+	);
+}
+
+/** Who prepared the latest report; the next one starts with the same names. */
+export function lastSender(sars: ReadonlyArray<SarRecord>): SarSender {
+	const latest = sars.find((sar) => !hasMadeUpSender(sar));
+	return {
+		institution_name: latest?.institution_name ?? "",
+		filing_officer: latest?.filing_officer ?? "",
+		contact_email: latest?.contact_email ?? "",
+	};
+}
 
 function parseRegistry(raw: string | null): SarRecord[] {
 	if (!raw) return [];

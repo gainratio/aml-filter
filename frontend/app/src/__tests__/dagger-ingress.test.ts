@@ -368,6 +368,14 @@ describe("thin Dagger ingress", () => {
 		);
 	});
 
+	// Checked from out here: `.dagger/tests` can't tell anybody that nobody runs them.
+	it("runs the tests of the CI module itself", () => {
+		const module = resolve(root, ".dagger/src/aml_filter/main.py");
+		expect(readFileSync(module, "utf8")).toContain(
+			"await self._module_gate(self.source).sync()",
+		);
+	});
+
 	it("never lets a workflow claim its own trigger to Dagger", () => {
 		// Dagger reads the run's event from GitHub; no caller can claim "schedule".
 		for (const file of workflows()) {

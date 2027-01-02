@@ -6,15 +6,15 @@ Through `@gainratio/browser` (from npm, latest release) it delta-syncs a
 same-origin OFAC/EU/UN/UK bundle, verifies the signed pointer,
 manifest, compressed chunks, and materialized files **fail-closed** against a pinned
 Ed25519 public key and SHA-256 content addresses, embeds the query in-tab with MiniLM,
-and retrieves candidates through SQLite 3.53.4 + sqlite-vector 1.1.2 in a Worker. SQLite
-3.53.4 is the latest stable release at the time of this contract. Each immutable signed
-list gets one derived in-memory SQLite database containing vector rows and bounded exact
+and retrieves candidates through SQLite and sqlite-vector in a Worker. Each immutable signed
+list gets one derived SQLite database, kept in OPFS and in memory only if the browser
+refuses OPFS. It contains vector rows and bounded exact
 canonical-token/Double-Metaphone postings. TypeScript creates those keys; SQLite owns
 their document-frequency filtering and deterministic lookup. Verified bundle bytes are
 cached durably in the OPFS-first public store; customer queries and the separate private
 KYC SQLite/OPFS database never enter that cache.
 
-> aml-filter is an engineering-portfolio demonstration. It is **not** legal advice and **not** a compliance product — see the root `NOTICE` and `LICENSE`.
+> AML-Filter is a software demonstration. It is **not** legal advice and **not** a compliance product — see the root `NOTICE` and `LICENSE`.
 
 ## Two export surfaces
 

@@ -271,8 +271,14 @@ describe("ReviewBoardPage — a report about a match", () => {
 		expect(narrative).toHaveTextContent(
 			"Lists searched in the last check: US (1 January 2027). Lists not searched: UN, EU and UK.",
 		);
+		fireEvent.change(screen.getByLabelText("Institution name"), {
+			target: { value: "Corner Shop Ltd" },
+		});
 		fireEvent.change(screen.getByLabelText("Compliance officer"), {
 			target: { value: "Avery Analyst" },
+		});
+		fireEvent.change(screen.getByLabelText("Compliance contact email"), {
+			target: { value: "avery@corner.example" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
 		await waitFor(() =>

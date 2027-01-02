@@ -66,10 +66,20 @@ export async function startImport(
 	await page.getByRole("button", { name: /^Import \d+ customer/ }).click();
 }
 
-export async function importToFinish(page: Page, count: number): Promise<void> {
-	await expect(
-		page.getByText(new RegExp(`^Imported ${count} customer`)),
-	).toBeVisible({ timeout: CHECK_TIMEOUT_MS });
+/** Wait until everybody in the file is saved and checked; returns the result. */
+export async function importToFinish(
+	page: Page,
+	count: number,
+): Promise<Locator> {
+	const result = page.getByRole("region", { name: "Import finished" });
+	const sentence =
+		count === 1
+			? "1 customer is saved and checked."
+			: `${count} customers are saved and checked.`;
+	await expect(result.getByRole("status")).toContainText(sentence, {
+		timeout: CHECK_TIMEOUT_MS,
+	});
+	return result;
 }
 
 /** Apply what was chosen on the Settings page, and wait until it is done. */

@@ -13,6 +13,7 @@ import tomllib
 from collections.abc import Awaitable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from shutil import which
 from typing import Final, cast
@@ -212,8 +213,8 @@ PROVIDER_MARKERS: Final = (
     "--cloudflare",
 )
 YAML_DEPENDENCY: Final = "ruamel-yaml>=0.18.16,<0.19.0"
-# gainratio/ci main: merge of ci#70 (Pages git_source_owner; includes ci#61 clock skew).
-CENTRAL_SHA: Final = "8420264d5560b0817579d9c5323ae3a69ce4558d"
+# The commit that dagger.json pins: the merge of gainratio/ci#109.
+CENTRAL_SHA: Final = "03e7c5cb184e3b91fafa1ee65b87e4e0da3df185"
 FOUNDATION_MODULE: Final = f"github.com/gainratio/ci/modules/portfolio-foundation@{CENTRAL_SHA}"
 CLOUDFLARE_MODULE: Final = f"github.com/gainratio/ci/modules/cloudflare-pages@{CENTRAL_SHA}"
 REAL_PROVIDER_DEPENDENCIES: Final = (
@@ -227,11 +228,8 @@ RECORDED_RUN_ID: Final = "123456"
 RECORDED_ATTEMPT: Final = 2
 MALFORMED_SHA: Final = "not-a-sha"
 MALFORMED_GUARD_CALL: Final = (
-    "-m",
-    FOUNDATION_MODULE,
     "call",
-    "guard",
-    "--source=.",
+    "secret-scan",
     f"--repository={REPOSITORY}",
     f"--commit-sha={MALFORMED_SHA}",
     "sync",
@@ -354,6 +352,20 @@ class RecordingDag:
         return self.shared
 
 
+class RecordingGraph:
+    """Record every call on a lazy Dagger object, whatever it is."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[object, ...]] = []
+
+    def __getattr__(self, name: str) -> partial[RecordingGraph]:
+        return partial(self._record, name)
+
+    def _record(self, *call: object, **options: object) -> RecordingGraph:
+        self.calls.append((*call, *options.items()))
+        return self
+
+
 class CiContainerRecorder:
     """Record one caller-bound CI stage and optionally fail it."""
 
@@ -370,11 +382,14 @@ class CiContainerRecorder:
 
 
 class CiProductRecorder:
-    """Replace the three materialized CI stages."""
+    """Replace the materialized CI stages."""
 
     def __init__(self, events: list[str], failure: str) -> None:
         self.events = events
         self.failure = failure
+
+    def module_gate(self, _source: Directory) -> Container:
+        return cast(Container, CiContainerRecorder("module", self.events, self.failure))
 
     def quality(self) -> Container:
         return cast(Container, CiContainerRecorder("quality", self.events, self.failure))
@@ -411,6 +426,7 @@ def recorded_ci(monkeypatch: pytest.MonkeyPatch, failure: str = "") -> RecordedC
     recorder = RecordingDag(canonical, guard)
     products = CiProductRecorder(events, failure)
     monkeypatch.setattr(main_module, "dag", recorder)
+    monkeypatch.setattr(AmlFilter, "_module_gate", products.module_gate)
     monkeypatch.setattr(AmlFilter, "quality", products.quality)
     monkeypatch.setattr(AmlFilter, "dependency_audit", products.dependency_audit)
     monkeypatch.setattr(AmlFilter, "dev_tool_audit", products.dev_tool_audit)
@@ -2706,7 +2722,7 @@ async def test_should_orchestrate_ci_through_public_snapshot_scan(
 
     # Then
     assert context.events == [
-        "quality", "audit", f"scan-repository:{REPOSITORY}", "secret-scan"
+        "module", "quality", "audit", f"scan-repository:{REPOSITORY}", "secret-scan"
     ]  # fmt: skip
     assert context.recorder.events == []
     assert context.recorder.shared.call is None
@@ -2741,7 +2757,7 @@ async def test_should_refuse_ci_for_another_repository_before_any_stage(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("failure", ["quality", "audit", "secret-scan"])
+@pytest.mark.parametrize("failure", ["module", "quality", "audit", "secret-scan"])
 async def test_should_propagate_ci_failure_from_every_stage(
     monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
@@ -2752,6 +2768,39 @@ async def test_should_propagate_ci_failure_from_every_stage(
     with pytest.raises(RuntimeError, match=f"{failure} failed"):
         await cast(Awaitable[str], context.subject.ci(RECORDED_SHA, REPOSITORY))
     assert failure in context.events
+
+
+def test_should_run_these_tests_with_what_only_the_engine_has(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given
+    graph = RecordingGraph()
+    monkeypatch.setattr(main_module, "dag", graph)
+
+    # When
+    object.__new__(AmlFilter)._module_gate(cast(Directory, "source"))
+
+    # Then: the generated bindings, and a `dagger` program that may use the engine
+    assert graph.calls[:3] == [("current_module",), ("source",), ("directory", "sdk")]
+    assert graph.calls[-5:] == [
+        ("with_file", "/usr/local/bin/dagger", graph),
+        ("with_directory", "/src", "source"),
+        ("with_directory", "/src/.dagger/sdk", graph),
+        ("with_workdir", "/src/.dagger"),
+        (
+            "with_exec",
+            ["uv", "run", "--frozen", "poe", "gate"],
+            ("experimental_privileged_nesting", True),
+        ),
+    ]
+
+
+def test_should_use_the_dagger_program_of_the_engine_that_runs_this_module() -> None:
+    # Given
+    engine = json.loads(ROOT.joinpath("dagger.json").read_text())["engineVersion"]
+
+    # Then
+    assert f"/engine:{engine}@sha256:" in main_module.ENGINE_IMAGE
 
 
 def test_should_reject_removed_history_override_at_exact_schema_boundary(tmp_path: Path) -> None:

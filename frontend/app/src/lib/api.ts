@@ -243,7 +243,7 @@ export interface CheckedLists {
 	readonly lists_not_searched: string;
 }
 
-export interface SarRecord {
+export interface SarRecord extends SarSender {
 	sar_id: string;
 	filing_reference: string;
 	status: SarStatus;
@@ -258,9 +258,6 @@ export interface SarRecord {
 	activity_category: SarActivityCategory;
 	suspicious_amount_usd: string | null;
 	activity_start_date: string | null;
-	institution_name: string;
-	filing_officer: string;
-	contact_email: string;
 	narrative: string;
 	/** Missing on reports saved before the app recorded it. */
 	last_check?: CheckedLists;
@@ -270,7 +267,14 @@ export interface SarRecord {
 	exported_at: string | null;
 }
 
-export interface CreateSarPayload {
+/** Who prepares a report, as the person wrote it. */
+export interface SarSender {
+	institution_name: string;
+	filing_officer: string;
+	contact_email: string;
+}
+
+export interface CreateSarPayload extends SarSender {
 	match_id: string;
 	customer_id?: string | null;
 	customer_reference: string;
@@ -282,9 +286,6 @@ export interface CreateSarPayload {
 	activity_category: SarActivityCategory;
 	suspicious_amount_usd?: string | null;
 	activity_start_date?: string | null;
-	institution_name: string;
-	filing_officer: string;
-	contact_email: string;
 	narrative: string;
 	last_check: CheckedLists;
 	status?: "DRAFT" | "FILED";

@@ -10,6 +10,7 @@ import type {
 	CreateSarPayload,
 	ReviewMatch,
 	SarActivityCategory,
+	SarSender,
 } from "../lib/api";
 import { listName, reasonLabel, sarActivityLabel } from "../lib/plainLabels";
 
@@ -43,10 +44,11 @@ export function buildDefaultNarrative(
 }
 
 interface SarFilingModalProps {
-	match: ReviewMatch | null;
+	match: ReviewMatch;
 	/** What the customer's last check covered, for the report to state. */
 	lastCheck: CheckedLists;
-	defaultOfficer?: string;
+	/** What the person wrote before; empty fields for a first report. */
+	lastSender: SarSender;
 	onClose: () => void;
 	onSubmit: (payload: CreateSarPayload) => Promise<void>;
 }
@@ -58,24 +60,22 @@ interface FormErrors {
 	narrative?: string;
 }
 
+/** The form for one report. It is opened anew for each, so nothing is left over. */
 export function SarFilingModal({
 	match,
 	lastCheck,
-	defaultOfficer = "",
+	lastSender,
 	onClose,
 	onSubmit,
 }: SarFilingModalProps) {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
-	const [institution, setInstitution] = useState("GainRatio Compliance Ops");
-	const [officer, setOfficer] = useState(defaultOfficer);
-	const [email, setEmail] = useState("compliance@institution.example");
+	const [typedSender, setTypedSender] = useState<Partial<SarSender>>({});
+	const sender = { ...lastSender, ...typedSender };
 	const [category, setCategory] =
 		useState<SarActivityCategory>("SANCTIONS_HIT");
 	const [amount, setAmount] = useState("");
-	const [startDate, setStartDate] = useState(
-		new Date().toISOString().slice(0, 10),
-	);
+	const [startDate, setStartDate] = useState("");
 	// Null until the officer types: the suggested text then still follows the
 	// facts, which can arrive after the form has opened.
 	const [editedNarrative, setEditedNarrative] = useState<string | null>(null);
@@ -83,10 +83,6 @@ export function SarFilingModal({
 	const [submitting, setSubmitting] = useState(false);
 
 	useEffect(() => {
-		if (!match) return;
-		setEditedNarrative(null);
-		if (defaultOfficer) setOfficer(defaultOfficer);
-		setErrors({});
 		const el = dialogRef.current;
 		if (!el) return;
 		if (typeof el.showModal === "function" && !el.open) {
@@ -94,9 +90,7 @@ export function SarFilingModal({
 		} else {
 			el.setAttribute("open", "");
 		}
-	}, [match, defaultOfficer]);
-
-	if (!match) return null;
+	}, []);
 
 	const narrative =
 		editedNarrative ??
@@ -109,10 +103,12 @@ export function SarFilingModal({
 
 	const validate = (): FormErrors => {
 		const next: FormErrors = {};
-		if (!institution.trim())
+		if (!sender.institution_name.trim())
 			next.institution = t("sarModal.errors.institution");
-		if (!officer.trim()) next.officer = t("sarModal.errors.officer");
-		if (!email.includes("@")) next.email = t("sarModal.errors.email");
+		if (!sender.filing_officer.trim())
+			next.officer = t("sarModal.errors.officer");
+		if (!sender.contact_email.includes("@"))
+			next.email = t("sarModal.errors.email");
 		if (narrative.trim().length < 30)
 			next.narrative = t("sarModal.errors.narrative");
 		setErrors(next);
@@ -136,9 +132,7 @@ export function SarFilingModal({
 				activity_category: category,
 				suspicious_amount_usd: amount.trim() || null,
 				activity_start_date: startDate.trim() || null,
-				institution_name: institution,
-				filing_officer: officer,
-				contact_email: email,
+				...sender,
 				narrative,
 				last_check: lastCheck,
 				status,
@@ -202,9 +196,14 @@ export function SarFilingModal({
 							id="sar-institution"
 							type="text"
 							className="form-input"
-							value={institution}
+							value={sender.institution_name}
 							aria-invalid={Boolean(errors.institution)}
-							onChange={(e) => setInstitution(e.target.value)}
+							onChange={(e) =>
+								setTypedSender({
+									...typedSender,
+									institution_name: e.target.value,
+								})
+							}
 						/>
 						{errors.institution && (
 							<p className="form-error">{errors.institution}</p>
@@ -218,9 +217,14 @@ export function SarFilingModal({
 							id="sar-officer"
 							type="text"
 							className="form-input"
-							value={officer}
+							value={sender.filing_officer}
 							aria-invalid={Boolean(errors.officer)}
-							onChange={(e) => setOfficer(e.target.value)}
+							onChange={(e) =>
+								setTypedSender({
+									...typedSender,
+									filing_officer: e.target.value,
+								})
+							}
 						/>
 						{errors.officer && <p className="form-error">{errors.officer}</p>}
 					</div>
@@ -232,9 +236,14 @@ export function SarFilingModal({
 							id="sar-email"
 							type="email"
 							className="form-input"
-							value={email}
+							value={sender.contact_email}
 							aria-invalid={Boolean(errors.email)}
-							onChange={(e) => setEmail(e.target.value)}
+							onChange={(e) =>
+								setTypedSender({
+									...typedSender,
+									contact_email: e.target.value,
+								})
+							}
 						/>
 						{errors.email && <p className="form-error">{errors.email}</p>}
 					</div>

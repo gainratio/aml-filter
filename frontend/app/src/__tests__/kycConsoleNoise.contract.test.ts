@@ -9,11 +9,16 @@ import { isRecoveredPoolContention } from "../../tests/e2e-kyc/consoleNoise";
 // access handles until it dies. The worker retries up to 8 times and opens the
 // index; the journey separately asserts the in-memory fallback never showed.
 //
-// Contract: excuse exactly those two lines for an `edgeproc-vector-<32 hex>`
-// pool. Any other pool, wording, or failure (including the worker's final
-// "could not open the local vector database") still fails the journey.
+// The customer records have a pool of their own, opened the same way and retried
+// by @amlfilter/workstation (db/acquire.ts). CI run 53259072835 went red on its
+// lines alone, after every check of the page itself had passed.
+//
+// Contract: excuse exactly those two lines for those two pools. Any other pool,
+// wording, or failure (including the worker's final "could not open the local
+// vector database") still fails the journey.
 
 const POOL = "edgeproc-vector-2cfceeb45a06475e4bb016a541d7fac6";
+const RECORDS_POOL = "amlfilter-workstation";
 const ACQUIRE = `${POOL}: NoModificationAllowedError: Failed to execute 'createSyncAccessHandle' on 'FileSystemFileHandle': Access Handles cannot be created if there is another open Access Handle or Writable stream associated with the same file.`;
 const REMOVE_VFS = `${POOL} removeVfs() failed with no recovery strategy: NoModificationAllowedError: Failed to execute 'removeEntry' on 'FileSystemDirectoryHandle': An attempt was made to modify an object where modifications are not allowed.`;
 
@@ -21,6 +26,15 @@ describe("KYC journey console noise", () => {
 	it("excuses the two vector-pool contention lines logged during a retried open", () => {
 		expect(isRecoveredPoolContention(ACQUIRE)).toBe(true);
 		expect(isRecoveredPoolContention(REMOVE_VFS)).toBe(true);
+	});
+
+	it("excuses them for the pool of the customer records too", () => {
+		expect(isRecoveredPoolContention(ACQUIRE.replace(POOL, RECORDS_POOL))).toBe(
+			true,
+		);
+		expect(
+			isRecoveredPoolContention(REMOVE_VFS.replace(POOL, RECORDS_POOL)),
+		).toBe(true);
 	});
 
 	it("does not excuse the same lines for another pool or a bad pool id", () => {

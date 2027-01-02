@@ -1,17 +1,25 @@
-# Retrieval recall — how well does this actually find people?
+# How often does it find the right name?
 
-**TL;DR.** AML-Filter exists to find a sanctioned entity when you spell the name
-differently. Until now, nothing measured whether it does. This document describes
-the harness that measures it, the numbers it currently produces, and the CI gate
-that stops those numbers from getting worse.
+A name can be written in many ways. This page shows how we measure whether the search still finds
+the right person or company, what the numbers are, and which test fails if they get worse.
 
-The current measurement, against the frozen 19,181-entity OFAC SDN snapshot, at
-the parameters the live `/screen` page actually sends:
+The numbers are for the US list and the search page only. The Customers page flags only close
+matches, so it finds fewer.
 
-Every labelled query, no sampling. "Before" is vector-only retrieval, which is
-what the first measurement found; "now" unions sqlite-vector neighbours with bounded
-exact canonical-token and Double-Metaphone postings stored in the same SQLite 3.53.4
-Worker database:
+**When we measured.** The tables below are from 3 August 2026, on a copy of the OFAC SDN list saved
+that day, with 19,181 entries and the settings of the live `/screen` page. Since 1 January 2027,
+listed names with every word you typed come first. We have not repeated the full measurement with
+that change. The smaller check that runs on every pull request did run with it, on 2,000 names of
+each kind (commit `10d8027`, on GitHub):
+
+| Segment | recall@1 | recall@10 | recall@25 | Found nothing |
+| --- | ---: | ---: | ---: | ---: |
+| alias | 0.9995 | 1.0000 | 1.0000 | 0.00% |
+| canonical | 0.9985 | 1.0000 | 1.0000 | 0.00% |
+
+And this is the full measurement of 3 August 2026, with every name instead of a sample. "Before"
+compares names by their vectors only, which is what the first measurement found. "After" also looks
+up exact words and sounds (Double Metaphone) in the same SQLite database:
 
 | Segment | Queries | recall@1 | recall@10 | recall@25 | Found nothing |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -19,8 +27,8 @@ Worker database:
 | **canonical** — an entity's own name, looking for itself | 19,154 | 0.9997 → 0.9921 | 0.9999 → **1.0000** | 0.9999 → **1.0000** | 0.01% → **0.00%** |
 
 Read the alias row plainly: looking a sanctioned entity up by a name OFAC itself
-publishes for it used to fail about two times in five. It now fails eight times
-in ten thousand.
+publishes for it used to fail about two times in five. After the change it failed eight
+times in ten thousand.
 
 Canonical recall@1 went the other way — 0.9997 to 0.9921, roughly 150 of 19,154
 queries where an entity's own exact name no longer puts that entity first. All of
@@ -60,7 +68,7 @@ through the unchanged transparent scorer. A phonetic collision can therefore ret
 a row, but cannot declare a sanctions match.
 
 Every match carries `retrieved_via` provenance (`vector`, `token`, `phonetic`, in that
-order), shown in the UI as "Found via", so a hit reached only by pronunciation is
+order), shown in the app as "Found by: …", so a hit reached only by pronunciation is
 visible to the reviewer. The labels come from a separate per-namespace read of the same
 capped key list; the candidate set, its order, and therefore every recall number here
 are unchanged, and phonetics still never decide.
@@ -82,13 +90,12 @@ pnpm --filter @amlfilter/publisher run gate:recall
 pnpm --filter @amlfilter/publisher run measure-recall -- --full
 ```
 
-The gate takes about a minute and needs no network — it runs inside `pnpm gate`
+The gate takes about five minutes on GitHub and needs no network — it runs inside `pnpm gate`
 on every pull request.
 
 ## Where the labels come from
 
-Nobody labelled anything by hand, and — this is the part that matters — the
-ranker had no say in it.
+Nobody labelled anything by hand, and the ranker had no say in it.
 
 OFAC publishes, for each designated entity, the other names that entity is known
 by. Every published alias is therefore a known-true spelling variant of a known
@@ -151,7 +158,7 @@ recall and report a number nobody experiences.
 
 A gate nobody has watched fail is not evidence. Each retrieval path was disabled
 in turn, against the full corpus, to find out which one the number actually rests
-on:
+on (3 August 2026):
 
 | Build | alias @1 | alias @10 | alias @25 | Found nothing | Gate | Exit |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
@@ -161,20 +168,17 @@ on:
 
 Delete the lexical path and alias recall lands back on 0.6195 with 38.05% of
 queries returning nothing — the exact pre-union number — and the gate exits 1
-naming six breached floors. That is the guard working.
+naming six breached floors. So the check works.
 
-The third row is the uncomfortable one, and it is recorded here rather than left
-for someone to discover. **Narrowing the vector scan 40× costs no measurable
-recall at all.** Before the union, that same mutation drove alias recall@10 from
+The third row shows a gap. **Narrowing the vector scan from 50 names to 1 costs no
+measurable recall at all.** Before the union, that same mutation drove alias recall@10 from
 0.6185 to 0.3885 and was the entire reason this gate exists; now the lexical path
 covers it completely and the gate stays green.
 
-That is defence in depth doing its job, not a bug — the vector path still carries
-the canonical segment, which holds at 0.9920/0.9995 with lexical retrieval
-switched off. But it does mean the ~23 MB model download and the ~29 MB of
-shipped vectors are currently **unguarded for the alias case**: if embedding
-quality degraded, no test in this repository would notice. Anyone touching the
-embedder should know that the recall gate will not catch them.
+The vector path still carries the canonical segment, which holds at 0.9920/0.9995
+with lexical retrieval switched off. But for aliases this check does not notice if the
+model gets worse. Another test does notice a changed model: `embedding.parity.test.ts`
+compares its output for five names with saved results.
 
 ## The floors ratchet
 

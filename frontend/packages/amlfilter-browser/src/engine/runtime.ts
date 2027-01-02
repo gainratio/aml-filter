@@ -715,47 +715,28 @@ export class EngineRuntime {
 	/** EVERY list in the signed catalog as a {@link CatalogListInfo} — the real
 	 * selectable set the UI offers (the catalog is the source of truth for which
 	 * lists exist), each carrying its own version, entity count and freshness.
-	 * A config allows settings to read signed metadata before loading the model. */
+	 * The loaded lists answer from their own catalog. While none is loaded, a
+	 * config reads the published catalog alone, as {@link catalogOnlyLists} does:
+	 * a page that only shows which lists there are must not download them. */
 	public catalogLists(
 		config?: RuntimeConfig,
 	): Promise<ReadonlyArray<CatalogListInfo>> {
 		return this.#enqueue(async () => {
-			let replaced: Promise<BundleSource> | null = null;
-			if (
-				config !== undefined &&
-				this.#config !== null &&
-				!sameRuntimeConfig(this.#config, config)
-			) {
-				if (this.#enginePromise !== null) {
-					throw new Error("runtime config cannot change after bootstrap");
-				}
-				// A catalog-only settings read may have memoized a source for a prior
-				// origin; drop it before accepting the new trust/config boundary.
-				replaced = this.#bundleSource;
-				this.#bundleSource = null;
-				this.#config = config;
+			const from = config ?? this.#config;
+			if (from === null) {
+				throw new Error(
+					"catalogLists() requires a runtime config before bootstrap",
+				);
 			}
-			if (this.#config === null) {
-				if (config === undefined) {
-					throw new Error(
-						"catalogLists() requires a runtime config before bootstrap",
-					);
-				}
-				this.#config = config;
+			if (this.#bundleSource === null) {
+				this.#config = from;
+				return this.#publishedLists(from);
 			}
-			try {
-				return await this.#catalogLists();
-			} finally {
-				await this.#disposeBundleSource(replaced);
+			if (this.#config !== null && !sameRuntimeConfig(this.#config, from)) {
+				throw new Error("runtime config cannot change after bootstrap");
 			}
+			return catalogListInfo((await this.#bundleSource).loadCatalog());
 		});
-	}
-
-	async #catalogLists(): Promise<ReadonlyArray<CatalogListInfo>> {
-		if (this.#config === null) {
-			throw new Error("catalogLists() requires a successful bootstrap first");
-		}
-		return catalogListInfo(await this.#loadCatalog(this.#config));
 	}
 
 	/**
@@ -769,20 +750,24 @@ export class EngineRuntime {
 	public catalogOnlyLists(
 		config: RuntimeConfig,
 	): Promise<ReadonlyArray<CatalogListInfo>> {
-		return this.#enqueue(async () => {
-			const source = this.#deps.openBundleSource(
-				config.bundleBaseUrl,
-				config.pubkeyUrl,
-				undefined,
-				undefined,
-				[],
-			);
-			try {
-				return catalogListInfo(await (await source).loadCatalog());
-			} finally {
-				await this.#disposeBundleSource(source);
-			}
-		});
+		return this.#enqueue(() => this.#publishedLists(config));
+	}
+
+	async #publishedLists(
+		config: RuntimeConfig,
+	): Promise<ReadonlyArray<CatalogListInfo>> {
+		const source = this.#deps.openBundleSource(
+			config.bundleBaseUrl,
+			config.pubkeyUrl,
+			undefined,
+			undefined,
+			[],
+		);
+		try {
+			return catalogListInfo((await source).loadCatalog());
+		} finally {
+			await this.#disposeBundleSource(source);
+		}
 	}
 
 	/** Just the ids of every catalog list (the selectable set, sans titles). */

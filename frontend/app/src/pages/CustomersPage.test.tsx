@@ -12,6 +12,7 @@ import type {
 	ReviewMatch,
 } from "../lib/api";
 import { apiClient } from "../lib/api";
+import { ImportsProvider } from "../lib/imports";
 import { publishedLists, stampOf } from "../test/lists";
 import { CustomersPage } from "./CustomersPage";
 
@@ -169,6 +170,21 @@ describe("CustomersPage", () => {
 		).toBeInTheDocument();
 		expect(within(row).getByText("bob")).toBeInTheDocument();
 		expect(mockClient.listCustomers).toHaveBeenCalled();
+	});
+
+	it("names the customer first, with the reference under the name", async () => {
+		mockClient.listCustomers.mockResolvedValue([makeCustomer()]);
+
+		const row = await renderedRow("REF-001");
+
+		const table = row.closest("table");
+		if (!table) throw new Error("table not found");
+		expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent(
+			/^Customer$/,
+		);
+		expect(within(row).getAllByRole("cell")[0]).toHaveAccessibleName(
+			"Jon Q. Fakename REF-001",
+		);
 	});
 
 	it("submitting the form calls onboardCustomer with the entered fields", async () => {
@@ -617,7 +633,7 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 			screening: null,
 		});
 		mockClient.listCustomers.mockResolvedValue([unscreened]);
-		render(<CustomersPage />);
+		render(<CustomersPage />, { wrapper: ImportsProvider });
 		await waitFor(() => expect(mockClient.listCustomers).toHaveBeenCalled());
 
 		fireEvent.change(screen.getByLabelText("Customer spreadsheet"), {
@@ -637,6 +653,7 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 			await screen.findByRole("button", { name: /import 1 customer/i }),
 		);
 
+		await screen.findByText("1 customer is saved, but not checked yet.");
 		const cell = await screen.findByText("CSV-1");
 		const row = cell.closest("tr");
 		if (!row) throw new Error("row not found");

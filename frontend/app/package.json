@@ -1,7 +1,7 @@
 {
 	"name": "aml-filter-app",
 	"version": "4.0.0",
-	"description": "Free sanctions screening for small businesses: check a customer's name against government lists, in your browser.",
+	"description": "A free web app that checks a customer's name against the US, EU, UN and UK sanctions lists, in your own browser.",
 	"type": "module",
 	"private": true,
 	"scripts": {

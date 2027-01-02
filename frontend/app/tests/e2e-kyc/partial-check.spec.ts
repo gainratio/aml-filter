@@ -6,6 +6,7 @@ import {
 	test,
 } from "@playwright/test";
 import { onADayWithFreshLists } from "../freshLists";
+import { isRecoveredPoolContention } from "./consoleNoise";
 
 /**
  * A phone starts with the US list only, to save memory. So "no match" on a phone
@@ -30,7 +31,8 @@ function collectErrors(page: Page): string[] {
 	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	page.on("console", (message) => {
-		if (message.type() === "error") errors.push(message.text());
+		if (message.type() !== "error") return;
+		if (!isRecoveredPoolContention(message.text())) errors.push(message.text());
 	});
 	return errors;
 }
@@ -245,6 +247,28 @@ test("with every list turned off, settings and a new customer both say so", asyn
 	const row = page.locator("tbody tr", { hasText: REFERENCE });
 	await expect(row).toContainText("No list was searched.");
 	await expect(row.locator(".badge-success")).toHaveCount(0);
+});
+
+test("an import on a phone names the lists that were not searched", async ({
+	page,
+}) => {
+	const errors = collectErrors(page);
+	await onADayWithFreshLists(page);
+	await page.goto("/customers");
+	await startReviewing(page);
+	await page.getByLabel("Customer spreadsheet").setInputFiles({
+		name: "customers.csv",
+		mimeType: "text/csv",
+		buffer: Buffer.from(`Reference,Name\n${REFERENCE},${NOBODY}`),
+	});
+	await page.getByRole("button", { name: "Import 1 customer" }).click();
+
+	const result = page.getByRole("region", { name: "Import finished" });
+	await expect(result.getByRole("status")).toHaveText(
+		`1 customer is saved and checked. ${NOT_SEARCHED} The results are in the table below.`,
+		{ timeout: FIRST_CHECK_MS },
+	);
+	expect(errors).toEqual([]);
 });
 
 test("a customer checked against one list reads that way, and keeps the alerts of lists that are turned off later", async ({

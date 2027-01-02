@@ -11,7 +11,7 @@ import {
 } from "../components/WorkstationGate";
 import type { CustomerResponse, ReviewMatch } from "../lib/api";
 import { whileChecking } from "../lib/checking";
-import { runWatchlistSync } from "../lib/sync";
+import { checkForAllPages, runWatchlistSync } from "../lib/sync";
 import { publishedLists, stampOf } from "../test/lists";
 
 const YESTERDAY = publishedLists("2026-12-31");
@@ -27,6 +27,8 @@ const device = {
 	leftOut: 0,
 	/** Reading the matches waits for this, to look at the page half-way. */
 	reading: Promise.resolve(),
+	/** And so does the first check of a customer who was just added. */
+	firstCheck: Promise.resolve(),
 };
 
 async function check() {
@@ -77,7 +79,8 @@ vi.mock("../lib/api", () => ({
 			return device.matches;
 		}),
 		onboardCustomer: vi.fn(async () => {
-			device.customers = [customer("NEW-1", TODAY)];
+			device.customers = [customer("NEW-1", null)];
+			await device.firstCheck;
 			await check();
 			return {
 				...device.customers[0],
@@ -91,7 +94,7 @@ import { CustomersPage } from "./CustomersPage";
 
 function customer(
 	reference: string,
-	checkedAgainst: typeof TODAY,
+	checkedAgainst: typeof TODAY | null,
 ): CustomerResponse {
 	return {
 		customer_id: reference,
@@ -106,7 +109,7 @@ function customer(
 		onboarded_by: "local",
 		screening_entity_id: null,
 		screened_at: "2027-01-01T10:00:00Z",
-		screened_list_version: stampOf(checkedAgainst),
+		screened_list_version: checkedAgainst && stampOf(checkedAgainst),
 		matches_left_out: 0,
 		created_at: "2027-01-01T10:00:00Z",
 		updated_at: "2027-01-01T10:00:00Z",
@@ -147,9 +150,23 @@ function underWay() {
 }
 
 const row = (reference: string) =>
-	screen.getByRole("cell", { name: reference }).closest("tr") as HTMLElement;
+	screen
+		.getByRole("cell", { name: `Quillon Obbledorf ${reference}` })
+		.closest("tr") as HTMLElement;
 
 const checkButton = () => screen.queryByRole("button", { name: /^Check \d/ });
+
+/** Fill in the form of a page without customers, and press Enter. */
+async function addCustomer(reference: string): Promise<void> {
+	await screen.findByText(/No customers onboarded yet/);
+	fireEvent.change(screen.getByLabelText(/customer reference/i), {
+		target: { value: reference },
+	});
+	fireEvent.change(screen.getByLabelText(/^name/i), {
+		target: { value: "Quillon Obbledorf" },
+	});
+	fireEvent.submit(screen.getByRole("form", { name: /onboard/i }));
+}
 
 beforeEach(() => {
 	vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -162,6 +179,7 @@ beforeEach(() => {
 		finds: [],
 		leftOut: 0,
 		reading: Promise.resolve(),
+		firstCheck: Promise.resolve(),
 	});
 });
 afterEach(() => {
@@ -232,6 +250,22 @@ describe("CustomersPage — while customers are being checked", () => {
 		await act(async () => asked.end());
 		expect(await screen.findAllByText("No matches")).toHaveLength(3);
 		expect(screen.queryByText(/^Checking/)).toBeNull();
+	});
+
+	it("counts a customer who was just added among them", async () => {
+		device.customers = [];
+		const firstCheck = underWay();
+		device.firstCheck = firstCheck.done;
+		render(<CustomersPage />);
+		await addCustomer("NEW-1");
+		// Another check ends meanwhile, so the table is read again.
+		await act(async () => void checkForAllPages(async () => undefined));
+
+		expect(row("NEW-1")).toHaveTextContent("Checking");
+		expect(checkButton()).toBeNull();
+
+		await act(async () => firstCheck.end());
+		expect(row("NEW-1")).toHaveTextContent("✓ No matches");
 	});
 });
 
@@ -310,14 +344,7 @@ describe("CustomersPage — more matches than a check can show", () => {
 		device.finds = matchesOf("NEW-1", 20);
 		device.leftOut = 25;
 		render(<CustomersPage />);
-		await screen.findByText(/No customers onboarded yet/);
-		fireEvent.change(screen.getByLabelText(/customer reference/i), {
-			target: { value: "NEW-1" },
-		});
-		fireEvent.change(screen.getByLabelText(/^name/i), {
-			target: { value: "Quillon Obbledorf" },
-		});
-		fireEvent.submit(screen.getByRole("form", { name: /onboard/i }));
+		await addCustomer("NEW-1");
 		expect(
 			await screen.findByText(/potential sanctions match \(45\)/),
 		).toBeInTheDocument();
