@@ -34,17 +34,30 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An open Customers page now shows the result of a check that ran in the background. The
   review history calls a match that is gone "No longer matched", not "Unchanged, kept as
   decided".
-- **The Customers page no longer says "no matches" for a listed person typed without
+- **The Customers page no longer says "No matches" for a listed person typed without
   the middle name.** It raised an alert only above a score of 0.65, and "Nicolas
-  Maduro" scores 0.54 against the listed "MADURO MOROS, Nicolas". A listed name or
-  alias that holds every typed word now always comes back, on every strictness level,
-  with company forms, `MV`/`MT` and initials left out of the comparison. The score is
-  unchanged and still sorts. On the live lists of 1 January 2027, 3,813 listed names
-  typed in 23 ways: 691 came back as "no matches" before, 321 do now; typed as
-  published, none do. Of 800 made-up ordinary names, 104 raise an alert, up from 81.
-  Customers already in the workstation are checked again at the next start, and
-  decisions already made stay. Reversed test contracts: a high floor no longer hides a
-  name typed exactly as it is listed.
+  Maduro" scores 0.54 against the listed "MADURO MOROS, Nicolas". A listed name with
+  every word you typed now always alerts, from two words on, whatever its score and on
+  every sensitivity. Word order, company forms, `MV`/`MT` and initials make no
+  difference. On the live lists of 1 January 2027, 3,813 listed names typed in 23 ways:
+  691 came back as "No matches" before, 321 do now; typed as published, none do. What is
+  left is mostly other spellings, a first name cut down to an initial, and one word of a
+  longer name ("Maduro"). Of 800 made-up ordinary names, 104 raise an alert, up from 81.
+  Reversed test contract: a high floor no longer hides a name typed exactly as listed.
+- **A customer row says when there are more matches than it shows.** One check shows 20,
+  and 45 listed names hold "Mohammad Ali"; the other 25 were dropped without a word.
+  Listed names with every typed word now come first, the row reads "20 to review, then
+  25 more", and the next check brings the next ones. It is green when none are left.
+- **Everybody an older version checked is checked again, once.** Opening Customers or
+  Review starts it, the app says why and what it found, and decisions already made stay.
+  While it runs, rows read "Checking" and none is green before its own check is done. A
+  check that is cut short goes on where it stopped. Settings says how many customers are
+  due.
+- **The Review page puts listed names with every typed word first** and says so: "Has
+  every word you typed: MADURO MOROS, Nicolas". They are never called weak, and no
+  decision is chosen for you. Its counts are about all matches, not the first 100.
+- The Customers page says that it alerts on close names only, while Search also shows
+  names that are just similar.
 
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;

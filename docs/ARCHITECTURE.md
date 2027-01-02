@@ -291,14 +291,27 @@ ways**:
 
 - A **customer edit** → re-screen that one customer. `screenCustomer(customerId)` loads
   the customer and re-runs the pipeline for it.
-- A **watchlist update** → re-screen every customer. `rescanAll()` re-screens the whole
-  book. `syncWatchlist(currentVersion)` compares the new watchlist `version` against the
-  stored `last_synced_watchlist_version` setting; if it advanced, it triggers
-  `rescanAll()` and records the new version (idempotent on version — it only rescans when
-  the version actually changed).
+- A **watchlist update**, or a **new rule for names** → `syncWatchlist(currentVersion)`
+  re-screens everybody who has no proof of a check against these lists by today's rule.
+  Each customer gets their proof as soon as their own matches are stored, so a check that
+  is cut short goes on where it stopped. The version goes into the
+  `last_synced_watchlist_version` setting once nobody is left.
 
 So neither side drifts: edit a customer and only that customer is re-checked; publish a
 new list and everyone is re-checked against it.
+
+The proof is the stamp of the lists plus `NAME_RULE` (`src/proof.ts`). Whoever changes
+which names match raises `NAME_RULE`, and the next start checks everybody again. An older
+version of the app writes the stamp alone. That never counts as proof, so nobody it
+checked stays green by the old rule.
+
+The Customers page starts this check when it opens, and so does the Review page when a
+customer is due. Opening Settings starts none; it says how many customers are due.
+
+One check shows at most 20 undecided matches per customer (`SHORTLIST_SIZE`). Listed names
+with every typed word come first. `matches_left_out` counts the matches there was no room
+for, and the row says so. Matches a person has decided on don't take up room, so the next
+check brings the next ones. A customer reads as clear only when none are left.
 
 #### What a check may claim
 
@@ -313,6 +326,9 @@ the search page, the customer rows, the review board and every exported file:
 | used a copy from two or more days ago (`OLD_LIST_AFTER_DAYS`) | the date of that copy, and a button to look for a newer one |
 | had no list to search, because all are turned off | "No list was searched." |
 | did not record its lists (older records) | "We don't know which lists this was checked against. Check again." |
+| was made by an older rule for names, or never happened | "Not checked yet the way we compare names now." |
+| found more than one check can show | "20 to review, then 25 more" |
+| is still running | "Checking" |
 
 Each check stamps the customer with the lists it went through and their versions
 (`screened_list_version`), so the app can still tell later. The website fetches every
@@ -506,7 +522,9 @@ here.)
 ## Local data model (SQLite-WASM)
 
 The schema lives in `frontend/packages/amlfilter-workstation/src/db/schema.ts`
-(`SCHEMA_VERSION = 6`; migrations are an ordered ledger applied by `migrate()`; v5 adds `screened_at` and `screened_list_version` to `customers`; v6 clears them, because the rule for a match became wider, so the next start checks every customer again). The
+(`SCHEMA_VERSION = 6`; migrations are an ordered ledger applied by `migrate()`; v5 adds
+`screened_at` and `screened_list_version` to `customers`; v6 adds `matches_left_out` to
+`customers` and `named_as`, the listed name that holds every typed word, to `kyc_matches`). The
 tables that hold the workstation's state:
 
 - **`customers`** — a KYC customer.
@@ -558,9 +576,9 @@ backups; clearing origin site data is the device-level privacy boundary.
 explanation** — it only triages:
 
 - **STRONG** — score ≥ `0.8` (`STRONG_TIER_FLOOR`).
-- **POSSIBLE** — score ≥ the active preset threshold.
-- **WEAK** — below that: a listed name that holds every typed word, shown whatever it
-  scores.
+- **POSSIBLE** — score ≥ the active preset threshold, or a listed name holds every typed
+  word, whatever it scores (`src/tier_match.ts`).
+- **WEAK** — below that.
 
 Boundaries are inclusive on the lower edge of each tier. The TS implementation is the
 **source of truth**, parity-locked by a **frozen committed golden** snapshot
