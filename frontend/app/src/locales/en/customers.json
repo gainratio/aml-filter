@@ -1,6 +1,7 @@
 {
 	"header": {
 		"title": "Your customers",
+		"lede": "They are saved in this browser, on this device, and sent nowhere. If you clear this browser's data, they are gone.",
 		"checkUpdates": "Check for updates",
 		"checking": "Checking…"
 	},

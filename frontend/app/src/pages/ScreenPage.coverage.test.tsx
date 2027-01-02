@@ -684,7 +684,7 @@ describe("ScreenPage — lists that are out of date", () => {
 			"The US, UN, EU and UK lists are from 19 June 2026 (196 days old). People put on the lists after that day are not in our copy.",
 		);
 		expect(result).toHaveTextContent(
-			"Our website had no newer copy when we last looked. Look the name up on the official list too.",
+			"Our website had no newer copy when we last looked. Look the name up on the official list too: US search page, UN search page, EU search page, UK search page",
 		);
 	});
 

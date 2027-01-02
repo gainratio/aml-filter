@@ -4,7 +4,7 @@ import { i18n } from "../i18n";
 import { publishedList, publishedLists, stampOf } from "../test/lists";
 import type { ReviewMatch } from "./api";
 import { screeningStateFor, screeningSummaries } from "./customerScreening";
-import { screeningWords } from "./screeningWords";
+import { rowWords, screeningWords } from "./screeningWords";
 
 // What a customer's row, and the spreadsheet made from it, say about the last
 // check. Pinned on purpose: a shop owner reads these as the answer.
@@ -15,7 +15,15 @@ const TODAY = "2027-01-01";
 const LISTS = publishedLists(TODAY);
 const US_ONLY = stampOf([publishedList("OFAC_SDN", TODAY)]);
 
-function words(
+interface LastCheck {
+	loaded?: string | null;
+	catalog?: ReadonlyArray<CatalogListInfo>;
+	matches?: ReadonlyArray<ReviewMatch["resolution_status"]>;
+	leftOut?: number;
+	checking?: boolean;
+}
+
+function viewOf(
 	stamp: string | null,
 	{
 		loaded = stamp,
@@ -23,34 +31,27 @@ function words(
 		matches = [],
 		leftOut = 0,
 		checking = false,
-	}: {
-		loaded?: string | null;
-		catalog?: ReadonlyArray<CatalogListInfo>;
-		matches?: ReadonlyArray<ReviewMatch["resolution_status"]>;
-		leftOut?: number;
-		checking?: boolean;
-	} = {},
+	}: LastCheck = {},
 ) {
-	return screeningWords(
-		screeningStateFor(
-			screeningSummaries(
-				matches.map(
-					(resolution_status) =>
-						({ customer_id: "c-1", resolution_status }) as ReviewMatch,
-				),
+	return screeningStateFor(
+		screeningSummaries(
+			matches.map(
+				(resolution_status) =>
+					({ customer_id: "c-1", resolution_status }) as ReviewMatch,
 			),
-			{
-				customer_id: "c-1",
-				screened_list_version: stamp,
-				matches_left_out: leftOut,
-			},
-			{ version: loaded, catalog, failed: false, checking },
-			NOW,
 		),
-		t,
+		{
+			customer_id: "c-1",
+			screened_list_version: stamp,
+			matches_left_out: leftOut,
+		},
+		{ version: loaded, catalog, failed: false, checking },
 		NOW,
 	);
 }
+
+const words = (stamp: string | null, check?: LastCheck) =>
+	screeningWords(viewOf(stamp, check), t, NOW);
 
 describe("screeningWords", () => {
 	it("a full check without matches says just that", () => {
@@ -194,5 +195,41 @@ describe("screeningWords", () => {
 			badge: "Lists loading",
 			details: [],
 		});
+	});
+});
+
+// What holds for every customer stands once above the table, so a row says only
+// what is different about this one.
+describe("rowWords", () => {
+	const old = publishedLists("2026-06-19");
+
+	it.each<[string, string | null, LastCheck, string, string[]]>([
+		["one list was searched", US_ONLY, {}, "US list only", []],
+		["the lists are old", stampOf(old), { catalog: old }, "Old lists", []],
+		[
+			"every match was dismissed",
+			US_ONLY,
+			{ matches: ["FALSE_POSITIVE"] },
+			"US list only",
+			["Every match found was dismissed in review."],
+		],
+		[
+			"more matches come after these",
+			US_ONLY,
+			{ matches: ["FALSE_POSITIVE"], leftOut: 25 },
+			"25 more to check",
+			["Check again to see the next ones."],
+		],
+		[
+			"this one was last checked against other lists",
+			"OFAC_SDN@2026-12-03",
+			{ loaded: stampOf(LISTS) },
+			"Check again",
+			[
+				"Last checked against US (3 December 2026), not yet against the lists used now.",
+			],
+		],
+	])("when %s", (_case, stamp, check, badge, details) => {
+		expect(rowWords(viewOf(stamp, check), t)).toEqual({ badge, details });
 	});
 });

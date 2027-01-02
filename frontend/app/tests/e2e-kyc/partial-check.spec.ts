@@ -234,13 +234,21 @@ test("with every list turned off, settings and a new customer both say so", asyn
 
 	await page.goto("/customers");
 	await onboard(page, EU_ONLY);
-	await expect(
-		page.locator(".alert-warning", { hasText: REFERENCE }),
-	).toContainText("No list was searched.", { timeout: FIRST_CHECK_MS });
+	const message = page.locator(".alert-warning", { hasText: REFERENCE });
+	await expect(message).toContainText("No list was searched.", {
+		timeout: FIRST_CHECK_MS,
+	});
 	await expect(page.locator(".alert-success")).toHaveCount(0);
 	const row = page.locator("tbody tr", { hasText: REFERENCE });
-	await expect(row).toContainText("No list was searched.");
+	await expect(row).toContainText("Not checked");
 	await expect(row.locator(".badge-success")).toHaveCount(0);
+	await expect(page.locator(".coverage-note")).toContainText(
+		"No list was searched.",
+	);
+
+	// The message itself offers the way out.
+	await message.getByRole("button", { name: /^Search all 4 lists/ }).click();
+	await expect(row).toContainText("1 to review", { timeout: FIRST_CHECK_MS });
 });
 
 test("a customer checked against one list reads that way, and keeps the alerts of lists that are turned off later", async ({
@@ -283,6 +291,6 @@ test("a customer checked against one list reads that way, and keeps the alerts o
 	});
 	await page.goto("/customers");
 	await expect(row).toContainText("1 to review");
-	await expect(row).toContainText(NOT_SEARCHED);
+	await expect(page.locator(".coverage-note")).toContainText(NOT_SEARCHED);
 	expect(errors).toEqual([]);
 });

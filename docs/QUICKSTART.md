@@ -79,7 +79,7 @@ The **Last check** column says how the last check went:
 | "2 to review" | Two possible matches wait for you on the **Review** page. |
 | "No matches" | This check found nothing. That is no proof: read the next paragraph. |
 | "Confirmed match" or "Cleared after review" | You have decided. |
-| "US list only", "Old lists", "Not checked" or "Check again" | This was not a full check. The row says what is missing. |
+| "US list only", "Old lists", "Not checked" or "Check again" | This was not a full check. The box above the table says what is missing and how to put it right. |
 
 This page can miss names the search finds, so look up each name under **Search** too.
 
@@ -102,9 +102,10 @@ You decide about a match once. It comes back only if your customer's details or 
 list change, and then it says "CHANGED — needs re-review". **History** shows when a match was
 found, who decided what, and when.
 
-**Write SAR** helps you write a suspicious activity report. It doesn't send it: even after
-**Save final report** the report is only saved in your browser, and nobody gets it. If you have to file
-one, do it yourself through the official system.
+**Write SAR** helps you write a suspicious activity report. The app fills in the customer, the
+match and the lists of the last check. Where it happened and why it is suspicious is for you to
+write. It doesn't send the report: even after **Save final report** it is only saved in your
+browser, and nobody gets it. If you have to file one, do it yourself through the official system.
 
 ## Change what is checked
 

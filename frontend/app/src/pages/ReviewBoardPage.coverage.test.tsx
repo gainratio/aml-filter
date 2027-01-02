@@ -4,6 +4,7 @@
 
 import {
 	act,
+	cleanup,
 	fireEvent,
 	render,
 	screen,
@@ -83,6 +84,8 @@ async function openBoard(): Promise<void> {
 }
 
 const note = () => document.querySelector<HTMLElement>(".coverage-note");
+const FULL_CHECK =
+	"Your customers are checked against the US, UN, EU and UK lists. Lists updated: 1 January 2027";
 
 describe("ReviewBoardPage — what an empty board is worth", () => {
 	it("says how many customers had no full check, why, and where to fix it", async () => {
@@ -133,11 +136,36 @@ describe("ReviewBoardPage — what an empty board is worth", () => {
 		);
 	});
 
-	it("says nothing when every customer was checked against every list", async () => {
+	it("names the lists and their dates when every customer was checked against all of them", async () => {
 		mockClient.listCustomers.mockResolvedValue(checkedAgainst([ALL, ALL]));
 		await openBoard();
-		await waitFor(() => expect(publishedListsNow).toHaveBeenCalled());
+		expect(await screen.findByText(FULL_CHECK)).toBeVisible();
+		expect(
+			screen.getByText(/OFAC's smaller lists are not included/),
+		).toBeVisible();
 		expect(note()).toBeNull();
+	});
+
+	it("names them too when there are more matches than it shows", async () => {
+		const [customer] = checkedAgainst([ALL]);
+		mockClient.listCustomers.mockResolvedValue([
+			{ ...customer, matches_left_out: 25 } as CustomerResponse,
+		]);
+		await openBoard();
+		expect(await screen.findByText(FULL_CHECK)).toBeVisible();
+		expect(note()).toHaveTextContent("Not all matches are shown");
+	});
+
+	it("claims no check when there are no customers, or one still waits for it", async () => {
+		mockClient.listCustomers.mockResolvedValue([]);
+		await openBoard();
+		await waitFor(() => expect(publishedListsNow).toHaveBeenCalled());
+		expect(screen.queryByText(FULL_CHECK)).toBeNull();
+		cleanup();
+		mockClient.listCustomers.mockResolvedValue(checkedAgainst([ALL, null]));
+		await openBoard();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(screen.queryByText(FULL_CHECK)).toBeNull();
 	});
 
 	it("speaks up in an open page once the lists of the last check are old", async () => {
@@ -182,6 +210,7 @@ describe("ReviewBoardPage — a report about a match", () => {
 				customer_name: "Ivan Fakovich",
 				sanctioned_name: "Ivan Fakovich",
 				source_list: "OFAC_SDN",
+				ofac_entity_id: "OFAC_SDN:0001",
 				review_state: "CURRENT",
 				named_as: null,
 			} satisfies ReviewMatch,
@@ -212,6 +241,20 @@ describe("ReviewBoardPage — a report about a match", () => {
 		arrive(publishedLists(TODAY));
 		await waitFor(() => expect(note()).not.toBeNull());
 		expect(narrative).toHaveValue("Typed by the officer.");
+	});
+
+	it("suggests only what the app knows, and leaves the judgement to the person", async () => {
+		const narrative = await openReport();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(narrative).toHaveValue(
+			[
+				"Who: customer Ivan Fakovich, reference REF-1.",
+				"What: a possible match with “Ivan Fakovich” on a sanctions list (US OFAC). ID on the list: OFAC_SDN:0001. Score: 95.0%.",
+				"When: the match was found on 1 January 2027. Lists searched in the last check: US (1 January 2027). Lists not searched: UN, EU and UK.",
+				"Where: [Say where this happened.]",
+				"Why: [Say what makes you suspicious.]",
+			].join("\n"),
+		);
 	});
 
 	it("takes along which lists the customer was checked against", async () => {

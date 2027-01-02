@@ -30,6 +30,17 @@ export function listNames(
 	return AND.format(lists.map(({ id, title }) => listShortName(id, t, title)));
 }
 
+/** "Your customers are checked against the US and EU lists." */
+export function checkedAgainst(
+	lists: ReadonlyArray<NamedList>,
+	t: Translate,
+): string {
+	return (t as TFunction)("common:listsInUse.names", {
+		count: lists.length,
+		lists: listNames(lists, t),
+	});
+}
+
 /** Each list with the date of the copy that was searched: "US (1 January 2027)". */
 export function datedNames(
 	lists: ReadonlyArray<CoveredList>,

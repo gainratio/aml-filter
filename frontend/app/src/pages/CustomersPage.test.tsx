@@ -144,6 +144,15 @@ describe("CustomersPage", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("says where the customers are kept, and that they can be lost", async () => {
+		render(<CustomersPage />);
+		expect(
+			await screen.findByText(
+				/saved in this browser, on this device, and sent nowhere/i,
+			),
+		).toHaveTextContent(/clear this browser's data.*gone/i);
+	});
+
 	it("loads and renders existing customers in a table", async () => {
 		mockClient.listCustomers.mockResolvedValue([
 			makeCustomer({

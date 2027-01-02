@@ -15,7 +15,7 @@ import type {
 } from "../lib/api";
 import type { ScreeningState, ScreeningView } from "../lib/customerScreening";
 import { actorLabel, kycRiskLabel, onboardingLabel } from "../lib/plainLabels";
-import { screeningWords } from "../lib/screeningWords";
+import { rowWords } from "../lib/screeningWords";
 
 export const ONBOARDING_STATUSES: ReadonlyArray<OnboardingStatus> = [
 	"DRAFT",
@@ -90,10 +90,10 @@ const SCREENING_ICON: Readonly<Partial<Record<ScreeningState, string>>> = {
 	checkAgain: "⚠",
 };
 
-/** The result of the last check, and under it what that check left out. */
+/** The result of the last check, and under it what only this customer needs. */
 function ScreeningResult({ view }: { readonly view: ScreeningView }) {
 	const { t } = useTranslation("customers");
-	const { badge, details } = screeningWords(view, t);
+	const { badge, details } = rowWords(view, t);
 	const icon = SCREENING_ICON[view.state];
 	return (
 		<div className="screening-result">

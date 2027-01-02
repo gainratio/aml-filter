@@ -3,7 +3,9 @@
 import { NO_LIMIT } from "@amlfilter/workstation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { CoverageActions } from "../components/CoverageActions";
 import { ListsInUse } from "../components/ListsInUse";
+import { type ListsUpdate, useListsUpdate } from "../components/useListsUpdate";
 import {
 	apiClient,
 	type CustomerOnboardResponse,
@@ -173,6 +175,7 @@ export function CustomersPage() {
 		}
 	}, [t, refreshLists]);
 
+	const listsUpdate = useListsUpdate(loadCustomers);
 	const viewFor = (customer: CustomerResponse): ScreeningView =>
 		screeningStateFor(screening, customer, lists);
 	const waiting = customers.filter((customer) => needsCheck(viewFor(customer)));
@@ -434,6 +437,7 @@ export function CustomersPage() {
 					</button>
 				</div>
 			</div>
+			<p className="text-muted">{t("header.lede")}</p>
 
 			{syncMessage && (
 				<div className="alert card-muted text-sm" role="status">
@@ -508,6 +512,7 @@ export function CustomersPage() {
 							({ customer_id }) => customer_id === lastResult.customer_id,
 						) ?? lastResult,
 					)}
+					update={listsUpdate}
 					onDismiss={() => setLastResult(null)}
 				/>
 			)}
@@ -679,7 +684,7 @@ export function CustomersPage() {
 
 			<h2>{t("list.title", { total: customers.length })}</h2>
 			<p className="text-muted text-sm mb-sm">{t("list.closeNamesOnly")}</p>
-			<ListsInUse lists={lists} onChanged={loadCustomers} />
+			<ListsInUse lists={lists} update={listsUpdate} />
 			{!loading && concerned.length > 0 ? (
 				<WaitingNotice
 					count={concerned.length}
@@ -746,16 +751,23 @@ interface OnboardResultAlertProps {
 	readonly result: CustomerOnboardResponse;
 	/** What the customer's row says, so the message can never claim more. */
 	readonly view: ScreeningView;
+	readonly update: ListsUpdate;
 	readonly onDismiss: () => void;
 }
 
 function OnboardResultAlert({
 	result,
 	view,
+	update,
 	onDismiss,
 }: OnboardResultAlertProps) {
 	const { t } = useTranslation("customers");
-	const matches = result.match_entity_ids.length + result.matches_left_out;
+	const { coverage, due, open, more } = view;
+	// More lists can find more than the check that came with the saving.
+	const matches = Math.max(
+		result.match_entity_ids.length + result.matches_left_out,
+		open + more,
+	);
 	const clear = view.state === "clear" && matches === 0;
 	const outcome = matches > 0 ? "match" : clear ? "clear" : "notCleared";
 	return (
@@ -776,6 +788,19 @@ function OnboardResultAlert({
 						{detail}
 					</p>
 				))}
+				{coverage !== null && !due && (
+					<CoverageActions
+						coverage={coverage}
+						reachedWebsite={null}
+						disabled={update.working}
+						onSearchAll={() => update.searchAll(coverage)}
+						onLookForNewer={update.lookForNewer}
+					/>
+				)}
+				{/* The note above the table says this aloud; here it is only to read. */}
+				{update.message !== null && (
+					<p className="screening-detail">{update.message}</p>
+				)}
 			</div>
 			<button
 				type="button"

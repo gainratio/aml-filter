@@ -139,7 +139,14 @@
 		"startDateLabel": "Activity date (optional)",
 		"narrativeLegend": "What happened (who, what, when, where and why)",
 		"narrativeLabel": "Suspicious activity narrative",
-		"narrativeHint": "Describe who, what, when, where, and why the activity or match is suspicious.",
+		"narrativeHint": "The app filled in what it knows. Check it, and replace the parts in [brackets] with your own words.",
+		"draft": {
+			"who": "Who: customer {{subject_name}}, reference {{customer_reference}}.",
+			"what": "What: a possible match with “{{sanctioned_name}}” on a sanctions list ({{list}}). ID on the list: {{ofac_entity_id}}. Score: {{score}}%.",
+			"when": "When: the match was found on {{date}}. Lists searched in the last check: {{lists_searched}}. Lists not searched: {{lists_not_searched}}.",
+			"where": "Where: [Say where this happened.]",
+			"why": "Why: [Say what makes you suspicious.]"
+		},
 		"saveDraft": "Save draft",
 		"submitReport": "Save final report",
 		"cancel": "Cancel",

@@ -1,11 +1,16 @@
 /**
- * Says what a check did not cover. It carries its own words and icon, so the
- * message never hangs on a colour. A full check has nothing to say here.
+ * Says what a check covered, and above all what it did not. A warning carries its
+ * own words and icon, so the message never hangs on a colour.
  */
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { coverageSentences } from "../lib/coverageText";
-import type { ListCoverage } from "../lib/listCoverage";
+import {
+	checkedAgainst,
+	coverageSentences,
+	listDates,
+	listLimits,
+} from "../lib/coverageText";
+import type { CoveredList, ListCoverage } from "../lib/listCoverage";
 
 interface WarningNoteProps {
 	readonly title: string;
@@ -46,5 +51,21 @@ export function CoverageNote({ coverage, lead, children }: CoverageNoteProps) {
 		>
 			{children}
 		</WarningNote>
+	);
+}
+
+interface FullCheckNoteProps {
+	readonly lists: ReadonlyArray<CoveredList>;
+}
+
+/** After a full check: the lists, how new our copies are, and what they leave out. */
+export function FullCheckNote({ lists }: FullCheckNoteProps) {
+	const { t } = useTranslation("common");
+	const dates = t("coverage.listDates", { dates: listDates(lists, t) });
+	return (
+		<div className="text-muted text-sm">
+			<p>{`${checkedAgainst(lists, t)} ${dates}`}</p>
+			<p>{listLimits(lists, t)}</p>
+		</div>
 	);
 }

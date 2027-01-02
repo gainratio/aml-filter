@@ -3,6 +3,7 @@
  * Suspicious Activity Report (SAR) from a sanctions match.
  */
 
+import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -11,7 +12,8 @@ import type {
 	ReviewMatch,
 	SarActivityCategory,
 } from "../lib/api";
-import { listName, reasonLabel, sarActivityLabel } from "../lib/plainLabels";
+import { dayText } from "../lib/listAge";
+import { listName, sarActivityLabel } from "../lib/plainLabels";
 
 const REVIEW_NAMESPACES = ["review", "common"] as const;
 
@@ -23,22 +25,37 @@ const ACTIVITY_CATEGORIES: SarActivityCategory[] = [
 	"OTHER",
 ];
 
-export function buildDefaultNarrative(
+/** Who and what the report is about, with a stand-in for what a match lacks. */
+function subjectOf(match: ReviewMatch) {
+	const reference = match.customer_reference ?? match.match_id;
+	return {
+		customer_reference: reference,
+		subject_name: match.customer_name ?? reference,
+		sanctioned_name: match.sanctioned_name,
+		ofac_entity_id: match.ofac_entity_id ?? match.sanctioned_name,
+	};
+}
+
+/** What the app knows, in sentences. Where it happened, and why it is
+ * suspicious, only the person who writes the report can say. */
+function suggestedNarrative(
 	match: ReviewMatch,
-	sourceText: string,
-	signalList: string,
 	lastCheck: CheckedLists,
+	t: TFunction,
 ): string {
-	const custRef = match.customer_reference ?? match.match_id;
-	const custName = match.customer_name ?? "Unknown subject";
-	const scorePct = (match.match_score * 100).toFixed(1);
-	const entityId = match.ofac_entity_id ?? match.sanctioned_name;
 	return [
-		`1. WHO (Subject): Customer ${custName} (Ref: ${custRef}).`,
-		`2. WHAT (Instrument / Match): Deterministic screening hit against ${match.sanctioned_name} (${entityId}) on ${sourceText} at ${scorePct}% similarity.`,
-		`3. WHEN (Detection): Detected ${match.detected_at}. Lists searched in the last check: ${lastCheck.lists_searched}. Lists not searched: ${lastCheck.lists_not_searched}.`,
-		`4. WHERE (Jurisdiction / Channel): Local KYC Compliance Workstation onboarding / continuous rescan.`,
-		`5. WHY (Suspicious Indicators): Corroborating match signals (${signalList || "name similarity"}) exceed institutional escalation thresholds and require regulatory reporting.`,
+		t("sarModal.draft.who", subjectOf(match)),
+		t("sarModal.draft.what", {
+			...subjectOf(match),
+			list: listName(match.source_list, t),
+			score: (match.match_score * 100).toFixed(1),
+		}),
+		t("sarModal.draft.when", {
+			...lastCheck,
+			date: dayText(match.detected_at) ?? match.detected_at,
+		}),
+		t("sarModal.draft.where"),
+		t("sarModal.draft.why"),
 	].join("\n");
 }
 
@@ -98,14 +115,7 @@ export function SarFilingModal({
 
 	if (!match) return null;
 
-	const narrative =
-		editedNarrative ??
-		buildDefaultNarrative(
-			match,
-			listName(match.source_list, t),
-			(match.reasons ?? []).map((r) => reasonLabel(r.signal, t)).join(", "),
-			lastCheck,
-		);
+	const narrative = editedNarrative ?? suggestedNarrative(match, lastCheck, t);
 
 	const validate = (): FormErrors => {
 		const next: FormErrors = {};
@@ -126,11 +136,7 @@ export function SarFilingModal({
 			await onSubmit({
 				match_id: match.match_id,
 				customer_id: match.customer_id,
-				customer_reference: match.customer_reference ?? match.match_id,
-				subject_name:
-					match.customer_name ?? match.customer_reference ?? match.match_id,
-				sanctioned_name: match.sanctioned_name,
-				ofac_entity_id: match.ofac_entity_id ?? match.sanctioned_name,
+				...subjectOf(match),
 				source_list: match.source_list,
 				match_score: match.match_score,
 				activity_category: category,

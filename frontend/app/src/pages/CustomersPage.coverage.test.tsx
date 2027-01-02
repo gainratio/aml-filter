@@ -11,7 +11,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CustomerResponse } from "../lib/api";
+import type { CustomerResponse, ReviewMatch } from "../lib/api";
 import { runWatchlistSync } from "../lib/sync";
 import { publishedLists, stampOf } from "../test/lists";
 
@@ -24,6 +24,8 @@ const device = {
 	enabled: ["OFAC_SDN"] as ReadonlyArray<string>,
 	offline: false,
 	customers: [] as CustomerResponse[],
+	/** What only the lists that a phone does not load at first would find. */
+	foundElsewhere: [] as ReadonlyArray<ReviewMatch>,
 };
 
 const loaded = () =>
@@ -80,7 +82,9 @@ vi.mock("../lib/workstation", () => ({
 vi.mock("../lib/api", () => ({
 	apiClient: {
 		listCustomers: vi.fn(async () => device.customers),
-		listReviewMatches: vi.fn(async () => []),
+		listReviewMatches: vi.fn(async () =>
+			device.enabled.length > 1 ? device.foundElsewhere : [],
+		),
 		onboardCustomer: vi.fn(async () => {
 			const added = customer("NEW-1", stampOf(loaded()));
 			device.customers = [...device.customers, added];
@@ -118,6 +122,7 @@ beforeEach(() => {
 	device.catalog = publishedLists(TODAY);
 	device.enabled = ["OFAC_SDN"];
 	device.offline = false;
+	device.foundElsewhere = [];
 	device.customers = [customer("C-1", "OFAC_SDN@2027-01-01")];
 });
 
@@ -152,17 +157,22 @@ async function listsNote(): Promise<HTMLElement> {
 }
 
 const SEARCH_ALL = "Search all 4 lists (about 22 MB the first time)";
+const OTHERS_NOT_SEARCHED = "The UN, EU and UK lists were not searched.";
 
 describe("CustomersPage — a device that checks against the US list only", () => {
-	it("the row names the list that was searched and those that were not", async () => {
-		render(<CustomersPage />);
-		const cell = await screeningCell("C-1");
-		expectNotClear(cell);
-		expect(cell).toHaveTextContent("⚠ US list only");
-		expect(cell).toHaveTextContent("No match on the US list.");
-		expect(cell).toHaveTextContent(
-			"The UN, EU and UK lists were not searched.",
+	it("each row names the list that was searched, and the others stand once above them all", async () => {
+		const references = ["C-1", "C-2", "C-3", "C-4", "C-5"];
+		device.customers = references.map((reference) =>
+			customer(reference, "OFAC_SDN@2027-01-01"),
 		);
+		render(<CustomersPage />);
+		for (const reference of references) {
+			const cell = await screeningCell(reference);
+			expectNotClear(cell);
+			expect(cell.textContent).toBe("⚠ US list only");
+		}
+		expect(screen.getAllByText(OTHERS_NOT_SEARCHED)).toHaveLength(1);
+		expect(await listsNote()).toHaveTextContent(OTHERS_NOT_SEARCHED);
 	});
 
 	it("the page says so above the customers and offers the other lists", async () => {
@@ -212,9 +222,66 @@ describe("CustomersPage — a device that checks against the US list only", () =
 		expect(message).toHaveClass("alert-warning");
 		expect(message.textContent).not.toMatch(/✓|no sanctions match/i);
 		expect(message).toHaveTextContent("No match on the US list.");
-		expect(message).toHaveTextContent(
-			"The UN, EU and UK lists were not searched.",
+		expect(message).toHaveTextContent(OTHERS_NOT_SEARCHED);
+	});
+});
+
+describe("CustomersPage — the message after adding a customer on that device", () => {
+	async function addOne(): Promise<HTMLElement> {
+		render(<CustomersPage />);
+		await screeningCell("C-1");
+		submitNewCustomer();
+		return onboardMessage("NEW-1");
+	}
+	const searchAllIn = (message: HTMLElement) =>
+		within(message).queryByRole("button", { name: SEARCH_ALL });
+
+	it("offers the other lists, and turns clear when they find nothing", async () => {
+		const message = await addOne();
+		fireEvent.click(searchAllIn(message) as HTMLElement);
+		await waitFor(() => expect(message).toHaveClass("alert-success"));
+		expect(message).toHaveTextContent("Saved NEW-1 — no sanctions matches.");
+		expect(searchAllIn(message)).toBeNull();
+	});
+
+	it("counts what the other lists found", async () => {
+		device.foundElsewhere = [
+			{ customer_id: "NEW-1", resolution_status: "PENDING" } as ReviewMatch,
+		];
+		const message = await addOne();
+		fireEvent.click(searchAllIn(message) as HTMLElement);
+		await waitFor(() =>
+			expect(message).toHaveTextContent("potential sanctions match (1)"),
 		);
+		expectNotClear(message);
+	});
+
+	it("says that it is working, and starts the work once", async () => {
+		let finish: () => void = () => {};
+		handle.setEnabledLists.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve(checkAll());
+				}),
+		);
+		const message = await addOne();
+		fireEvent.click(searchAllIn(message) as HTMLElement);
+		await waitFor(() => expect(message).toHaveTextContent("Loading the lists"));
+		for (const button of screen.getAllByRole("button", { name: SEARCH_ALL })) {
+			expect(button).toBeDisabled();
+		}
+		await act(async () => finish());
+	});
+
+	it("says why it could not get them, and a screen reader reads that once", async () => {
+		const message = await addOne();
+		device.offline = true;
+		fireEvent.click(searchAllIn(message) as HTMLElement);
+		await waitFor(() =>
+			expect(message).toHaveTextContent("Check your internet connection"),
+		);
+		expect(message).toHaveTextContent("Nothing was changed.");
+		expect(screen.getAllByRole("alert")).toHaveLength(1);
 	});
 });
 
@@ -296,12 +363,14 @@ describe("CustomersPage — lists that are out of date", () => {
 		device.customers = [customer("C-1", stampOf(device.catalog))];
 	});
 
-	it("the row gives the date of the lists instead of an all-clear", async () => {
+	it("the row says so instead of an all-clear, and the date stands above the rows", async () => {
 		render(<CustomersPage />);
 		const cell = await screeningCell("C-1");
 		expectNotClear(cell);
-		expect(cell).toHaveTextContent("⚠ Old lists");
-		expect(cell).toHaveTextContent("from 19 June 2026 (196 days old)");
+		expect(cell.textContent).toBe("⚠ Old lists");
+		expect(await listsNote()).toHaveTextContent(
+			"from 19 June 2026 (196 days old)",
+		);
 	});
 
 	it("offers to look for a newer copy, and says when the website is out of reach", async () => {

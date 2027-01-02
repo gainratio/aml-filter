@@ -332,7 +332,9 @@ search page finds.
 
 Only a check of **every list the website offers, with no copy out of date**, may be green.
 `listCoverage.ts` in the app decides this in one place for the search page, the customer
-rows, the review board and every exported file:
+rows, the Review page and every exported file. What holds for every customer, such as the
+lists that were left out, stands once above the table; a row has only the short form, "US
+list only":
 
 | The check | What the reader sees |
 |---|---|
@@ -366,8 +368,7 @@ On a rescan (`replaceMatches` → `planReplacement`, `db/operations.ts`):
   **suppressed** (no event, no re-review).
 - **Materially changed** (fingerprint differs) → the match is flagged
   **`CHANGED`** while **keeping the prior disposition**, and a `CHANGED` event is
-  appended. It then shows up under the review board's "Needs review" / "Changed only"
-  views.
+  appended. It then shows up on the Review page under "Needs review" and "Changed only".
 - **Dropped** (a list that was searched no longer matches) → the match is removed and a
   `SUPPRESSED` event is appended.
 - **Not searched** (the match is on a list this check left out, because it is turned off
@@ -377,10 +378,9 @@ On a rescan (`replaceMatches` → `planReplacement`, `db/operations.ts`):
 Every transition is written to the append-only-during-lifecycle **`match_events`** audit
 trail (`appendEvent` is INSERT-only; explicit customer deletion removes that customer's
 events, reviewer identity, and notes in the same transaction): event types
-are `DETECTED`, `DISPOSITIONED`, `REOPENED`, `CHANGED`, `SUPPRESSED`. The review board's
-per-match **History drawer** reads this trail; `/settings` configures sensitivity,
-per-list thresholds, list selection, and your name (persisted in the SQLite
-`settings` table).
+are `DETECTED`, `DISPOSITIONED`, `REOPENED`, `CHANGED`, `SUPPRESSED`. **History** on the
+Review page reads this trail; `/settings` holds the strictness, the per-list thresholds,
+the list selection, and your name (persisted in the SQLite `settings` table).
 
 ## Signed-list trust model
 
@@ -576,8 +576,8 @@ tables that hold the workstation's state:
   **not** make the trail tamper-evident: there is no hash chain, and somebody with access
   to the browser can drop the triggers (see the [security summary](#security-summary)).
 - **`settings`** — `key` (PK), `value` (NOT NULL). Holds
-  `last_synced_watchlist_version` (the rescan version pointer above), the screening
-  sensitivity / per-list overrides, the enabled-watchlist selection, and your name.
+  `last_synced_watchlist_version` (the rescan version pointer above), the strictness and
+  its per-list overrides, the enabled-watchlist selection, and your name.
 
 The production OPFS connection enables SQLite `secure_delete`, truncates a legacy WAL,
 and requires rollback-journal `DELETE` mode before opening the schema. That overwrites

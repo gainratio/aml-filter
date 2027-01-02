@@ -1,8 +1,8 @@
 /**
- * Above the review board: how many customers had no full check, and why, and how
- * many have more matches than we show. The board lists matches, so a customer
- * without one is simply not on it, and an empty board would otherwise read as
- * "nobody is on any list".
+ * Above the review board: what the checks behind it covered, how many customers
+ * had no full one, and why, and how many have more matches than we show. The
+ * board lists matches, so a customer without one is simply not on it, and an
+ * empty board would otherwise read as "nobody is on any list".
  */
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -10,11 +10,11 @@ import { Link } from "react-router";
 import type { CustomerResponse } from "../lib/api";
 import { useIsChecking } from "../lib/checking";
 import { coverageSentences } from "../lib/coverageText";
-import type { CustomerBook } from "../lib/customerBook";
+import { type CustomerBook, dueCustomers } from "../lib/customerBook";
 import { isDue } from "../lib/customerScreening";
 import { checkCoverage } from "../lib/listCoverage";
 import { lastCheckSentence } from "../lib/screeningWords";
-import { WarningNote } from "./CoverageNote";
+import { FullCheckNote, WarningNote } from "./CoverageNote";
 
 interface ShortChecksNoteProps {
 	readonly book: CustomerBook;
@@ -41,22 +41,29 @@ export function ShortChecksNote({ book }: ShortChecksNoteProps) {
 		.map((customer) => whatIsMissing(customer, book, t))
 		.filter((reasons) => reasons.length > 0);
 	const more = book.customers.filter((c) => c.matches_left_out > 0).length;
-	if (short.length + more === 0) return null;
 	const count = { short: short.length, total: book.customers.length };
+	const inUse = checkCoverage(book.version, book.catalog);
+	const allFull =
+		inUse.kind === "full" && count.total > 0 && dueCustomers(book) === 0;
 	return (
-		<WarningNote
-			title={t(
-				short.length > 0
-					? "common:coverage.title.partial"
-					: "shortChecks.moreTitle",
+		<>
+			{short.length + more > 0 && (
+				<WarningNote
+					title={t(
+						short.length > 0
+							? "common:coverage.title.partial"
+							: "shortChecks.moreTitle",
+					)}
+					sentences={[
+						...(short.length > 0 ? [t("shortChecks.count", count)] : []),
+						...new Set(short.flat()),
+						...(more > 0 ? [t("shortChecks.more", { count: more })] : []),
+					]}
+				>
+					<Link to="/customers">{t("shortChecks.link")}</Link>
+				</WarningNote>
 			)}
-			sentences={[
-				...(short.length > 0 ? [t("shortChecks.count", count)] : []),
-				...new Set(short.flat()),
-				...(more > 0 ? [t("shortChecks.more", { count: more })] : []),
-			]}
-		>
-			<Link to="/customers">{t("shortChecks.link")}</Link>
-		</WarningNote>
+			{allFull && <FullCheckNote lists={inUse.searched} />}
+		</>
 	);
 }

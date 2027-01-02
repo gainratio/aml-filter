@@ -60,9 +60,31 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The app no longer suggests that it files suspicious activity reports.** "Submit SAR",
   "SARs filed" and "File SAR" only ever saved a report in this browser. The form, the
   list and the status now say that nothing is sent to FinCEN or any other authority.
-- **One word for each thing on the customer and review pages.** The button that adds a
-  customer says **Save customer** instead of "Onboard", and the one on a match says **Save
-  decision** instead of "Resolve". The page titles, columns and messages follow.
+- **One word for each thing.** The menu says **Search** instead of "Screen" (the address
+  stays `/screen`) and **Review** instead of "Review Board", and the settings say
+  **Strictness** instead of "Sensitivity". The button that adds a customer says **Save
+  customer** instead of "Onboard", and the one on a match says **Save decision** instead of
+  "Resolve". The page titles, columns and messages follow.
+- **No more bookkeeping on the search page.** "Watchlist patch applied · 1423 chunks
+  updated, 1 cached chunks reused" said nothing to the person who searches. The page says
+  how new the lists are.
+- **What holds for every customer stands once, above the table.** Five customers showed the
+  same sentence seven times. **Reversed contract:** each row used to repeat which lists
+  were left out and how old they were. A row now says "US list only", and the box above the
+  table says the rest.
+- **The Review page names the lists and their dates after a full check too.** **Reversed
+  contract:** it said nothing then, so a printout did not show what had been checked.
+- **The way out stands where you need it.** The message after adding a customer offers
+  "Search all 4 lists" itself. When a copy is old and there is no newer one, the app links
+  to the official search page of that list.
+- **The dates of the lists follow your own clock.** On New Year's Day in California the app
+  said "Lists updated: 2 January". **Reversed contract:** the dates were in UTC.
+- **A report suggests only what the app knows.** Its text claimed that the match signals
+  "exceed institutional escalation thresholds and require regulatory reporting", and gave
+  "Local KYC Compliance Workstation" as the place. The app can know neither. It now fills in
+  the customer, the match and the lists of the last check, and leaves where and why to you.
+- The Customers page says where your customers are kept, and that they are gone when you
+  clear the browser's data.
 - **The app says what its copies of the US and UK lists leave out.** Beside an all-clear,
   above the customer rows and in the settings: the US list is OFAC's main list (SDN),
   without OFAC's smaller lists, and the UK list has only the entries with an asset freeze.

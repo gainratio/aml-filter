@@ -3,9 +3,16 @@
  * for newer copies of the ones it used.
  */
 import type { CatalogListInfo } from "@amlfilter/browser";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../lib/formatBytes";
-import { downloadBytes, type ListCoverage } from "../lib/listCoverage";
+import {
+	type CoveredList,
+	downloadBytes,
+	type ListCoverage,
+} from "../lib/listCoverage";
+import { OFFICIAL_SEARCH } from "../lib/officialSearch";
+import { listShortName } from "../lib/plainLabels";
 
 interface SearchAllButtonProps {
 	/** How many lists there are; 0 when the catalog could not be read. */
@@ -40,6 +47,34 @@ export function SearchAllButton({
 	);
 }
 
+interface NoNewerCopyProps {
+	readonly lists: ReadonlyArray<CoveredList>;
+}
+
+/** We have no newer copy to offer, but the lists' own search pages do. */
+function NoNewerCopy({ lists }: NoNewerCopyProps) {
+	const { t } = useTranslation("common");
+	return (
+		<p>
+			{t("coverage.noNewerCopy")}
+			{lists.map(({ id, title }, index) => (
+				<Fragment key={id}>
+					{index === 0 ? " " : ", "}
+					<a
+						href={OFFICIAL_SEARCH[id]}
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						{t("coverage.officialSearch", {
+							list: listShortName(id, t, title),
+						})}
+					</a>
+				</Fragment>
+			))}
+		</p>
+	);
+}
+
 interface CoverageActionsProps {
 	readonly coverage: ListCoverage;
 	/** False when the last look for newer lists got no answer from the website;
@@ -71,15 +106,10 @@ export function CoverageActions({
 	if (kind !== "outOfDate") return null;
 	return (
 		<>
-			{reachedWebsite !== null && (
-				<p>
-					{t(
-						reachedWebsite
-							? "coverage.noNewerCopy"
-							: "coverage.newerCopyUnreachable",
-					)}
-				</p>
+			{reachedWebsite === true && (
+				<NoNewerCopy lists={searched.filter((list) => list.outOfDate)} />
 			)}
+			{reachedWebsite === false && <p>{t("coverage.newerCopyUnreachable")}</p>}
 			<button
 				type="button"
 				className="screen-pill"

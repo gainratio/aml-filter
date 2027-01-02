@@ -36,15 +36,19 @@ function badgeText(
 		: t(`${KEY}.${state}`, { count: open, more });
 }
 
-/** What the check did find out, before the sentences on what it left out. */
-function resultSentences(
-	view: ScreeningView,
+/** What the check found out about this one customer. */
+function ownSentences(view: ScreeningView, t: TFunction): string[] {
+	if (hasNextMatches(view)) return [t(`${KEY}.nextOnes`)];
+	return view.state === "partialCleared" ? [t(`${KEY}.allDismissed`)] : [];
+}
+
+/** "No match on the US list.", before the sentences on what was left out. */
+function noMatchSentences(
+	{ state }: ScreeningView,
 	coverage: ListCoverage,
 	t: TFunction,
 ): string[] {
-	if (hasNextMatches(view)) return [t(`${KEY}.nextOnes`)];
-	if (view.state === "partialCleared") return [t(`${KEY}.allDismissed`)];
-	return view.state === "partial" && coverage.searched.length > 0
+	return state === "partial" && coverage.searched.length > 0
 		? [t(`${KEY}.noMatchOn`, searchedLists(coverage, t))]
 		: [];
 }
@@ -59,6 +63,7 @@ export function lastCheckSentence(
 		: t(`${KEY}.notCheckedYet`);
 }
 
+/** All there is to say about one customer's last check, read on its own. */
 export function screeningWords(
 	view: ScreeningView,
 	t: TFunction,
@@ -71,10 +76,19 @@ export function screeningWords(
 	return {
 		badge,
 		details: [
-			...resultSentences(view, coverage, t),
+			...ownSentences(view, t),
+			...noMatchSentences(view, coverage, t),
 			...coverageSentences(coverage, t, now),
 		],
 	};
+}
+
+/** The same for a row of the table: which lists were left out, or are old, holds
+ * for every row, so it stands once above them. */
+export function rowWords(view: ScreeningView, t: TFunction): ScreeningWords {
+	return view.due || view.coverage === null
+		? screeningWords(view, t)
+		: { badge: badgeText(view, t), details: ownSentences(view, t) };
 }
 
 /** A check nobody recorded anything about. */
