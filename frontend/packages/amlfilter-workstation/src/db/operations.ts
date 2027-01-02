@@ -697,16 +697,18 @@ export function resolveMatch(
 		const before = reviewRowById(db, matchId);
 		const at = nowIso();
 		// Deciding about a CHANGED match clears the flag: the reviewer has now looked
-		// at the changed facts. A match that is not found any more stays not found.
+		// at the changed facts. A match that is not found any more stays not found,
+		// and if a check finds it again, it asks for a look.
 		db.exec(
 			`UPDATE kyc_matches SET
 			   resolution_status = ?,
 			   resolved_at = ?,
 			   reviewer_id = ?,
 			   review_notes = ?,
-			   review_state = CASE review_state WHEN 'CHANGED' THEN 'CURRENT' ELSE review_state END
+			   review_state = CASE review_state WHEN 'CHANGED' THEN 'CURRENT' ELSE review_state END,
+			   material_fingerprint = CASE review_state WHEN 'NOT_FOUND' THEN ? ELSE material_fingerprint END
 			 WHERE match_id = ?`,
-			[resolution, at, reviewerId ?? null, notes ?? null, matchId],
+			[resolution, at, reviewerId ?? null, notes ?? null, UNSEEN, matchId],
 		);
 		appendEvent(db, {
 			matchId,

@@ -13,8 +13,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   delete a match somebody had decided about, and the row could turn green. The match now
   stays with its decision, name and note. The customer's row and the Review page say why
   the last check did not find it, for example "Found on the EU list, which the last check
-  did not search." **Reversed contract:** a check used to delete every match it did not
-  find again.
+  did not search." If you change the decision meanwhile and a later check finds the match
+  again, it asks for a new look. **Reversed contract:** a check used to delete every match
+  it did not find again.
 - **Decisions that an earlier version dropped come back.** When a check finds such a
   match again, the last decision returns with its name, note and day. The match is marked
   "CHANGED — needs re-review", because its details may have changed meanwhile.

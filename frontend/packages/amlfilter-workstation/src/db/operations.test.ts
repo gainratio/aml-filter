@@ -737,6 +737,19 @@ describe("a decision somebody made is never lost", () => {
 		});
 	});
 
+	it("asks for a new look when it was changed while the match was gone", () => {
+		const { customerId, decided } = confirmedMatch();
+		recheck(customerId, []);
+		resolveMatch(db, decided.match_id, "FALSE_POSITIVE", "Blake");
+
+		const [back] = recheck(customerId, [makeTiered()]);
+
+		expect(back).toMatchObject({
+			resolution_status: "FALSE_POSITIVE",
+			review_state: "CHANGED",
+		});
+	});
+
 	describe("also when an earlier version of the app dropped it", () => {
 		/** Earlier versions deleted a decided match that one check did not find. Only
 		 * the history kept the decision. */
