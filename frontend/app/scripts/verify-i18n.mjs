@@ -54,9 +54,9 @@ const CASES = [
 			"AML-Filter searches public sanctions data entirely in this browser tab",
 			// landing namespace — headline marketing copy (exact en/landing.json
 			// values: hero.title via <Trans> + hero.ctaPrimary).
-			"Sanctions screening that runs",
-			"entirely in your browser",
-			"Screen a name now",
+			"Check a name against the",
+			"sanctions lists",
+			"Check a name now",
 		],
 	},
 ];
@@ -74,7 +74,7 @@ const RAW_KEY_FRAGMENTS = [
 	"metrics.title",
 	"whys.",
 	"howitworks.",
-	"workstation.cta",
+	"customers.cta",
 	"common:",
 	"landing:",
 ];

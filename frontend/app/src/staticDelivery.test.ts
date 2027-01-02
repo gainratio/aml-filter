@@ -5,6 +5,9 @@ const APP_ROOT = join(import.meta.dirname, "..");
 const PUBLIC_ROOT = join(APP_ROOT, "public");
 const ORIGIN = "https://aml-filter.com";
 const REPO_URL = "https://github.com/gainratio/aml-filter";
+/** What the project is, in the one sentence it uses everywhere. */
+const SENTENCE =
+	"A free web app that checks a customer's name against the US, EU, UN and UK sanctions lists, in your own browser.";
 /** Static acquisition/trust pages. No executable JS, no inline styles: the CSP allows neither. */
 const GUIDE_ROUTES = [
 	"/ofac-check/",
@@ -37,9 +40,8 @@ describe("static discovery artifacts", () => {
 	test("the root document is crawlable before React boots", () => {
 		const document = parseHtml("index.html");
 
-		expect(document.title).toBe("AML-Filter | In-Browser Sanctions Screening");
-		expect(metaContent(document, 'meta[name="description"]')).toContain(
-			"in-browser sanctions screening",
+		expect(document.title).toBe(
+			"Free Sanctions Screening in Your Browser | AML-Filter",
 		);
 		expect(
 			document.querySelector('link[rel="canonical"]')?.getAttribute("href"),
@@ -48,6 +50,45 @@ describe("static discovery artifacts", () => {
 		expect(
 			document.querySelector("#root")?.textContent?.replace(/\s+/g, " "),
 		).toContain("not a compliance product");
+	});
+
+	test("every description a search engine or assistant reads starts with the same sentence", () => {
+		const document = parseHtml("index.html");
+		const structured = JSON.parse(
+			document.querySelector('script[type="application/ld+json"]')
+				?.textContent ?? "{}",
+		) as { readonly description?: string };
+		const llmsSummary = readPublicFile("llms.txt").match(/^> (.*)$/m)?.[1];
+
+		for (const description of [
+			metaContent(document, 'meta[name="description"]'),
+			metaContent(document, 'meta[property="og:description"]'),
+			metaContent(document, 'meta[name="twitter:description"]'),
+			structured.description,
+			llmsSummary,
+		]) {
+			expect(description?.startsWith(SENTENCE), description ?? "missing").toBe(
+				true,
+			);
+		}
+	});
+
+	test("the front page explains itself without jargon", () => {
+		// The reader is a small-business owner, not an engineer. Exact terms belong
+		// on /trust and in the docs, where they are explained.
+		const frontPage = `${parseHtml("index.html").querySelector("#root")?.textContent} ${readAppFile("src/locales/en/landing.json")}`;
+		expect(frontPage).not.toMatch(
+			/ed25519|sha-?256|content-addressed|fail-closed|egress|backend|SaaS|delta|chunk|in-tab|local-first|KYC tier/i,
+		);
+	});
+
+	test("the front page never says that a result can be relied on", () => {
+		// "No match" can be wrong: a name can be spelled in a way no search finds.
+		const frontPage = `${parseHtml("index.html").querySelector("#root")?.textContent} ${readAppFile("src/locales/en/landing.json")}`;
+		expect(frontPage).not.toMatch(
+			/never (a |miss|wrong|show)|(?<!no search )finds every|guarantee|always finds|all clear/i,
+		);
+		expect(frontPage).toMatch(/no search finds every spelling/i);
 	});
 
 	test("the crawlable copy describes a live product, never a demo", () => {

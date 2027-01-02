@@ -171,7 +171,7 @@
 	border-left: 1px solid var(--landing-line);
 }
 
-.landing__title {
+.landing .landing__title {
 	margin: 16px 0 16px;
 	max-width: 18ch;
 	font-size: clamp(34px, 4.8vw, 54px);
@@ -287,9 +287,8 @@
 	padding: 12px 16px;
 	background: var(--landing-abyss);
 	color: #e6f2f0;
-	font-size: 10.5px;
+	font-size: 12px;
 	font-weight: 700;
-	letter-spacing: 0.08em;
 }
 
 .landing__dossier-status {
@@ -306,9 +305,8 @@
 	box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.22);
 }
 
-.landing__dossier-seal {
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	font-size: 10px;
+.landing__dossier-made-up {
+	font-size: 12px;
 	padding: 3px 8px;
 	border-radius: 999px;
 	background: rgba(45, 212, 191, 0.14);
@@ -330,19 +328,17 @@
 	padding: 10px 13px;
 }
 
-.landing__dossier-query-top {
+.landing__dossier-label {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	font-size: 10px;
+	font-size: 12px;
 	font-weight: 700;
-	letter-spacing: 0.08em;
 	color: var(--landing-muted);
 	margin-bottom: 4px;
 }
 
 .landing__dossier-egress {
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	color: var(--landing-teal);
 	background: var(--landing-teal-soft);
 	padding: 1px 7px;
@@ -350,27 +346,25 @@
 }
 
 .landing__dossier-query-val {
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	font-size: 13.5px;
+	font-size: 16px;
 	font-weight: 700;
 	color: var(--landing-ink);
-}
-
-.landing__dossier-cyrillic {
-	color: var(--landing-muted);
-	font-weight: 500;
 }
 
 .landing__dossier-lists {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	gap: 6px;
 }
 
+.landing__dossier-lists .landing__dossier-label {
+	margin: 0 4px 0 0;
+}
+
 .landing__dossier-list-pill {
-	font-size: 10.5px;
+	font-size: 12px;
 	font-weight: 700;
-	letter-spacing: 0.04em;
 	padding: 4px 9px;
 	border-radius: 6px;
 	background: var(--landing-teal-soft);
@@ -389,17 +383,9 @@
 	gap: 11px;
 }
 
-.landing__dossier-match-head {
-	display: flex;
-	justify-content: space-between;
-	align-items: flex-start;
-	gap: 10px;
-}
-
 .landing__dossier-tier {
-	font-size: 10px;
+	font-size: 12px;
 	font-weight: 800;
-	letter-spacing: 0.1em;
 	color: var(--landing-signal);
 	margin-bottom: 2px;
 }
@@ -411,67 +397,32 @@
 	color: var(--landing-ink);
 }
 
-.landing__dossier-score {
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	font-size: 15px;
-	font-weight: 800;
-	color: #fff;
-	background: var(--landing-signal);
-	padding: 3px 9px;
-	border-radius: 6px;
-	flex-shrink: 0;
-}
-
-.landing__dossier-signals {
-	display: flex;
-	flex-direction: column;
-	gap: 7px;
-}
-
-.landing__dossier-sig {
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-
-.landing__dossier-sig-label {
-	display: flex;
-	justify-content: space-between;
-	font-size: 11px;
-	font-weight: 600;
+.landing__dossier-where {
+	margin-top: 3px;
+	font-size: 12.5px;
 	color: var(--landing-muted);
 }
 
-.landing__dossier-sig-bar {
-	height: 5px;
-	border-radius: 999px;
-	background: rgba(16, 42, 43, 0.1);
-	overflow: hidden;
+.landing__dossier-why {
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--landing-ink);
 }
 
-.landing__dossier-sig-bar span {
-	display: block;
-	height: 100%;
-	border-radius: 999px;
-	background: var(--landing-signal);
-}
-
-.landing__dossier-sig-bar--teal span {
-	background: var(--landing-teal);
+.landing__dossier-why ul {
+	margin: 4px 0 0;
+	padding-left: 18px;
 }
 
 .landing__dossier-foot {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
 	padding-top: 10px;
 	border-top: 1px dashed var(--landing-line);
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	font-size: 11px;
-	color: var(--landing-muted);
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--landing-ink);
 }
 
-/* ---- metric band (4-column executive ledger on desktop) ---- */
+/* ---- metric band (three figures side by side on desktop) ---- */
 .landing__band {
 	margin: 34px 0 12px;
 	background: var(--landing-paper-raise);
@@ -515,7 +466,7 @@
 
 .landing__tiles {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr);
+	grid-template-columns: repeat(3, 1fr);
 }
 
 .landing__tile {
@@ -537,28 +488,12 @@
 	color: var(--landing-ink);
 }
 
-.landing__tile-num--hot {
-	color: var(--landing-signal);
-}
-
 .landing__tile-num--pos {
 	color: var(--landing-teal);
 }
 
 /* The "~" approximator on a measured tile. Its own span (so the number stays a
    discrete text node the tests assert against), but visually part of the number. */
-.landing__tile-prefix {
-	font: inherit;
-	color: inherit;
-}
-
-.landing__tile-unit {
-	font-size: 16px;
-	color: var(--landing-muted);
-	font-weight: 500;
-	margin-left: 3px;
-}
-
 .landing__tile-label {
 	font-size: 13.5px;
 	font-weight: 600;
@@ -579,7 +514,6 @@
 	grid-template-columns: repeat(3, 1fr);
 	gap: 16px;
 	margin: 32px 0;
-	counter-reset: aml-why;
 }
 
 .landing__why-card {
@@ -589,18 +523,6 @@
 	border-radius: var(--landing-radius-sm);
 	padding: 22px;
 	box-shadow: var(--landing-shadow-card);
-	counter-increment: aml-why;
-}
-
-.landing__why-card::before {
-	content: "0" counter(aml-why) " // GUARANTEE";
-	display: block;
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	font-size: 10.5px;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	color: var(--landing-teal);
-	margin-bottom: 8px;
 }
 
 .landing__why-key {
@@ -782,22 +704,6 @@
 @media (max-width: 960px) {
 	.landing__hero-grid {
 		grid-template-columns: 1fr;
-	}
-
-	.landing__tiles {
-		grid-template-columns: repeat(2, 1fr);
-	}
-
-	.landing__tile:nth-child(2n) {
-		border-right: none;
-	}
-
-	.landing__tile:nth-child(n + 3) {
-		border-top: 1px solid var(--landing-line);
-	}
-
-	.landing__steps {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 
 	.landing__arrow {

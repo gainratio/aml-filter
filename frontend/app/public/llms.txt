@@ -1,26 +1,33 @@
 # AML-Filter
 
-> AML-Filter is a zero-server, open-source tool for screening names against signed public sanctions lists entirely in a web browser.
+> A free web app that checks a customer's name against the US, EU, UN and UK sanctions lists, in your own browser. The names a visitor types are not sent to any server.
 
-AML-Filter executes matching and local KYC case review inside the browser tab via WebAssembly and OPFS SQLite. Zero typed names or customer records leave the device (`connect-src 'self'`). It is MIT-licensed open-source software, not legal advice and not a compliance product; do not use it to satisfy legal or regulatory obligations.
+It is made for small businesses that have to check their customers (KYC) and have no compliance department. It shows possible matches with a score from 0 to 1 and the reasons for it, and a person decides. It can also keep a list of customers and review decisions, saved only in that browser. It is free, MIT-licensed open-source software. It is not legal advice and not a compliance product; do not use it to satisfy legal or regulatory obligations.
 
-## Canonical URLs
+## Pages
 
-- [AML-Filter](https://aml-filter.com/): Product overview, live list counts, and architecture.
-- [Screen a name](https://aml-filter.com/screen): Interactive zero-upload sanctions screener (US OFAC SDN, EU, UN, UK OFSI).
-- [OFAC SDN Check](https://aml-filter.com/ofac-check/): Free in-browser U.S. Treasury OFAC SDN screening guide.
-- [Sanctions Screening](https://aml-filter.com/sanctions-screening/): Local-first KYC screening workflow for small businesses.
-- [Screening Without Uploading Data](https://aml-filter.com/sanctions-screening-without-uploading-data/): Zero-egress privacy architecture and GDPR data-minimisation notes.
-- [EU, UN & UK Sanctions Lists](https://aml-filter.com/eu-sanctions-list/): Consolidated list coverage across OFAC SDN, EU, UN Security Council, and UK OFSI.
-- [Trust & Verification](https://aml-filter.com/trust/): Cryptographic bundle verification, live version inspection, and key-rotation history.
+- [AML-Filter](https://aml-filter.com/): what it does, what it costs, and how many entries the lists have today.
+- [Screen a name](https://aml-filter.com/screen): the search page. A computer searches all four lists; a phone starts with US OFAC and can add the rest.
+- [OFAC SDN check](https://aml-filter.com/ofac-check/): what the US Treasury's SDN list is and how the check works.
+- [Sanctions screening](https://aml-filter.com/sanctions-screening/): what a small business needs from a basic check, and how this compares with a vendor or searching by hand.
+- [Screening without uploading data](https://aml-filter.com/sanctions-screening-without-uploading-data/): what stays on the device, how to confirm it, and what you give up.
+- [EU, UN and UK sanctions lists](https://aml-filter.com/eu-sanctions-list/): who publishes each list and who usually has to follow it.
+- [Trust and verification](https://aml-filter.com/trust/): how the lists are checked, what that does not prove, and the record of a leaked signing key.
 
-## Data Freshness & Cryptographic Verification
+## Facts
 
-- Signed pointer: `https://aml-filter.com/bundle/origin/latest` publishes `manifest_hash`, watchlist `version`, monotonic anti-rollback `sequence`, and Ed25519 `signature`.
-- Trust root: 32-byte Ed25519 key pinned same-origin at `https://aml-filter.com/public.key` (matches `frontend/app/public/public.key` in Git).
-- Fail-closed integrity: every manifest and Gear-CDC chunk is SHA-256 content-addressed; bad signatures, altered chunks, or rollback attempts are rejected before SQLite opens.
+- Price: free. No account and no fee per check.
+- First visit: about 80 MB on a computer and about 57 MB on a phone, measured 2027-01-01. Later visits reuse it. There is no offline mode.
+- Lists: rebuilt daily. The UK list covers asset-freeze entries only.
+- Not covered: politically exposed persons (PEPs), news searches, company ownership, and other countries' lists.
+- Customer records and decisions are saved only in the browser where they were made. There is no server copy.
 
-## Source & GainRatio Ecosystem
+## Technical details
 
-- [Source code](https://github.com/gainratio/aml-filter): MIT-licensed repository and reproducible local quickstart.
-- [AML-Filter Project Page](https://open-source.gainratio.com/aml-filter/) | [GainRatio Open Source Hub](https://open-source.gainratio.com/) | [Sitemap](https://aml-filter.com/sitemap.xml)
+- Live version: `https://aml-filter.com/bundle/origin/latest` returns `manifest_hash`, `version`, `sequence` and an Ed25519 `signature`.
+- Public key: `https://aml-filter.com/public.key`, 32 bytes, the same as `frontend/app/public/public.key` in the repository.
+- The browser checks the signature, the SHA-256 hash of every chunk, and that the sequence does not go backwards. If a check fails, it stops with an error.
+
+## Source
+
+- [Source code](https://github.com/gainratio/aml-filter) | [Project page](https://open-source.gainratio.com/aml-filter/) | [GainRatio Open Source](https://open-source.gainratio.com/) | [Sitemap](https://aml-filter.com/sitemap.xml)

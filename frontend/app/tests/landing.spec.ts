@@ -19,7 +19,7 @@ test.describe("public landing (/)", () => {
 		await expect(
 			page.getByRole("heading", {
 				level: 1,
-				name: /entirely in your browser/i,
+				name: /check a name against the sanctions lists/i,
 			}),
 		).toBeVisible();
 		await expect(page.getByRole("region", { name: /metrics/i })).toBeVisible();
@@ -29,7 +29,7 @@ test.describe("public landing (/)", () => {
 			page.getByRole("region", { name: /how it works/i }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("region", { name: /compliance workstation/i }),
+			page.getByRole("region", { name: /customer records/i }),
 		).toBeVisible();
 		await expect(
 			page.getByText(/searches public sanctions data entirely/i),
@@ -40,19 +40,19 @@ test.describe("public landing (/)", () => {
 		// states its real entry total — never the old fixture "demo list" count.
 		const metrics = page.getByRole("region", { name: /metrics/i });
 		await expect(
-			metrics.getByText(/entries across \d+ public sanctions lists?/i),
+			metrics.getByText(/entries on \d+ sanctions lists?/i),
 		).toBeVisible({ timeout: 30_000 });
 
 		expect(consoleErrors).toEqual([]);
 	});
 
-	test("keeps the workstation promise readable on the dark panel", async ({
+	test("keeps the customer-records heading readable on the dark panel", async ({
 		page,
 	}) => {
 		await page.goto("http://localhost:5173/");
 		const title = page.getByRole("heading", {
 			level: 2,
-			name: /Need the full workflow\?/i,
+			name: /Keep your customers and your decisions/i,
 		});
 		await expect(title).toBeVisible();
 
@@ -72,13 +72,13 @@ test.describe("public landing (/)", () => {
 
 	test("primary CTA navigates to in-browser screening", async ({ page }) => {
 		await page.goto("http://localhost:5173/");
-		await page.getByRole("link", { name: /screen a name now/i }).click();
+		await page.getByRole("link", { name: /check a name now/i }).click();
 		await expect(page).toHaveURL(/.*\/screen/);
 	});
 
-	test("secondary CTA navigates to the workstation", async ({ page }) => {
+	test("secondary CTA navigates to the customer records", async ({ page }) => {
 		await page.goto("http://localhost:5173/");
-		await page.getByRole("link", { name: /open the workstation/i }).click();
+		await page.getByRole("link", { name: /check your customer list/i }).click();
 		await expect(page).toHaveURL(/.*\/customers/);
 	});
 
@@ -90,7 +90,7 @@ test.describe("public landing (/)", () => {
 		await expect(
 			page.getByRole("heading", {
 				level: 1,
-				name: /entirely in your browser/i,
+				name: /check a name against the sanctions lists/i,
 			}),
 		).toBeVisible();
 		const overflow = await page.evaluate(
