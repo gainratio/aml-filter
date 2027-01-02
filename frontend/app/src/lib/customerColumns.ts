@@ -45,8 +45,8 @@ const TITLES: Readonly<Record<CustomerField, ReadonlyArray<string>>> = {
 };
 
 /**
- * What our own export records about a customer besides who they are. An import
- * leaves it behind: it is the word of an earlier check, and this one starts anew.
+ * What our own export says about a customer besides who they are. An import does
+ * not take it over, because it checks every customer again.
  */
 const RECORDS: Readonly<
 	Record<Exclude<keyof CustomerSpreadsheetRow, CustomerField>, true>
