@@ -75,8 +75,11 @@ test("entering a matching DOB on /screen surfaces the dob_match reason in the do
 	// engine.screen({ dob }) and produced a scored dob_match signal. A matching
 	// year alone would read "partly the same".
 	await expect(
+		// "Why this score?" only: the score proof lists the same signals as sums.
 		scoredCard
-			.locator(".match-card__signal", { hasText: "Date of birth" })
+			.locator("details:not(.match-card__receipt) .match-card__signal", {
+				hasText: "Date of birth",
+			})
 			.locator("dd"),
 	).toHaveText("the same");
 
