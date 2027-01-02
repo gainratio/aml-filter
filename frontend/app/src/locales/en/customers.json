@@ -83,6 +83,7 @@
 		"result": {
 			"match": "⚠ Onboarded <strong>{{reference}}</strong> — potential sanctions match ({{matches}}); needs review.",
 			"clear": "✓ Onboarded <strong>{{reference}}</strong> — no sanctions matches.",
+			"notCleared": "⚠ Onboarded <strong>{{reference}}</strong> — not cleared yet.",
 			"dismiss": "Dismiss"
 		}
 	},
@@ -106,9 +107,20 @@
 			"toReview_other": "{{count}} to review",
 			"confirmed": "Confirmed match",
 			"cleared": "Cleared after review",
+			"checkAgain": "Check again",
+			"listsLoading": "Lists loading",
 			"unknown": "Not checked",
-			"notScreened": "Not screened yet",
-			"listsLoading": "Lists loading"
+			"shortOfClear": {
+				"partial_one": "{{lists}} list only",
+				"partial_other": "{{lists}} lists only",
+				"outOfDate": "Old lists",
+				"none": "Not checked",
+				"unknown": "Maybe not a full check"
+			},
+			"noMatchOn_one": "No match on the {{lists}} list.",
+			"noMatchOn_other": "No match on the {{lists}} lists.",
+			"allDismissed": "Every match found was dismissed in review.",
+			"lastChecked": "Last checked against {{lists}}, not yet against the lists used now."
 		},
 		"unscreened": {
 			"notice_one": "{{count}} customer has not been screened against the current lists, so it cannot be shown as clear.",

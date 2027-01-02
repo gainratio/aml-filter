@@ -287,6 +287,41 @@
 	border: 1px solid var(--color-alert-warning-border);
 }
 
+/* What a check did not cover. The words and the sign carry the message; the
+   amber only backs them up. */
+.coverage-note {
+	display: grid;
+	gap: var(--spacing-sm);
+	justify-items: start;
+	padding: var(--spacing-lg);
+	margin-bottom: var(--spacing-lg);
+	border: 1px solid var(--color-alert-warning-border);
+	border-left: 4px solid var(--color-warning);
+	border-radius: var(--radius-sm);
+	background-color: var(--color-alert-warning-bg);
+	color: var(--color-alert-warning-text);
+}
+
+.coverage-note__title {
+	font-weight: 700;
+}
+
+.coverage-note a {
+	color: inherit;
+}
+
+/* One customer's result: the badge, and under it what the check left out. */
+.screening-result {
+	display: grid;
+	gap: 0.35rem;
+	justify-items: start;
+}
+
+.screening-detail {
+	margin: 0;
+	font-size: 0.85rem;
+}
+
 /* ==========================================================================
    Card Styles
    ========================================================================== */
@@ -1690,6 +1725,13 @@ form.card.card-muted:has(#customer-reference) .form-grid:has(#customer-dob) {
 
 	.customers-table td.customer-row-actions-cell {
 		justify-content: flex-end;
+	}
+
+	/* A result can carry sentences, so it goes under its label, not beside it. */
+	.customers-table td.customer-screening-cell {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.35rem;
 	}
 
 	.customers-table .customer-editor-row td {

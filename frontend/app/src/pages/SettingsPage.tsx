@@ -8,9 +8,10 @@
  * reset — SigningKeySection).
  *
  * Apply persists the analyst name, re-bootstraps the engine over the chosen
- * watchlist set (a disabled list's matches drop out → SUPPRESSED on re-screen),
- * and hands the screening config to `apiClient.setScreeningConfig`, which persists
- * it and re-screens — surfacing the combined rescan summary in a banner.
+ * watchlist set (the matches of a list that was turned off stay: nobody searched
+ * it, so nothing disproved them), and hands the screening config to
+ * `apiClient.setScreeningConfig`, which persists it and re-screens — surfacing the
+ * combined rescan summary in a banner.
  */
 
 import type { CatalogListInfo } from "@amlfilter/browser";
@@ -27,7 +28,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { SigningKeySection } from "../components/SigningKeySection";
 import { apiClient } from "../lib/api";
-import { listAge } from "../lib/listAge";
+import { listAgeText, listNames } from "../lib/coverageText";
 import { workstation } from "../lib/workstation";
 import "../styles/common.css";
 
@@ -117,43 +118,6 @@ function SensitivityControl({
 	);
 }
 
-/** The age sentence for one list: how old it is, and — when the publisher could
- * not refresh it — why. Returns the copy plus whether it is a warning.
- *
- * A list whose `fetchedAt` cannot be parsed reads "Age unknown", NEVER as fresh:
- * silently defaulting an unknown age to "just updated" is the exact lie the
- * engine's fail-closed bundle guard exists to prevent, and the UI must not
- * reintroduce it one layer up.
- *
- * A list from a pre-per-list-freshness bundle (`agedFrom === "generatedAt"`) has
- * a REAL age — the bundle's build time — but no per-list refresh time, so it is
- * worded as the bundle's age rather than as "updated". Claiming a refresh
- * instant we do not have would be the same lie in a quieter voice. */
-function ageSentence(
-	list: CatalogListInfo,
-	t: TFunction,
-): { readonly text: string; readonly stale: boolean } {
-	const age = listAge(list.fetchedAt);
-	if (age === null) {
-		return { text: t("watchlists.ageUnknown"), stale: true };
-	}
-	if (!list.stale) {
-		const key =
-			list.agedFrom === "generatedAt"
-				? "watchlists.freshFromBundle"
-				: "watchlists.fresh";
-		return { text: t(key, { age: age.phrase }), stale: false };
-	}
-	const text =
-		list.staleReason === null
-			? t("watchlists.stale", { age: age.duration })
-			: t("watchlists.staleWithReason", {
-					age: age.duration,
-					reason: list.staleReason,
-				});
-	return { text, stale: true };
-}
-
 function WatchlistToggle({
 	list,
 	enabled,
@@ -165,7 +129,7 @@ function WatchlistToggle({
 	readonly onToggle: (id: string, next: boolean) => void;
 	readonly t: TFunction;
 }) {
-	const age = ageSentence(list, t);
+	const age = listAgeText(list, t);
 	return (
 		<label className="form-label" htmlFor={`watchlist-${list.id}`}>
 			<input
@@ -181,10 +145,10 @@ function WatchlistToggle({
 			    decorative; the warning is carried by the text, never by colour. */}
 			<span
 				className={
-					age.stale ? "watchlist-age watchlist-age--stale" : "watchlist-age"
+					age.outOfDate ? "watchlist-age watchlist-age--stale" : "watchlist-age"
 				}
 			>
-				{age.stale && (
+				{age.outOfDate && (
 					<span aria-hidden="true" className="watchlist-age__icon">
 						⚠
 					</span>
@@ -235,6 +199,7 @@ function ResultBanner({
 	summary,
 	error,
 	appliedChange,
+	allOff,
 	onRetry,
 	t,
 }: {
@@ -244,6 +209,8 @@ function ResultBanner({
 	 * zero-customer book rescans 0 customers even for a REAL change, so the
 	 * summary alone cannot distinguish "applied" from "nothing to apply". */
 	readonly appliedChange: boolean;
+	/** True when no list is in use, so that nobody can have been checked. */
+	readonly allOff: boolean;
 	readonly onRetry?: (() => void) | undefined;
 	readonly t: TFunction;
 }) {
@@ -260,6 +227,13 @@ function ResultBanner({
 		);
 	}
 	if (summary === null) return null;
+	if (allOff) {
+		return (
+			<div className="alert alert-warning" role="status">
+				{t("banner.allOff")}
+			</div>
+		);
+	}
 	if (summary.customersScanned === 0) {
 		return (
 			<div className="alert alert-success" role="status">
@@ -489,6 +463,7 @@ export function SettingsPage() {
 	}
 
 	const overrideRows = catalog.filter((list) => enabled.has(list.id));
+	const off = catalog.filter((list) => !enabled.has(list.id));
 
 	return (
 		<div className="page-content">
@@ -524,6 +499,19 @@ export function SettingsPage() {
 								t={t}
 							/>
 						))}
+						{off.length > 0 && (
+							<p className="watchlist-age watchlist-age--stale">
+								<span aria-hidden="true" className="watchlist-age__icon">
+									⚠
+								</span>
+								<span>
+									{t("watchlists.off", {
+										count: off.length,
+										lists: listNames(off, t),
+									})}
+								</span>
+							</p>
+						)}
 					</section>
 
 					<section className="card">
@@ -592,6 +580,7 @@ export function SettingsPage() {
 				summary={summary}
 				error={error}
 				appliedChange={appliedChange}
+				allOff={baseline?.enabled.size === 0}
 				onRetry={loadFailed ? retryLoad : undefined}
 				t={t}
 			/>

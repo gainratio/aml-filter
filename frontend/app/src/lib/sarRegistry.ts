@@ -7,7 +7,9 @@
  */
 
 import type { SettingsStore } from "@amlfilter/workstation";
+import { i18n } from "../i18n";
 import type { CreateSarPayload, SarRecord, UpdateSarPayload } from "./api";
+import { checkedLists, NO_CHECK_ON_RECORD } from "./screeningWords";
 
 export const SAR_REGISTRY_KEY = "compliance.sar_registry.v1";
 
@@ -67,6 +69,7 @@ export async function createSarRecord(
 		filing_officer: payload.filing_officer.trim(),
 		contact_email: payload.contact_email.trim(),
 		narrative: payload.narrative.trim(),
+		last_check: payload.last_check,
 		created_at: now,
 		updated_at: now,
 		filed_at: status === "FILED" ? now : null,
@@ -137,6 +140,8 @@ export function buildSarDossierJson(sar: SarRecord): string {
 					match_score: sar.match_score,
 				},
 			},
+			last_check:
+				sar.last_check ?? checkedLists(NO_CHECK_ON_RECORD, null, i18n.t),
 			narrative: sar.narrative,
 		},
 		null,

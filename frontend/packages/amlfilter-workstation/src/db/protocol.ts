@@ -53,6 +53,7 @@ export type DbRequest =
 			readonly id: number;
 			readonly customerId: string;
 			readonly matches: ReadonlyArray<TieredMatch>;
+			readonly searchedLists: ReadonlyArray<string>;
 	  }
 	| {
 			readonly kind: "markScreened";

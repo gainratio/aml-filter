@@ -13,7 +13,12 @@ import type {
 } from "../lib/api";
 import { apiClient } from "../lib/api";
 import { LastImportProvider } from "../lib/lastImport";
+import { publishedLists, stampOf } from "../test/lists";
 import { CustomersPage } from "./CustomersPage";
+
+/** The four lists as published on two days; the page opens with the first. */
+const V1 = stampOf(publishedLists("2026-12-31"));
+const V2 = stampOf(publishedLists("2027-01-01"));
 
 // The page talks to the backend exclusively through the apiClient singleton.
 // Mock that seam so the tests drive deterministic responses with no network.
@@ -31,16 +36,18 @@ vi.mock("../lib/api", () => ({
 // The sync / re-screen path goes through the workstation handle.
 const mockSyncWatchlist = vi.fn();
 const mockScreenCustomer = vi.fn();
-const mockWatchlistVersion = vi.fn<() => string | null>(() => "wl-v1");
+const mockWatchlistVersion = vi.fn<() => string | null>(() => V1);
 const mockEngineBoot = vi.fn().mockResolvedValue(undefined);
 const mockFetchPublishedVersion = vi
 	.fn<() => Promise<string>>()
-	.mockResolvedValue("wl-v1");
+	.mockResolvedValue(V1);
 const mockReloadWatchlist = vi.fn().mockResolvedValue(undefined);
 vi.mock("../lib/workstation", () => ({
 	workstation: vi.fn(async () => ({
 		watchlistVersion: mockWatchlistVersion,
 		engineBoot: mockEngineBoot,
+		catalogLists: async () => publishedLists("2026-12-31"),
+		reachedWebsite: () => true,
 		fetchPublishedVersion: mockFetchPublishedVersion,
 		reloadWatchlist: mockReloadWatchlist,
 		rescan: {
@@ -51,6 +58,14 @@ vi.mock("../lib/workstation", () => ({
 }));
 
 const mockClient = vi.mocked(apiClient);
+
+// The lists above are fresh on this day, so a full check may read as clear.
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 function makeCustomer(
 	overrides: Partial<CustomerResponse> = {},
@@ -69,7 +84,7 @@ function makeCustomer(
 		screening_entity_id: "ent-1",
 		// Screened against the lists the mocked engine reports as loaded.
 		screened_at: "2026-06-06T10:00:01Z",
-		screened_list_version: "wl-v1",
+		screened_list_version: V1,
 		created_at: "2026-06-06T10:00:00Z",
 		updated_at: "2026-06-06T10:00:00Z",
 		...overrides,
@@ -119,8 +134,8 @@ describe("CustomersPage", () => {
 		vi.clearAllMocks();
 		mockClient.listCustomers.mockResolvedValue([]);
 		mockClient.listReviewMatches.mockResolvedValue([]);
-		mockWatchlistVersion.mockReturnValue("wl-v1");
-		mockFetchPublishedVersion.mockResolvedValue("wl-v1");
+		mockWatchlistVersion.mockReturnValue(V1);
+		mockFetchPublishedVersion.mockResolvedValue(V1);
 		mockReloadWatchlist.mockResolvedValue(undefined);
 	});
 
@@ -367,11 +382,14 @@ describe("CustomersPage", () => {
 	});
 
 	it("Check for updates detects a NEW publish, reloads, and renders the re-screen summary", async () => {
-		// A newer list (wl-v2) was published after this tab booted at wl-v1.
-		mockFetchPublishedVersion.mockResolvedValue("wl-v2");
+		// A newer copy of the lists was published after this tab booted.
+		mockFetchPublishedVersion.mockResolvedValue(V2);
+		mockReloadWatchlist.mockImplementation(async () => {
+			mockWatchlistVersion.mockReturnValue(V2);
+		});
 		mockSyncWatchlist.mockResolvedValue({
 			changed: true,
-			version: "wl-v2",
+			version: V2,
 			customersScanned: 2,
 			newHits: 1,
 			clearedHits: 0,
@@ -384,9 +402,7 @@ describe("CustomersPage", () => {
 
 		// The new publish was reloaded into the engine before re-screening it.
 		await waitFor(() => expect(mockReloadWatchlist).toHaveBeenCalledTimes(1));
-		await waitFor(() =>
-			expect(mockSyncWatchlist).toHaveBeenCalledWith("wl-v2"),
-		);
+		await waitFor(() => expect(mockSyncWatchlist).toHaveBeenCalledWith(V2));
 		await waitFor(() =>
 			expect(
 				screen.getByText(
@@ -394,13 +410,15 @@ describe("CustomersPage", () => {
 				),
 			).toBeInTheDocument(),
 		);
-		expect(screen.getByText(/Last synced: wl-v2/)).toBeInTheDocument();
+		expect(
+			screen.getByText(`Last synced: ${V2}`, { exact: false }),
+		).toBeInTheDocument();
 	});
 
-	it("Check for updates on an unchanged watchlist shows 'already current'", async () => {
+	it("Check for updates on an unchanged watchlist says how old the lists are", async () => {
 		mockSyncWatchlist.mockResolvedValue({
 			changed: false,
-			version: "wl-v1",
+			version: V1,
 			customersScanned: 0,
 			newHits: 0,
 			clearedHits: 0,
@@ -413,7 +431,9 @@ describe("CustomersPage", () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText("Watchlist already current."),
+				screen.getByText(
+					"No newer lists yet. Yours are from 31 December 2026.",
+				),
 			).toBeInTheDocument(),
 		);
 		// No new publish → no reload.
@@ -582,7 +602,7 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockClient.listReviewMatches.mockResolvedValue([]);
-		mockWatchlistVersion.mockReturnValue("wl-v1");
+		mockWatchlistVersion.mockReturnValue(V1);
 		mockEngineBoot.mockResolvedValue(undefined);
 	});
 
@@ -623,21 +643,17 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 		const cell = await screen.findByText("CSV-1");
 		const row = cell.closest("tr");
 		if (!row) throw new Error("row not found");
-		expect(
-			await within(row).findByText("Not screened yet"),
-		).toBeInTheDocument();
+		expect(await within(row).findByText("Check again")).toBeInTheDocument();
 		expect(within(row).queryByText("No matches")).toBeNull();
 	});
 
 	it("a customer screened against older lists is not clear for the current ones", async () => {
-		mockWatchlistVersion.mockReturnValue("wl-v2");
+		mockWatchlistVersion.mockReturnValue(V2);
 		mockClient.listCustomers.mockResolvedValue([
-			makeCustomer({ screened_list_version: "wl-v1" }),
+			makeCustomer({ screened_list_version: V1 }),
 		]);
 		const row = await renderedRow("REF-001");
-		expect(
-			await within(row).findByText("Not screened yet"),
-		).toBeInTheDocument();
+		expect(await within(row).findByText("Check again")).toBeInTheDocument();
 		expect(within(row).queryByText("No matches")).toBeNull();
 	});
 
@@ -651,7 +667,7 @@ describe("CustomersPage — 'No matches' needs proof the customer was screened",
 	});
 
 	it("once the lists load, a proven customer reads No matches", async () => {
-		mockWatchlistVersion.mockReturnValueOnce(null).mockReturnValue("wl-v1");
+		mockWatchlistVersion.mockReturnValueOnce(null).mockReturnValue(V1);
 		mockClient.listCustomers.mockResolvedValue([makeCustomer()]);
 		const row = await renderedRow("REF-001");
 		expect(await within(row).findByText("No matches")).toBeInTheDocument();

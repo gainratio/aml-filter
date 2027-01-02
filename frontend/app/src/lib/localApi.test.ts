@@ -311,6 +311,11 @@ describe("LocalApiClient slice methods", () => {
 			contact_email: "compliance@institution.example",
 			narrative:
 				"1. WHO: Customer Ann matched against Ivan Fakovich on DEMO_SDN at 91.0%.",
+			last_check: {
+				screened_at: "2026-06-09T00:00:01.000Z",
+				lists_searched: "US (9 June 2026)",
+				lists_not_searched: "UN, EU and UK",
+			},
 			status: "DRAFT",
 		});
 		expect(created.filing_reference).toMatch(/^SAR-\d{8}-0001$/);

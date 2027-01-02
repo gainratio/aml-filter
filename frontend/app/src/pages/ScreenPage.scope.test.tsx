@@ -49,6 +49,9 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 			calls.bootstrap.push(selection);
 			return Promise.resolve();
 		}
+		fetchPublishedVersion() {
+			return Promise.resolve("demo-1");
+		}
 		reload(selection: unknown): Promise<void> {
 			calls.reload.push(selection);
 			return Promise.resolve();
@@ -62,7 +65,12 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 		engine() {
 			return {
 				allEntities: () => [],
-				screen: () => Promise.resolve({ matches: [], execution_time_ms: 1 }),
+				screen: () =>
+					Promise.resolve({
+						lists_searched: {},
+						matches: [],
+						execution_time_ms: 1,
+					}),
 			};
 		}
 		dispose() {}
@@ -136,7 +144,9 @@ describe("ScreenPage — list scope on a phone", () => {
 		useUserAgent(IPHONE);
 		render(<ScreenPage />);
 		fireEvent.click(
-			await screen.findByRole("button", { name: "Search all 4 lists" }),
+			await screen.findByRole("button", {
+				name: "Search all 4 lists (about 20 MB the first time)",
+			}),
 		);
 		await waitFor(() => expect(calls.reload).toHaveLength(1));
 		expect(calls.reload[0]).toEqual({ residency: "streaming" });

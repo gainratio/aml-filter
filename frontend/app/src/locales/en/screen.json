@@ -8,20 +8,20 @@
 		"ariaLabel": "Search the sanctions list"
 	},
 	"scope": {
-		"all": "Searching {{count}} lists: {{names}}",
+		"all_one": "Searching {{count}} list: {{names}}",
+		"all_other": "Searching {{count}} lists: {{names}}",
 		"allUnknown": "Searching every list in the signed catalog.",
 		"listsLabel": "Sanctions lists",
 		"usOnly": "Searching US OFAC only on this device, to save memory.",
-		"includeAll": "Search all {{count}} lists",
-		"includeAllUnknown": "Search all lists",
 		"streamingNote": "Each search takes a few seconds on this device, because the lists are checked one at a time to save memory."
 	},
-	"list": {
-		"fresh": "{{list}} · updated {{age}}",
-		"freshFromBundle": "{{list}} · in a bundle built {{age}}",
-		"stale": "{{list}} · Not updated for {{age}}",
-		"staleWithReason": "{{list}} · Not updated for {{age}} — {{reason}}",
-		"ageUnknown": "{{list}} · Age unknown — this list cannot say when it was last refreshed"
+	"listsChange": {
+		"more_zero": "Getting the other lists…",
+		"more_one": "Getting the {{lists}} list…",
+		"more_other": "Getting the {{lists}} lists…",
+		"newer": "Looking for a newer copy…",
+		"tooMany": "This device can't search the other lists. Use a computer.",
+		"notReached": "We could not get the other lists from our website. You may be offline."
 	},
 	"sync": {
 		"patchApplied": "Watchlist patch applied · {{fetched}} chunks updated, {{reused}} cached chunks reused",
@@ -65,10 +65,16 @@
 			"page": "Page {{page}} of {{total}}"
 		},
 		"searching": "Searching…",
+		"searchingLists_zero": "Searching every list…",
+		"searchingLists_one": "Searching the {{lists}} list…",
+		"searchingLists_other": "Searching the {{lists}} lists…",
 		"searchError": "Screening failed — this name was NOT cleared. {{detail}}. Edit the name to try again.",
-		"noMatch": "No sanctions match “{{query}}”. Screened in {{ms}} ms.",
+		"noMatch_one": "No match for “{{query}}” on the {{lists}} list.",
+		"noMatch_other": "No match for “{{query}}” on the {{lists}} lists.",
+		"strictHides": "“Strict” hides weaker matches. Choose “Balanced” to see them.",
 		"matchCount": "{{n}} potential match{{suffix}} at the {{level}} threshold — screened in {{ms}} ms, in your browser.",
-		"noPrimaryMatch": "No match above the {{level}} threshold for “{{query}}”. Screened in {{ms}} ms.",
+		"noCloseMatch_one": "No close match for “{{query}}” on the {{lists}} list. Some names are a little alike. Choose “Lenient” to see them.",
+		"noCloseMatch_other": "No close match for “{{query}}” on the {{lists}} lists. Some names are a little alike. Choose “Lenient” to see them.",
 		"lowConfidenceCount": "{{n}} low-confidence candidate{{suffix}} (below {{level}} threshold)",
 		"capped": "The search compared your name with the {{n}} closest names on the lists, so a weaker match further down could be missing. Add a surname or middle name to narrow it."
 	},

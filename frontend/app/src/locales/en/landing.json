@@ -77,7 +77,7 @@
 		"limitsTitle": "Good to know",
 		"limits": {
 			"spelling": "The customer page can miss names the search finds, so search for each name too.",
-			"device": "On a phone, a tablet or a computer with little memory, your customers are checked against the US list only, until you turn on the others in Settings.",
+			"device": "On a phone, a tablet or a computer with little memory, your customers are checked against the US list only, until you tap “Search all 4 lists”.",
 			"storage": "Everything is saved in this browser only, so clearing your browser data deletes it."
 		},
 		"cta": "Add your first customer"

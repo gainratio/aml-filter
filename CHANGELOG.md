@@ -33,13 +33,62 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `#VALUE!`, and when its number and name are already there with another birth date.
 - **The customers table shows names.** It listed customers by reference only. The name now
   comes first, with the reference under it.
+- **"No match" looks clear only after a check of every list, none of them out of date.**
+  A phone searches the US list alone until you ask for the rest, and it showed the same
+  green "no match" as a search of all four, for a name on the EU, UN or UK list too. Now
+  the result says which lists were searched and which were not, offers "Search all 4
+  lists" with the size of the download, and is green only after a full check. A copy of a
+  list that is two days old or older (`OLD_LIST_AFTER_DAYS`) is a warning next to the
+  result, with its date. The same goes for customer rows, the message after adding a
+  customer, the review board, the exported spreadsheet and the report file, which now
+  name the lists searched, the lists not searched and the date of each list.
+  A customer whose record does not say which lists were used reads "We don't know which
+  lists this was checked against. Check again." With every list turned off, a new customer
+  reads "No list was searched."
+- **An answer stands only under the question it was given to.** While a search ran, the
+  search page kept the last answer and put the new name in it, so a listed person stood
+  under the last name's green "no match" for up to 2.4 seconds on a phone. The same
+  happened after a change of strictness. The page now says "Searching…" until the answer
+  for this name, birth date and strictness is in.
+- **The green "no match" goes away when the lists get old or the clock is wrong.** A page
+  that stayed open for three days without a connection stayed green; it now looks at the
+  clock every hour and when its tab comes back into view. **Reversed contract:** a list
+  dated after this device's clock used to count as new. Its age is now unknown, which is
+  never green, and the page asks you to check the date and time.
+- Settings no longer report a check in green when every list is switched off. They say
+  that nobody was checked.
+- **A check no longer deletes matches from lists it did not search.** Checking a
+  customer again with fewer lists removed the matches found on the others and turned the
+  customer green. **Reversed contract:** turning a list off used to remove its matches;
+  they now stay until that list is searched again and no longer matches. Matches that an
+  earlier version removed this way come back, as new ones to review, the next time all
+  lists are searched.
+- **Changing the lists while offline no longer leaves the workstation unable to start.**
+  The new choice is saved only after the lists have loaded.
+- **The answer stays while the other lists are on their way, and one tap counts for the
+  whole app.** On a phone, "Search all 4 lists" took the answer off the page for 7 to 22
+  seconds, and for good when the download failed. The next page knew nothing of the tap.
+  The US answer now stays, with "Getting the EU, UN and UK lists… 40%" under it. A phone
+  that runs out of memory goes back to the US list and says "This device can't search the
+  other lists. Use a computer." Without a connection the page says that, and keeps the
+  button. Once a search through the added lists has worked, they are saved as the choice
+  for the search page and the customers alike.
+- "Check for updates" no longer says "Watchlist already current" above a list that is 197
+  days old. It says "No newer lists yet. Yours are from 19 June 2026.", and without a
+  connection that the website could not be reached.
+- A name with weaker matches only reads "No close match for “…” on the US, EU, UN and UK
+  lists. Some names are a little alike. Choose “Lenient” to see them." It used to read "No
+  match above the Balanced threshold".
+- An open Customers page now shows the result of a check that ran in the background. The
+  review history calls a match that is gone "No longer matched", not "Unchanged, kept as
+  decided".
 - **The home page example shows what the app answers on its sample list.** A browser test
   types the same made-up name into the app and compares. The old card showed a score, a
   "Tier 1" label and signal values that the app never produced.
 - **The home page says what a check can miss.** A phone or tablet searches the US list
   only, until you tap once more. The customer page misses names that the search finds, and
   on a phone, a tablet or a computer with little memory it checks the US list only, until
-  you turn on the others in Settings.
+  you tap "Search all 4 lists".
 
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;

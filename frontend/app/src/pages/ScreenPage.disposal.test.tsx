@@ -20,6 +20,12 @@ interface FakeRuntimeRecord {
 }
 const runtimes: FakeRuntimeRecord[] = [];
 
+/** A phone asks the settings which lists were chosen; the answer is held back. */
+const settings = { chosen: Promise.resolve(null) };
+vi.mock("../lib/workstation", () => ({
+	readChosenLists: () => settings.chosen,
+}));
+
 // The page builds its own EngineRuntime; mock the module so the test drives a
 // deterministic engine with no Worker/bundle/model.
 vi.mock("@amlfilter/browser", async (importActual) => {
@@ -58,6 +64,7 @@ vi.mock("@amlfilter/browser", async (importActual) => {
 				screen: () =>
 					Promise.resolve({
 						request_id: "t",
+						lists_searched: {},
 						list_versions_used: {},
 						execution_time_ms: 1,
 						matches: [],
@@ -83,7 +90,9 @@ import { ScreenPage } from "./ScreenPage";
 
 afterEach(() => {
 	cleanup();
+	vi.restoreAllMocks();
 	runtimes.length = 0;
+	settings.chosen = Promise.resolve(null);
 });
 
 // Wait until the search box is enabled (boot resolved).
@@ -123,6 +132,20 @@ describe("ScreenPage — runtime disposal on unmount", () => {
 		await waitFor(() =>
 			expect(bootedRuntimeAt(0).dispose).toHaveBeenCalledTimes(1),
 		);
+	});
+
+	it("never boots a runtime after the page was left, when the settings are slow", async () => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone Mobile");
+		let answer = (_chosen: null) => {};
+		settings.chosen = new Promise((resolve) => {
+			answer = resolve;
+		});
+		const { unmount } = render(<ScreenPage />);
+		unmount();
+		answer(null);
+		await settings.chosen;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(bootedRuntimes()).toHaveLength(0);
 	});
 
 	it("StrictMode's throwaway first pass never disposes the runtime the surviving mount uses", async () => {

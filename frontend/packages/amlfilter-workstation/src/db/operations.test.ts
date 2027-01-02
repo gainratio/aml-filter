@@ -179,6 +179,15 @@ function makeTiered(overrides: Partial<TieredMatch> = {}): TieredMatch {
 	};
 }
 
+/** Re-check one customer against `searched` (by default the fixtures' own list). */
+function recheck(
+	customerId: string,
+	matches: ReadonlyArray<TieredMatch>,
+	searched: ReadonlyArray<string> = ["DEMO_SDN"],
+) {
+	return replaceMatches(db, customerId, matches, searched);
+}
+
 describe("recordMatches", () => {
 	it("creates rows as PENDING with the customer denormalized (match_tracker.py:127)", () => {
 		const customer = createCustomer(db, {
@@ -403,7 +412,7 @@ describe("replaceMatches", () => {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const rows = replaceMatches(db, customer.customer_id, [
+		const rows = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-a", score: 0.9, tier: "STRONG" }),
 			makeTiered({ ofac_entity_id: "e-b", score: 0.7, tier: "POSSIBLE" }),
 		]);
@@ -429,7 +438,7 @@ describe("replaceMatches", () => {
 		)[0]?.resolved_at;
 		expect(typeof resolvedAtBefore).toBe("string");
 
-		const [again] = replaceMatches(db, customer.customer_id, [
+		const [again] = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-keep", score: 0.7, tier: "POSSIBLE" }),
 		]);
 		if (again === undefined) throw new Error("row missing");
@@ -460,7 +469,7 @@ describe("replaceMatches", () => {
 		if (a === undefined) throw new Error("row missing");
 		resolveMatch(db, a.match_id, "FALSE_POSITIVE", "alice");
 
-		const after = replaceMatches(db, customer.customer_id, [
+		const after = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-a" }),
 		]);
 		expect(after.map((r) => r.ofac_entity_id)).toEqual(["e-a"]);
@@ -480,15 +489,13 @@ describe("replaceMatches", () => {
 			makeTiered({ ofac_entity_id: "e-a" }),
 			makeTiered({ ofac_entity_id: "e-b" }),
 		]);
-		const after = replaceMatches(db, customer.customer_id, []);
+		const after = recheck(customer.customer_id, []);
 		expect(after).toHaveLength(0);
 		expect(listReviewMatches(db, {})).toHaveLength(0);
 	});
 
 	it("throws NotFoundError for an unknown customer", () => {
-		expect(() => replaceMatches(db, "nope", [makeTiered()])).toThrow(
-			NotFoundError,
-		);
+		expect(() => recheck("nope", [makeTiered()])).toThrow(NotFoundError);
 	});
 
 	it("only affects the target customer — a second customer's matches are untouched", () => {
@@ -497,7 +504,7 @@ describe("replaceMatches", () => {
 		recordMatches(db, one.customer_id, [makeTiered({ ofac_entity_id: "e-1" })]);
 		recordMatches(db, two.customer_id, [makeTiered({ ofac_entity_id: "e-2" })]);
 
-		replaceMatches(db, one.customer_id, []);
+		recheck(one.customer_id, []);
 
 		const twoRows = listReviewMatches(db, {}).filter(
 			(r) => r.customer_id === two.customer_id,
@@ -518,12 +525,65 @@ describe("replaceMatches", () => {
 			sanctioned_name: null as unknown as string,
 		});
 		expect(() =>
-			replaceMatches(db, customer.customer_id, [makeTiered(), broken]),
+			recheck(customer.customer_id, [makeTiered(), broken]),
 		).toThrow();
 		// All-or-nothing: the prior set survives intact, no partial delete/insert.
 		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual([
 			"e-existing",
 		]);
+	});
+});
+
+describe("replaceMatches speaks only for the lists it searched", () => {
+	const US = "OFAC_SDN";
+	const EU = "EU_CONSOLIDATED";
+
+	/** A customer with one match on the US list and one on the EU list. */
+	function customerOnTwoLists(): string {
+		const { customer_id } = createCustomer(db, {
+			customer_reference: "R",
+			name: "Boris Vymyshlyenny",
+		});
+		recordMatches(db, customer_id, [
+			makeTiered({ ofac_entity_id: "us-1", source_list: US }),
+			makeTiered({ ofac_entity_id: "eu-1", source_list: EU }),
+		]);
+		return customer_id;
+	}
+
+	function suppressedEntities(): ReadonlyArray<unknown> {
+		return db
+			.selectObjects(
+				"SELECT ofac_entity_id FROM match_events WHERE event_type = 'SUPPRESSED'",
+			)
+			.map((row) => row.ofac_entity_id);
+	}
+
+	it("keeps an EU match, untouched, when a later check searches the US list only", () => {
+		const id = customerOnTwoLists();
+		const before = listReviewMatches(db, {}).find(
+			(row) => row.source_list === EU,
+		);
+
+		const after = recheck(id, [], [US]);
+
+		expect(after).toEqual([before]);
+		// Not a word in the history either: nobody looked at that list.
+		expect(suppressedEntities()).toEqual(["us-1"]);
+	});
+
+	it("still drops an EU match once the EU list is searched and no longer has it", () => {
+		const id = customerOnTwoLists();
+
+		expect(recheck(id, [], [US, EU])).toEqual([]);
+		expect([...suppressedEntities()].sort()).toEqual(["eu-1", "us-1"]);
+	});
+
+	it("clears nothing when no list was searched at all", () => {
+		const id = customerOnTwoLists();
+
+		expect(recheck(id, [], [])).toHaveLength(2);
+		expect(suppressedEntities()).toEqual([]);
 	});
 });
 
@@ -576,7 +636,7 @@ describe("match_events audit trail", () => {
 		if (first === undefined) throw new Error("row missing");
 		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice");
 		// A rescan with a CHANGED fingerprint rotates the match_id and emits CHANGED.
-		const [second] = replaceMatches(db, customer.customer_id, [
+		const [second] = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
 		]);
 		if (second === undefined) throw new Error("row missing");
@@ -603,7 +663,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 
 	it("NO prior -> PENDING/CURRENT, stores the fingerprint, emits DETECTED", () => {
 		const id = seed("R");
-		const [row] = replaceMatches(db, id, [
+		const [row] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
 		]);
 		if (row === undefined) throw new Error("row missing");
@@ -622,7 +682,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 		if (first === undefined) throw new Error("row missing");
 		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice");
 		const eventsBefore = getMatchEvents(db, first.match_id).length;
-		const [again] = replaceMatches(db, id, [
+		const [again] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
 		]);
 		if (again === undefined) throw new Error("row missing");
@@ -639,7 +699,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 		]);
 		if (first === undefined) throw new Error("row missing");
 		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice", "noise");
-		const [again] = replaceMatches(db, id, [
+		const [again] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
 		]);
 		if (again === undefined) throw new Error("row missing");
@@ -661,10 +721,10 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 			`INSERT INTO kyc_matches (match_id, customer_id, ofac_entity_id, match_score,
 			   match_tier, sanctioned_name, source_list, reasons, explanation, detected_at,
 			   resolution_status, review_state)
-			 VALUES (?, ?, 'e-a', 0.9, 'STRONG', 'X', 'OFAC_SDN', '[]', 'x', 't', 'PENDING', 'CURRENT')`,
+			 VALUES (?, ?, 'e-a', 0.9, 'STRONG', 'X', 'DEMO_SDN', '[]', 'x', 't', 'PENDING', 'CURRENT')`,
 			[matchId, id],
 		);
-		const [again] = replaceMatches(db, id, [
+		const [again] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp-new" }),
 		]);
 		if (again === undefined) throw new Error("row missing");
@@ -686,7 +746,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 			makeTiered({ ofac_entity_id: "e-gone", material_fingerprint: "fp1" }),
 			makeTiered({ ofac_entity_id: "e-stay", material_fingerprint: "fp2" }),
 		]);
-		replaceMatches(db, id, [
+		recheck(id, [
 			makeTiered({ ofac_entity_id: "e-stay", material_fingerprint: "fp2" }),
 		]);
 		// History for the suppressed entity survives (queried by entity pair).
@@ -705,7 +765,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 		]);
 		if (first === undefined) throw new Error("row missing");
 		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice");
-		const [changed] = replaceMatches(db, id, [
+		const [changed] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
 		]);
 		if (changed === undefined) throw new Error("row missing");
@@ -728,7 +788,7 @@ describe("listReviewMatches filters (review_state + needsReview)", () => {
 		if (a === undefined) throw new Error("row missing");
 		// Dispose e-a, then CHANGE its fingerprint so it becomes CHANGED.
 		resolveMatch(db, a.match_id, "FALSE_POSITIVE", "alice");
-		replaceMatches(db, id, [
+		recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
 			makeTiered({ ofac_entity_id: "e-b", material_fingerprint: "fp3" }),
 		]);

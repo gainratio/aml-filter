@@ -38,6 +38,9 @@ The public `/screen` route picks its lists by device (`frontend/app/src/pages/sc
 A desktop eagerly initializes every catalog list; a phone or tablet eagerly initializes
 only OFAC SDN, because all four eagerly is what ran iOS Safari out of memory (PR #71).
 A phone can opt in to every list with one tap, which switches to `streaming` residency.
+Once a search through them has worked, the choice is saved with the settings of the whole
+app, so the customers and the next visit use it too. A phone that runs out of memory over
+them goes back to OFAC SDN and says so.
 Either way the Ready state means the SQLite Worker, sqlite-vector runtime, and vector rows
 are already local, so typing and scoring make zero network requests.
 

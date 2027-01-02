@@ -425,16 +425,21 @@ interface PriorDisposition {
 	readonly review_state: ReviewState;
 }
 
-/** Snapshot each existing match's disposition + fingerprint, keyed by entity id. */
+/** One customer's matches on the lists a check searched. Binds the customer id,
+ * then the list ids as a JSON array. */
+const MATCHES_ON_SEARCHED_LISTS =
+	"kyc_matches WHERE customer_id = ? AND source_list IN (SELECT value FROM json_each(?))";
+
+/** Snapshot each in-scope match's disposition + fingerprint, keyed by entity id. */
 function existingDispositions(
 	db: SqlDatabase,
-	customerId: string,
+	scope: ReadonlyArray<SqlValue>,
 ): Map<string, PriorDisposition> {
 	const rows = db.selectObjects(
 		`SELECT ofac_entity_id, resolution_status, resolved_at, reviewer_id,
 		        review_notes, material_fingerprint, review_state
-		 FROM kyc_matches WHERE customer_id = ?`,
-		[customerId],
+		 FROM ${MATCHES_ON_SEARCHED_LISTS}`,
+		scope,
 	);
 	const prior = new Map<string, PriorDisposition>();
 	for (const row of rows) {
@@ -583,26 +588,32 @@ function emitSuppressions(
 }
 
 /**
- * Authoritative "this is the customer's complete current match set" write —
- * the rescan primitive. In ONE transaction: snapshot prior dispositions,
- * DELETE every existing match for the customer, then INSERT the new set,
- * carrying forward `resolution_status`/`resolved_at`/`reviewer_id`/`review_notes`
- * for any entity that still matches (a still-matching, previously-resolved hit
- * keeps its disposition — unlike recordMatches, which resets to PENDING).
- * Entities absent from the new set are cleared by the DELETE. Atomic: a
- * mid-batch failure rolls back the whole replacement.
+ * Authoritative "these are the customer's current matches on `searchedLists`"
+ * write — the rescan primitive. A check speaks only for the lists it searched:
+ * a match found earlier on any other list stays exactly as it was, because
+ * nobody looked there this time. In ONE transaction: snapshot prior
+ * dispositions, DELETE the customer's matches on the searched lists, then
+ * INSERT the new set, carrying forward
+ * `resolution_status`/`resolved_at`/`reviewer_id`/`review_notes` for any entity
+ * that still matches (a still-matching, previously-resolved hit keeps its
+ * disposition — unlike recordMatches, which resets to PENDING). Entities of a
+ * searched list that are absent from the new set are cleared by the DELETE.
+ * Atomic: a mid-batch failure rolls back the whole replacement. Returns every
+ * match the customer now has, the untouched ones included.
  */
 export function replaceMatches(
 	db: SqlDatabase,
 	customerId: string,
 	matches: ReadonlyArray<TieredMatch>,
+	searchedLists: ReadonlyArray<string>,
 ): ReviewRow[] {
 	requireCustomer(db, customerId);
 	const detectedAt = nowIso();
 	const nextEntities = new Set(matches.map((m) => m.ofac_entity_id));
+	const scope = [customerId, JSON.stringify(searchedLists)];
 	db.transaction(() => {
-		const prior = existingDispositions(db, customerId);
-		db.exec("DELETE FROM kyc_matches WHERE customer_id = ?", [customerId]);
+		const prior = existingDispositions(db, scope);
+		db.exec(`DELETE FROM ${MATCHES_ON_SEARCHED_LISTS}`, scope);
 		for (const match of matches) {
 			insertReplacedMatch(
 				db,
@@ -612,7 +623,7 @@ export function replaceMatches(
 				prior.get(match.ofac_entity_id),
 			);
 		}
-		// Prior entities that dropped out of the new set are SUPPRESSED.
+		// Entities a searched list no longer matches are SUPPRESSED.
 		emitSuppressions(db, customerId, prior, nextEntities, detectedAt);
 	});
 	return db

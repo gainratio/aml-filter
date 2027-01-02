@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Drives ScreenPage's boot banner through a loading-model stage, with and
@@ -88,6 +88,9 @@ function setScript(stages: BootStage[]): void {
 	stageScript.push(...stages);
 }
 
+/** Render the page and let its boot begin: it looks up first which lists to load. */
+const openPage = () => act(async () => render(<ScreenPage />));
+
 afterEach(() => {
 	cleanup();
 	setScript([]);
@@ -98,7 +101,7 @@ describe("ScreenPage boot banner — model-load progress", () => {
 		setScript([
 			{ kind: "loading-model", progress: { loaded: 42, total: 100, pct: 42 } },
 		]);
-		render(<ScreenPage />);
+		await openPage();
 		// The boot banner is the role="status" region.
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		expect(screen.getByRole("status").textContent).toMatch(/42\s*%/);
@@ -109,7 +112,7 @@ describe("ScreenPage boot banner — model-load progress", () => {
 		// The banner must still move — bytes are always known — but it must not
 		// print a percentage derived from a made-up total.
 		setScript([{ kind: "loading-model", progress: { loaded: 5_242_880 } }]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toMatch(/5\.2\s*MB/i);
@@ -118,7 +121,7 @@ describe("ScreenPage boot banner — model-load progress", () => {
 
 	it("renders the plain loading line when there is no progress yet", async () => {
 		setScript([{ kind: "loading-model" }]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toMatch(/model/i);
@@ -139,7 +142,7 @@ describe("ScreenPage boot banner — model-load progress", () => {
 				progress: { fetched: 634, total: 1269, bytes: 24_000_000 },
 			},
 		]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toMatch(/downloading/i);
@@ -151,7 +154,7 @@ describe("ScreenPage boot banner — model-load progress", () => {
 
 	it("shows the plain downloading line before any chunk progress arrives", async () => {
 		setScript([{ kind: "downloading" }]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toMatch(/downloading/i);
@@ -182,7 +185,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 				progress: { fetched: 324, total: 1296, bytes: 12_000_000 },
 			},
 		]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		// 324/1296 is exactly 25% — chunk counts are known exactly, so this
 		// percentage is real rather than an estimate.
@@ -196,7 +199,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 				progress: { fetched: 324, total: 1296, bytes: 12_000_000 },
 			},
 		]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		expect(screen.getByRole("status").textContent ?? "").toMatch(/12\s*MB/i);
 	});
@@ -211,7 +214,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 				progress: { fetched: 2, total: 1296, bytes: 74_000 },
 			},
 		]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toMatch(/74\s*KB/i);
@@ -226,7 +229,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 				progress: { fetched: 40, total: 1296, bytes: 1_450_000 },
 			},
 		]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		expect(screen.getByRole("status").textContent ?? "").toMatch(/1\.4\s*MB/i);
 	});
@@ -238,7 +241,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 				progress: { fetched: 324, total: 1296, bytes: 12_000_000 },
 			},
 		]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toMatch(/once|one-time|first/i);
@@ -249,7 +252,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 
 	it("keeps the payoff note up during the model phase too", async () => {
 		setScript([{ kind: "loading-model" }]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		expect(screen.getByRole("status").textContent ?? "").toMatch(
 			/leaves the device/i,
@@ -260,7 +263,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 		// The verify step is instant and carries no download; promising a
 		// one-time download there would be noise on a warm reload.
 		setScript([{ kind: "verified", version: "2026-08-01" }]);
-		render(<ScreenPage />);
+		await openPage();
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		expect(screen.getByRole("status").textContent ?? "").not.toMatch(
 			/leaves the device/i,
