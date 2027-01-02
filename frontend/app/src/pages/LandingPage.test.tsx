@@ -260,7 +260,7 @@ describe("LandingPage", () => {
 			/can miss names the search finds, so search for each name too/i,
 		);
 		expect(records).toHaveTextContent(
-			/on a phone.*checked against the US list only, until you turn on the others in settings/i,
+			/on a phone.*checked against the US list only, until you tap “Search all 4 lists”/i,
 		);
 	});
 
