@@ -151,6 +151,9 @@ A row stays out when it can't be read for certain, or when its reference already
 somebody else. The page lists these rows with the reason, also after the import, because
 those customers are not checked. Save the rows as a file, correct them and import that file.
 
+After a wrong answer, **Undo this import** takes the customers of that import out again, as
+long as its result is on the page. Anyone somebody has already worked on stays.
+
 **Export XLSX** saves the customer table locally. When you import that file on another
 device, every customer is checked again; status, risk and earlier results are not taken
 over. This spreadsheet is not a full backup: matches, audit events, settings, and the signed

@@ -280,6 +280,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **An import can be undone.** If you gave a wrong answer about the letters or the dates in
+  a file, "Undo this import" takes exactly the customers of that import out again. Anyone
+  you have changed since then, decided about or written a report about stays, and is listed
+  by name. The button stands with the result of the import, until you dismiss it, close or
+  reload the page, or import another file.
 - `frontend/app/src/__tests__/readme.contract.test.ts`, run by the app's Vitest step in
   `pnpm gate`: tagline equals both package descriptions, at most four badges, the six
   "At a glance" labels, section order, no offline claim, the architecture-map link, and
