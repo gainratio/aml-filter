@@ -24,7 +24,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   search page kept the last answer and put the new name in it, so a listed person stood
   under the last name's green "no match" for up to 2.4 seconds on a phone. The same
   happened after a change of strictness. The page now says "Searching…" until the answer
-  for this name, birth date, strictness and these lists is in.
+  for this name, birth date and strictness is in.
 - **The green "no match" goes away when the lists get old or the clock is wrong.** A page
   that stayed open for three days without a connection stayed green; it now looks at the
   clock every hour and when its tab comes back into view. **Reversed contract:** a list
@@ -57,6 +57,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An open Customers page now shows the result of a check that ran in the background. The
   review history calls a match that is gone "No longer matched", not "Unchanged, kept as
   decided".
+- **The home page example shows what the app answers on its sample list.** A browser test
+  types the same made-up name into the app and compares. The old card showed a score, a
+  "Tier 1" label and signal values that the app never produced.
+- **The home page says what a check can miss.** A phone or tablet searches the US list
+  only, until you tap once more. The customer page misses names that the search finds, and
+  on a phone, a tablet or a computer with little memory it checks the US list only, until
+  you tap "Search all 4 lists".
 
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
@@ -119,6 +126,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a real iPhone.
 
 ### Changed
+
+- **The home page is written for the owner of a small business.** It says what the app
+  does, what it costs, what it downloads, how recent the lists are and that no search finds
+  every spelling. The description, the link preview and `llms.txt` start with the same
+  sentence, and a test compares them.
 
 - **`@gainratio/errors` bumped to `^0.3.1`** (0.3.1 makes a namespaced key with no
   translation fall back to English, not the raw key).

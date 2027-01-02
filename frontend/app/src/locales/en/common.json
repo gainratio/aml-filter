@@ -7,7 +7,7 @@
 		"review": "Review",
 		"settings": "Settings"
 	},
-	"layoutFooter": "Local-first sanctions screening — all data stays in this browser",
+	"layoutFooter": "Free, open-source software.",
 	"indexFallback": {
 		"notice": "Low-memory mode for {{lists}}: this browser could not use persistent storage for the search index of these lists, so it is held in memory. Screening still works; close other tabs if the page slows down."
 	},
@@ -140,8 +140,7 @@
 		"summary": "Re-screened {{scanned}} customer(s) — {{newHits}} new hit(s), {{clearedHits}} cleared."
 	},
 	"demoFooter": {
-		"line1": "AML-Filter searches public sanctions data entirely in this browser tab. No name you type ever leaves your device.",
-		"line2": "Data attribution: U.S. Treasury OFAC Specially Designated Nationals (SDN), plus the signed public lists named in the app. Not legal or compliance advice.",
+		"sources": "The lists come from the US Treasury (OFAC), the EU, the UN and the UK government. Not legal or compliance advice.",
 		"openSourceHub": "GainRatio Open Source"
 	},
 	"workstation": {

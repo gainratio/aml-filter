@@ -31,6 +31,14 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** "1 January 2027" on the reader's own clock, or null when there is no such day. */
+export function dayText(instant: string | number | null): string | null {
+	const day = new Date(instant ?? Number.NaN);
+	return Number.isNaN(day.getTime())
+		? null
+		: day.toLocaleDateString("en-GB", { dateStyle: "long" });
+}
+
 /** The coarsest unit that does not exaggerate, plus how many of them elapsed. */
 function bucket(elapsedMs: number): { value: number; unit: AgeUnit } {
 	if (elapsedMs < MINUTE) {

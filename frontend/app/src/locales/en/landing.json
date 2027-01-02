@@ -1,74 +1,85 @@
 {
 	"hero": {
-		"eyebrow": "on-device · in your browser · no backend",
-		"title": "Sanctions screening that runs <em>entirely in your browser</em>.",
-		"lede": "Screening a name usually means shipping your customers’ names to a third-party SaaS. AML-Filter turns that inside out. The sanctions list syncs in as a signed bundle, is ed25519-verified in the tab, and the matcher runs locally — so nothing you type leaves the device. Private, backend-free, and free to operate.",
-		"audience": "For small and medium-sized businesses with KYC obligations: onboard customers, screen sanctions locally, and keep customer data on the device.",
-		"ctaPrimary": "▶ Screen a name now",
-		"ctaSecondary": "Open the workstation",
-		"footnote": "First load fetches the matcher model plus the signed bundle; after that both are cached, so later visits start fast. You still need a network connection to open the page — there is no offline mode."
+		"eyebrow": "free · no sign-up · nothing to install",
+		"tagline": "for small businesses",
+		"title": "Check a name against the <em>sanctions lists</em>.",
+		"lede": "Governments keep lists of people and companies you may not be allowed to do business with. Type a customer's name. We look for it on the US, EU, UN and UK lists and show you the names that look most alike. It all happens in your browser, so nothing you type leaves your device.",
+		"phone": "On a phone or tablet, the search starts with the US list only. One tap adds the EU, UN and UK lists.",
+		"ctaPrimary": "▶ Check a name now",
+		"ctaSecondary": "Check your customer list",
+		"footnote": "Your first search downloads about 80 MB. After that it usually opens in seconds.",
+		"limits": "Made for small businesses without a compliance team. If we find nothing, the person may still be on a list. If we find a match, it may be someone else with the same name. This is a quick first check, not legal advice and not a compliance product. The law may ask for more, so don't rely on it to meet a legal obligation."
+	},
+	"example": {
+		"heading": "Example",
+		"madeUp": "made-up person, not on the real lists",
+		"typed": "You type",
+		"name": "Vanya Fakovitch",
+		"searched": "We look through",
+		"found": "Possible match found",
+		"match": "Ivan Fakovich",
+		"where": "On the US list (OFAC) · born 14 March 1971",
+		"why": "Why it matched",
+		"reasons": {
+			"alias": "The list also gives the name “Vanya Fakovich”",
+			"spelling": "That is spelled almost the same as the name you typed",
+			"sound": "The two sound alike when you say them"
+		},
+		"decide": "Is it the same person? You decide. If it could be, get advice before you do business with them."
 	},
 	"metrics": {
 		"ariaLabel": "Metrics",
-		"title": "What it costs to run",
-		"note": "measured / real figures",
-		"infra": {
-			"label": "backend infra to run it",
-			"sub": "no API, no vector DB, no servers in the path"
-		},
-		"matcher": {
-			"label": "MiniLM matcher, cached once",
-			"sub": "all-MiniLM-L6-v2 quantized ONNX, run in the tab"
+		"title": "What you get",
+		"price": {
+			"label": "to use",
+			"sub": "no account, no subscription, no fee per name"
 		},
 		"lists": {
-			"label_one": "entry across {{count}} public sanctions list",
-			"label_other": "entries across {{count}} public sanctions lists",
-			"fallback": "Four public sanctions lists: US OFAC, EU, UN and the UK Sanctions List",
-			"fallbackSub": "read from the signed list catalog, verified in this tab"
+			"label_one": "entry on {{count}} sanctions list",
+			"label_other": "entries on {{count}} sanctions lists",
+			"asOf": "as of {{date}}",
+			"fallback": "Four sanctions lists: US OFAC, EU, UN and the UK Sanctions List",
+			"fallbackSub": "every match tells you which list it came from"
 		},
 		"pii": {
-			"label": "of what you type leave the device",
-			"sub": "the name is matched entirely in the tab"
+			"label": "names sent to us",
+			"sub": "the checking happens in your browser"
 		}
 	},
 	"whys": {
 		"ariaLabel": "Why",
 		"private": {
-			"title": "Private",
-			"body": "The name you screen is matched in the tab and never leaves the device. No query, no customer name, is sent to a third-party SaaS."
+			"title": "We never see your customers' names",
+			"body": "Many screening services ask you to send them your customers' names. Here the lists come to you, and your own browser does the checking."
 		},
-		"local": {
-			"title": "Local",
-			"body": "Backend-free and in-tab. The model and the signed bundle download once and are then cached; daily watchlist updates fetch only changed Gear-CDC chunks and reuse cached chunks, so screening itself never calls a server. Loading the page does need a network connection — there is no offline mode."
+		"spelling": {
+			"title": "It looks for other spellings too",
+			"body": "The same name can be written in many ways. The search also looks for names that are spelled nearly the same or sound alike, and for the other names printed on the list. No search finds every spelling, so try a name in more than one way."
 		},
-		"verifiable": {
-			"title": "Verifiable",
-			"body": "The sanctions list arrives as a content-addressed, ed25519-signed bundle, verified fail-closed in-tab against a pinned key. A bad signature aborts the load."
+		"genuine": {
+			"title": "If a list is damaged, the app stops and tells you",
+			"body": "We rebuild the lists every day from the official ones. Before it searches, your browser checks that its copy is exactly the one we made. If it isn't, you get an error instead of a result."
 		}
 	},
 	"howItWorks": {
 		"ariaLabel": "How it works",
 		"title": "How it works",
 		"steps": {
-			"sync": "delta-sync the signed Gear-CDC bundle",
-			"verify": "verify ed25519 + sha-256 in-tab (fail-closed)",
-			"load": "load MiniLM + per-list SQLite",
-			"embed": "normalize + embed the query",
-			"score": "transparent weighted scoring",
-			"rank": "ranked matches with per-signal reasons"
+			"open": "Open the search page (you need to be online). Your browser downloads the lists and a {{modelMb}} MB program that compares names, and checks that the lists are genuine.",
+			"type": "Type a name. The app shows you the names on the lists that look most alike.",
+			"decide": "Compare the birth date and the country, and decide if it's the same person."
 		}
 	},
-	"workstation": {
-		"ariaLabel": "Compliance workstation",
-		"kicker": "the local-first KYC tier",
-		"title": "Need the full workflow? The KYC workstation runs in your browser too.",
-		"lede": "Onboard customers, auto-screen them against the signed sanctions bundle, and triage tiered matches on a review board — persisted to SQLite in your browser’s private storage (OPFS). No login, no server: your customer data never leaves the device.",
-		"flow": {
-			"onboard": "Onboard a customer",
-			"screen": "Auto-screen in-tab",
-			"review": "Tiered review board",
-			"resolve": "Resolve with an audit trail"
+	"customers": {
+		"ariaLabel": "Customer records",
+		"title": "Keep your customers and your decisions in one place",
+		"lede": "Add your customers one by one, or import a spreadsheet with Reference and Name columns. The app checks them, shows you the matches it finds and remembers what you decided. If a list changes, your customers are checked again the next time you open the customer page.",
+		"limitsTitle": "Good to know",
+		"limits": {
+			"spelling": "The customer page can miss names the search finds, so search for each name too.",
+			"device": "On a phone, a tablet or a computer with little memory, your customers are checked against the US list only, until you turn on the others in Settings.",
+			"storage": "Everything is saved in this browser only, so clearing your browser data deletes it."
 		},
-		"cta": "Start onboarding"
+		"cta": "Add your first customer"
 	}
 }
