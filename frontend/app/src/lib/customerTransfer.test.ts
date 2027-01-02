@@ -91,6 +91,7 @@ describe("customer transfer", () => {
 		const sheet = await openCustomerFile(new File([file], "customers.xlsx"));
 		const { plan } = buildCustomerImportPreview(sheet, []);
 
+		expect(sheet.columns).toMatchObject({ unused: [], isOurExport: true });
 		expect(plan?.leftOut).toEqual([]);
 		expect(plan?.accepted).toEqual([expect.objectContaining(exported)]);
 	});

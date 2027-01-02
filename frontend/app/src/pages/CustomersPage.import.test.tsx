@@ -10,7 +10,11 @@ import { openCustomerFile } from "../lib/customerFile";
 import { LastImportProvider } from "../lib/lastImport";
 import { saveFile } from "../lib/saveFile";
 import { importedCustomer } from "../test/customers";
+import { publishedLists } from "../test/lists";
 import { CustomersPage } from "./CustomersPage";
+
+/** The stamp of the lists that are loaded; empty when all are switched off. */
+const device = vi.hoisted(() => ({ lists: "" }));
 
 vi.mock("../lib/saveFile", () => ({ saveFile: vi.fn() }));
 vi.mock("../lib/api", () => ({
@@ -22,8 +26,10 @@ vi.mock("../lib/api", () => ({
 }));
 vi.mock("../lib/workstation", () => ({
 	workstation: vi.fn(async () => ({
-		watchlistVersion: () => "wl-v1",
+		watchlistVersion: () => device.lists,
 		engineBoot: async () => undefined,
+		catalogLists: async () => publishedLists("2027-01-01"),
+		reachedWebsite: () => true,
 	})),
 }));
 
@@ -38,6 +44,7 @@ const TAMSIN = importedCustomer({
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	device.lists = "wl-v1";
 	mockClient.listReviewMatches.mockResolvedValue([]);
 	mockClient.importCustomers.mockResolvedValue({
 		customers: [],
@@ -174,6 +181,35 @@ describe("the preview of a customer import", () => {
 				"Not used: Surname, Phone. The whole name has to be in the column “Customer name”.",
 			),
 		).toBeInTheDocument();
+	});
+
+	it("says in one sentence what stays behind in a file that AML-Filter exported", async () => {
+		await renderPage();
+		chooseCsv([
+			"customer_reference,name,kyc_risk_rating,screening_result,created_at,Surname",
+			"R-1,Ivan,HIGH,No matches,2026-07-19T10:00:00Z,Fakovich",
+		]);
+
+		const region = await preview();
+		expect(
+			within(region).getByText(
+				"Status, risk and earlier results in this file are not imported. Every customer is checked again.",
+			),
+		).toBeInTheDocument();
+		expect(
+			within(region).getByText(
+				"Not used: Surname. The whole name has to be in the column “name”.",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("names a column of another program, even when our export has one of that name", async () => {
+		await renderPage();
+		chooseCsv(["Reference,Name,created_at", "R-1,Zoë Müller,2026-07-19"]);
+
+		const region = await preview();
+		expect(within(region).getByText(/^Not used: created_at\./)).toBeVisible();
+		expect(within(region).queryByText(/are not imported/)).toBeNull();
 	});
 
 	it("says nothing about columns when all are read", async () => {
@@ -419,7 +455,7 @@ describe("the result of an import", () => {
 
 		const region = await result();
 		expect(within(region).getByRole("status")).toHaveTextContent(
-			"1 customer is saved and checked. 1 duplicate was skipped.",
+			"1 customer is saved and checked. The results are in the table below. 1 duplicate was skipped.",
 		);
 		expect(within(region).getByText(LEFT_OUT)).toBeInTheDocument();
 		const rows = leftOutIn(region);
@@ -429,7 +465,7 @@ describe("the result of an import", () => {
 		expect(mockClient.listCustomers).toHaveBeenCalledTimes(2);
 	});
 
-	it("is one sentence when everybody came in", async () => {
+	it("is one line when everybody came in, and doesn't look like an all-clear", async () => {
 		await renderPage();
 		await importFile(
 			["Reference,Name", "1,Zoë Müller", "2,José García"],
@@ -437,9 +473,11 @@ describe("the result of an import", () => {
 		);
 
 		const region = await result();
-		expect(within(region).getByRole("status")).toHaveTextContent(
-			/^2 customers are saved and checked\.$/,
+		const line = within(region).getByRole("status");
+		expect(line).toHaveTextContent(
+			/^2 customers are saved and checked\. The results are in the table below\.$/,
 		);
+		expect(line).not.toHaveClass("alert-success");
 		expect(within(region).queryByRole("list")).toBeNull();
 		expect(within(region).queryByRole("button", { name: /^Save/ })).toBeNull();
 	});
@@ -449,6 +487,16 @@ describe("the result of an import", () => {
 			customers: [],
 			screening: null,
 		});
+		await renderPage();
+		await importFile(["Reference,Name", "1,Zoë Müller"], "Import 1 customer");
+
+		expect(within(await result()).getByRole("status")).toHaveTextContent(
+			/^1 customer is saved, but not checked yet\.$/,
+		);
+	});
+
+	it("never says checked when every list is switched off", async () => {
+		device.lists = "";
 		await renderPage();
 		await importFile(["Reference,Name", "1,Zoë Müller"], "Import 1 customer");
 

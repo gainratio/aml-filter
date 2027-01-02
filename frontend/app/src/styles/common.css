@@ -836,23 +836,19 @@ textarea:focus-visible {
 .transfer-panel {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	justify-items: start;
 	gap: var(--spacing-lg);
 	margin-bottom: var(--spacing-xl);
 	/* A file can hold a long word without a space; it must not widen the page. */
 	overflow-wrap: anywhere;
 }
 
-.transfer-panel > .flex-between,
-.transfer-panel > .alert,
-.transfer-rows {
-	justify-self: stretch;
+.transfer-panel > *,
+.transfer-panel h2 {
+	margin: 0;
 }
 
-.transfer-panel h2,
-.transfer-panel h3,
-.transfer-panel > .alert {
-	margin: 0;
+.transfer-panel > button {
+	justify-self: start;
 }
 
 .transfer-panel ul {

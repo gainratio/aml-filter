@@ -17,6 +17,7 @@
 		},
 		"dateQuestion": "These birth dates can be read two ways. What does {{text}} mean in this file?",
 		"dateProven": "{{date}}, because of {{text}} in row {{rowNumber}}",
+		"ourExport": "Status, risk and earlier results in this file are not imported. Every customer is checked again.",
 		"unused": "Not used: {{titles}}. The whole name has to be in the column “{{name}}”.",
 		"ready": "{{count}} ready",
 		"duplicates_one": "{{count}} duplicate skipped",
@@ -35,8 +36,8 @@
 		"result": {
 			"title": "Import finished",
 			"dismiss": "Dismiss",
-			"checked_one": "{{count}} customer is saved and checked.",
-			"checked_other": "{{count}} customers are saved and checked.",
+			"checked_one": "{{count}} customer is saved and checked. The results are in the table below.",
+			"checked_other": "{{count}} customers are saved and checked. The results are in the table below.",
 			"notChecked_one": "{{count}} customer is saved, but not checked yet.",
 			"notChecked_other": "{{count}} customers are saved, but not checked yet.",
 			"duplicates_one": "{{count}} duplicate was skipped.",

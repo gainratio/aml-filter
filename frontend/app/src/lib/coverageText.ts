@@ -4,6 +4,7 @@
  */
 import type { CatalogListInfo } from "@amlfilter/browser";
 import type { TFunction } from "i18next";
+import { dateInWords } from "./calendarDate";
 import { listAge } from "./listAge";
 import {
 	type CoveredList,
@@ -14,13 +15,8 @@ import { listShortName } from "./plainLabels";
 
 type Translate = TFunction<"common"> | TFunction;
 
-/** The app ships in English only; this fixes "1 January 2027", "US, UN and EU". */
-const LOCALE = "en-GB";
-const AND = new Intl.ListFormat(LOCALE, { type: "conjunction" });
-const DAY = new Intl.DateTimeFormat(LOCALE, {
-	dateStyle: "long",
-	timeZone: "UTC",
-});
+/** The app ships in English only; this fixes "US, UN and EU". */
+const AND = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 interface NamedList {
 	readonly id: string;
@@ -37,8 +33,8 @@ export function listNames(
 
 /** "1 January 2027", or null when the instant cannot be read. */
 export function dayText(instant: string | null): string | null {
-	const ms = Date.parse(instant ?? "");
-	return Number.isNaN(ms) ? null : DAY.format(ms);
+	if (instant === null || Number.isNaN(Date.parse(instant))) return null;
+	return dateInWords(instant);
 }
 
 /** Each list with the date of the copy that was searched: "US (1 January 2027)". */

@@ -8,18 +8,21 @@ import { ImportPanel, LeftOutRows } from "./ImportPanel";
 
 interface ImportResultProps {
 	readonly finished: FinishedImport;
+	/** False when the check found no list to go through: all are switched off. */
+	readonly hasLists: boolean;
 	readonly onSaveLeftOut: () => void;
 	readonly onDismiss: () => void;
 }
 
 export function ImportResult({
 	finished: { fileName, plan, isChecked },
+	hasLists,
 	onSaveLeftOut,
 	onDismiss,
 }: ImportResultProps) {
 	const { t } = useTranslation("customers");
 	const { accepted, duplicates, leftOut } = plan;
-	const saved = isChecked ? "checked" : "notChecked";
+	const saved = isChecked && hasLists ? "checked" : "notChecked";
 	return (
 		<ImportPanel
 			title={t("transfer.result.title")}
@@ -28,7 +31,7 @@ export function ImportResult({
 			onClose={onDismiss}
 		>
 			<p
-				className={`alert ${isChecked ? "alert-success" : "alert-warning"}`}
+				className={saved === "checked" ? undefined : "alert alert-warning"}
 				role="status"
 			>
 				{t(`transfer.result.${saved}`, { count: accepted.length })}

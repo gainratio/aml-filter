@@ -463,6 +463,7 @@ export function CustomersPage() {
 				lastImport && (
 					<ImportResult
 						finished={lastImport}
+						hasLists={lists.version !== ""}
 						onSaveLeftOut={() => handleSaveLeftOut(lastImport)}
 						onDismiss={() => setLastImport(null)}
 					/>

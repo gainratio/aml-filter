@@ -126,14 +126,18 @@ function UnusedColumns({
 	sheet: CustomerSheet;
 }) {
 	const { t } = useTranslation("customers");
-	if (columns.unused.length === 0) return null;
 	return (
-		<p className="alert alert-warning">
-			{t("transfer.unused", {
-				titles: columns.unused.join(", "),
-				name: titles[columns.at.name],
-			})}
-		</p>
+		<>
+			{columns.isOurExport && <p>{t("transfer.ourExport")}</p>}
+			{columns.unused.length > 0 && (
+				<p className="alert alert-warning">
+					{t("transfer.unused", {
+						titles: columns.unused.join(", "),
+						name: titles[columns.at.name],
+					})}
+				</p>
+			)}
+		</>
 	);
 }
 
