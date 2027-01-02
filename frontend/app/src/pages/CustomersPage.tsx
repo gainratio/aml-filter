@@ -12,6 +12,8 @@ import {
 	type KycRiskRating,
 	type OnboardingStatus,
 } from "../lib/api";
+import { readCustomerImportFile } from "../lib/customerFile";
+import type { CustomerImportPreview } from "../lib/customerImport";
 import {
 	listAllReviewMatches,
 	type ScreeningSummary,
@@ -19,11 +21,7 @@ import {
 	screeningStateFor,
 	screeningSummaries,
 } from "../lib/customerScreening";
-import {
-	type CustomerImportPreview,
-	createCustomerExportFile,
-	readCustomerImportFile,
-} from "../lib/customerTransfer";
+import { createCustomerExportFile } from "../lib/customerTransfer";
 import { UNREADABLE_LETTERS } from "../lib/spreadsheetText";
 import { checkForWatchlistUpdates, reportUserSync } from "../lib/sync";
 import { useLoadedListVersion } from "../lib/useLoadedListVersion";

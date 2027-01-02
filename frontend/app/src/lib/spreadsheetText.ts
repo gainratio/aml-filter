@@ -10,13 +10,15 @@ import type { CellObject, ParsingOptions, WorkBook, WorkSheet } from "xlsx";
 type SheetJs = typeof import("xlsx");
 export type SpreadsheetKind = "csv" | "xls" | "xlsx";
 
-/** One filled row below the titles: its number in the sheet, its cells by title. */
+/** One filled row below the titles: its number in the sheet, its cells from left to right. */
 export interface SheetRow {
 	readonly rowNumber: number;
-	readonly cells: Readonly<Record<string, string>>;
+	readonly cells: ReadonlyArray<string>;
 }
 
 export interface SheetText {
+	/** What the first filled row calls the columns. */
+	readonly titles: ReadonlyArray<string>;
 	readonly rows: ReadonlyArray<SheetRow>;
 	/** True when the file does not say which alphabet its letters are from. */
 	readonly lettersGuessed: boolean;
@@ -126,25 +128,26 @@ function onlySheet({ SheetNames, Sheets }: WorkBook): WorkSheet {
 	return sheet;
 }
 
-/** The rows that hold anything, below the first of them, which has the titles. */
-function filledRows(xlsx: SheetJs, sheet: WorkSheet): SheetRow[] {
-	const grid = Array.from(sheet["!data"] ?? [], (row) => row ?? []);
-	const isFilled = (row: ReadonlyArray<CellObject>) =>
-		row.some((cell) => cellText(xlsx, cell) !== "");
-	const titleRow = grid.findIndex(isFilled);
-	const titles = Array.from(grid[titleRow] ?? [], (cell) =>
-		cellText(xlsx, cell),
+/** The first row that holds anything has the titles; the filled rows follow. */
+function tableIn(
+	xlsx: SheetJs,
+	sheet: WorkSheet,
+): Pick<SheetText, "titles" | "rows"> {
+	const grid = Array.from(sheet["!data"] ?? [], (row) =>
+		Array.from(row ?? [], (cell) => cellText(xlsx, cell)),
 	);
+	const isFilled = (row: ReadonlyArray<string>) =>
+		row.some((text) => text !== "");
+	const titleRow = grid.findIndex(isFilled);
+	const titles = grid[titleRow] ?? [];
 	if (new Set(titles).size > MAX_COLUMNS)
 		throw new Error(`Workbook exceeds the ${MAX_COLUMNS}-column safety limit`);
-	return grid.flatMap((row, index) => {
-		if (index <= titleRow || !isFilled(row)) return [];
-		const cells: Record<string, string> = {};
-		titles.forEach((title, column) => {
-			cells[title] ??= cellText(xlsx, row[column]);
-		});
-		return [{ rowNumber: index + 1, cells }];
-	});
+	const rows = grid.flatMap((cells, index) =>
+		index > titleRow && isFilled(cells)
+			? [{ rowNumber: index + 1, cells }]
+			: [],
+	);
+	return { titles, rows };
 }
 
 /** The filled rows of a customer file, or an error that says why it is refused. */
@@ -164,16 +167,16 @@ export async function readSpreadsheet(
 						type: "string",
 						FS: columnSeparator(csv.text),
 					});
-		return filledRows(xlsx, onlySheet(workbook));
+		return tableIn(xlsx, onlySheet(workbook));
 	};
 	// One row too many is enough to refuse a file without reading all of it.
 	// Blank rows use up that limit too, and nothing says what follows them.
 	const firstRows = readTo(MAX_ROWS + 2);
-	const rows = firstRows.length > MAX_ROWS ? firstRows : readTo(0);
-	if (rows.length > MAX_ROWS)
+	const table = firstRows.rows.length > MAX_ROWS ? firstRows : readTo(0);
+	if (table.rows.length > MAX_ROWS)
 		throw new Error(
 			`Workbook exceeds the ${MAX_ROWS.toLocaleString("en-US")}-row safety limit`,
 		);
 	const isGuess = kind === "xls" && isBeforeExcel97(xlsx, buffer);
-	return { rows, lettersGuessed: csv?.guessed ?? isGuess };
+	return { ...table, lettersGuessed: csv?.guessed ?? isGuess };
 }

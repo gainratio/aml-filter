@@ -16,7 +16,7 @@ import {
 	type CustomerImportError,
 	type CustomerImportPreview,
 	type CustomerImportRow,
-} from "../lib/customerTransfer";
+} from "../lib/customerImport";
 import type { SheetText } from "../lib/spreadsheetText";
 
 /** Enough rows to see that letters, numbers and dates are right. */

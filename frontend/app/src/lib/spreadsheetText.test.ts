@@ -54,8 +54,9 @@ async function workbookOf(
 }
 
 async function read(title: string, bytes: ArrayBuffer, kind: SpreadsheetKind) {
-	const { rows, lettersGuessed } = await readSpreadsheet(bytes, kind);
-	return { texts: rows.map((row) => row.cells[title]), lettersGuessed };
+	const { titles, rows, lettersGuessed } = await readSpreadsheet(bytes, kind);
+	const column = titles.indexOf(title);
+	return { texts: rows.map((row) => row.cells[column]), lettersGuessed };
 }
 
 const text = (value: string): CellObject => ({ t: "s", v: value });
@@ -128,10 +129,9 @@ describe("the columns of a CSV file", () => {
 			`sep=;\r\nReference;Name\r\n00123;${name}`,
 		],
 	])("are separated by %s, whatever the names hold", async (_, file) => {
-		const { rows } = await readSpreadsheet(utf8(file), "csv");
-		expect(rows.map((row) => row.cells)).toEqual([
-			{ Reference: "00123", Name: name },
-		]);
+		const { titles, rows } = await readSpreadsheet(utf8(file), "csv");
+		expect(titles).toEqual(["Reference", "Name"]);
+		expect(rows.map((row) => row.cells)).toEqual([["00123", name]]);
 	});
 });
 
@@ -249,8 +249,8 @@ describe("rows", () => {
 			"csv",
 		);
 		expect(rows).toEqual([
-			{ rowNumber: 4, cells: { Reference: "R-1", Name: "" } },
-			{ rowNumber: 6, cells: { Reference: "R-2", Name: "" } },
+			{ rowNumber: 4, cells: ["R-1"] },
+			{ rowNumber: 6, cells: ["R-2"] },
 		]);
 	});
 

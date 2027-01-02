@@ -1,4 +1,4 @@
-import { readCustomerImportBuffer } from "./customerTransfer";
+import { readCustomerImportBuffer } from "./customerFile";
 
 interface ImportRequest {
 	readonly buffer: ArrayBuffer;
