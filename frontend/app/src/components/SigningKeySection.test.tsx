@@ -164,7 +164,7 @@ describe("resetting the key", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Reset signing key…" }));
 		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-		expect(screen.queryByText(/can then only be verified/)).toBeNull();
+		expect(screen.queryByText(/can then only be checked/)).toBeNull();
 		expect((await keys.load()).publicKeyHex).toBe(before);
 	});
 });

@@ -124,7 +124,7 @@ test("seals → displays → verifies a score receipt in-browser; a reset key fa
 
 	// The key lives in SQLite on OPFS (no "temporary key" notice), and nothing
 	// was written to localStorage.
-	await expect(page.getByText(/signing key is temporary/)).toHaveCount(0);
+	await expect(page.getByText(/would not save your key/)).toHaveCount(0);
 	expect(
 		await page.evaluate((key) => localStorage.getItem(key), INSTALL_SEED_KEY),
 	).toBeNull();

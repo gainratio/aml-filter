@@ -111,7 +111,7 @@ test("exports an age file, imports it in a fresh browser, and still imports the 
 
 	await a.page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
 	await a.page.getByLabel("Repeat passphrase").fill(`${PASSPHRASE}x`);
-	const mismatch = a.page.getByText("Passwords don't match.");
+	const mismatch = a.page.getByText("The two passphrases don't match.");
 	await expect(mismatch).toBeVisible();
 	await expect(mismatch).toHaveAttribute("role", "alert");
 	await expect(a.page.getByLabel("Repeat passphrase")).toHaveAttribute(
