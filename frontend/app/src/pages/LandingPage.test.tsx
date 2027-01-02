@@ -199,6 +199,16 @@ describe("LandingPage", () => {
 		).toBeInTheDocument();
 	});
 
+	it("says that customers are checked again when their page is opened", () => {
+		// That page alone runs the re-check. "When you open the app" would leave
+		// somebody who only searches waiting for a check that never comes.
+		renderPage();
+		const records = screen.getByRole("region", { name: /customer records/i });
+		expect(records).toHaveTextContent(
+			/if a list changes, your customers are checked again the next time you open the customer page/i,
+		);
+	});
+
 	it("says customer records live in this browser only, and links to /customers", () => {
 		renderPage();
 		const records = screen.getByRole("region", { name: /customer records/i });
