@@ -3,6 +3,10 @@
 // every level, so a customer with that name was shown as clear. This asks it word
 // by word. It decides only WHETHER a listed name is shown; the score still says how
 // strong the match is.
+//
+// Customers were checked by the rule as it was on that day. Change what it lets
+// through, and `NAME_RULE` in @amlfilter/workstation (`proof.ts`) has to go up, or
+// nobody is checked again.
 
 import { canonicalize } from "./normalize";
 

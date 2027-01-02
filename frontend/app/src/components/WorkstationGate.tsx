@@ -15,6 +15,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -285,7 +286,8 @@ export function EngineStatusStrip({
 		[],
 	);
 
-	useEffect(() => {
+	// Before the first paint, so no page asks for the check that starts here.
+	useLayoutEffect(() => {
 		startBoot();
 		return () => {
 			cancelBoot.current?.();

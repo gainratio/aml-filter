@@ -15,12 +15,22 @@ const US_ONLY = stampOf([publishedList("OFAC_SDN", TODAY)]);
 const ALL = stampOf(publishedLists(TODAY));
 
 const publishedListsNow = vi.fn();
+/** The lists this device checks against. */
+let inUse = ALL;
 vi.mock("../lib/workstation", () => ({
-	workstation: vi.fn(async () => ({ publishedLists: publishedListsNow })),
+	workstation: vi.fn(async () => ({
+		publishedLists: publishedListsNow,
+		versionInUse: async (published: unknown) =>
+			published === null ? null : inUse,
+		engineBoot: async () => {
+			throw new Error("the engine cannot start here");
+		},
+	})),
 }));
 vi.mock("../lib/api", () => ({
 	apiClient: {
 		listReviewMatches: vi.fn(),
+		countReviewMatches: vi.fn(async () => 0),
 		listCustomers: vi.fn(),
 		listSars: vi.fn(async () => []),
 		createSar: vi.fn(async (report) => ({
@@ -47,6 +57,7 @@ function checkedAgainst(
 }
 
 beforeEach(() => {
+	inUse = ALL;
 	vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T18:00:00Z") });
 	publishedListsNow.mockResolvedValue(publishedLists(TODAY));
 	mockClient.listReviewMatches.mockResolvedValue([]);
@@ -69,14 +80,15 @@ const note = () => document.querySelector<HTMLElement>(".coverage-note");
 
 describe("ReviewBoardPage — what an empty board is worth", () => {
 	it("says how many customers had no full check, why, and where to fix it", async () => {
+		inUse = US_ONLY;
 		mockClient.listCustomers.mockResolvedValue(
-			checkedAgainst([US_ONLY, US_ONLY, ALL]),
+			checkedAgainst([US_ONLY, US_ONLY]),
 		);
 		await openBoard();
 		await waitFor(() => expect(note()).not.toBeNull());
 		expect(note()).toHaveTextContent("Not a full check");
 		expect(note()).toHaveTextContent(
-			"No full check for 2 of 3 customers, so a match may be missing here.",
+			"No full check for 2 of 2 customers, so a match may be missing here.",
 		);
 		expect(note()).toHaveTextContent(
 			"The UN, EU and UK lists were not searched.",
@@ -86,17 +98,33 @@ describe("ReviewBoardPage — what an empty board is worth", () => {
 		).toHaveAttribute("href", "/customers");
 	});
 
-	it("gives each reason once when customers were checked differently", async () => {
-		const old = stampOf(publishedLists("2026-06-19"));
-		mockClient.listCustomers.mockResolvedValue(
-			checkedAgainst([US_ONLY, null, old]),
-		);
+	it("says so when the lists themselves are old", async () => {
+		const old = publishedLists("2026-06-19");
+		inUse = stampOf(old);
+		publishedListsNow.mockResolvedValue(old);
+		mockClient.listCustomers.mockResolvedValue(checkedAgainst([inUse]));
 		await openBoard();
 		await waitFor(() => expect(note()).not.toBeNull());
-		expect(note()).toHaveTextContent("3 of 3 customers");
-		expect(note()).toHaveTextContent("were not searched");
-		expect(note()).toHaveTextContent("We don't know which lists");
 		expect(note()).toHaveTextContent("from 19 June 2026");
+	});
+
+	it("when the check cannot run, says who still needs it, and gives each reason once", async () => {
+		mockClient.listCustomers.mockResolvedValue(
+			checkedAgainst([US_ONLY, US_ONLY, null, ALL]),
+		);
+		await openBoard();
+		expect(
+			await screen.findByRole("button", { name: "Retry" }),
+		).toBeInTheDocument();
+		await waitFor(() => expect(note()).not.toBeNull());
+		expect(note()).toHaveTextContent("No full check for 3 of 4 customers");
+		expect(note()?.textContent?.match(/Last checked against/g)).toHaveLength(1);
+		expect(note()).toHaveTextContent(
+			"Last checked against US (1 January 2027), not yet against the lists used now.",
+		);
+		expect(note()).toHaveTextContent(
+			"Not checked yet the way we compare names now.",
+		);
 	});
 
 	it("says nothing when every customer was checked against every list", async () => {
@@ -119,6 +147,7 @@ describe("ReviewBoardPage — what an empty board is worth", () => {
 
 describe("ReviewBoardPage — a report about a match", () => {
 	beforeEach(() => {
+		inUse = US_ONLY;
 		mockClient.listCustomers.mockResolvedValue(checkedAgainst([US_ONLY]));
 		mockClient.listReviewMatches.mockResolvedValue([
 			{

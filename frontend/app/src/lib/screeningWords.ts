@@ -50,7 +50,10 @@ function resultSentences(
 }
 
 /** When a customer who is due for a check was last checked, and against what. */
-function lastCheckSentence({ searched }: ListCoverage, t: TFunction): string {
+export function lastCheckSentence(
+	{ searched }: ListCoverage,
+	t: TFunction,
+): string {
 	return searched.length > 0
 		? t(`${KEY}.lastChecked`, { lists: datedNames(searched, t) })
 		: t(`${KEY}.notCheckedYet`);

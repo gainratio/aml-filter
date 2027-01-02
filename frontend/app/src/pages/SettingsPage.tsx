@@ -26,6 +26,7 @@ import {
 	useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { DueLine } from "../components/DueLine";
 import { SigningKeySection } from "../components/SigningKeySection";
 import { apiClient } from "../lib/api";
 import { listAgeText, listNames } from "../lib/coverageText";
@@ -459,6 +460,9 @@ export function SettingsPage() {
 		<div className="page-content">
 			<h1>{t("header.title")}</h1>
 
+			{/* Mounted again after Apply, which may have checked them. */}
+			{loaded && !applying && <DueLine />}
+
 			{!loaded ? (
 				<section className="card">
 					<p className="text-muted" role="status">
@@ -469,7 +473,9 @@ export function SettingsPage() {
 				<>
 					<section className="card">
 						<h2>{t("sensitivity.title")}</h2>
-						<p className="text-muted">{t("sensitivity.description")}</p>
+						<p className="text-muted">
+							{t("sensitivity.description")} {t("sensitivity.everyWord")}
+						</p>
 						<SensitivityControl
 							value={sensitivity}
 							onChange={setSensitivity}

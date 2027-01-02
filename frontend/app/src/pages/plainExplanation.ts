@@ -9,6 +9,7 @@
  * as-is rather than dropped.
  */
 import type { TFunction } from "i18next";
+import type { ReviewMatch } from "../lib/api";
 
 const MATCHED_PREFIX = "Match due to: ";
 const WEAK_PREFIX = "Low confidence match";
@@ -20,6 +21,18 @@ const PART_KEY: Readonly<Record<string, string>> = {
 	"DOB match": "dob",
 	"country match": "country",
 };
+
+/**
+ * Why a stored match is on the board. A listed name with every word of the
+ * customer's is never a weak match, however low it scored.
+ */
+export function matchExplanation(
+	{ explanation, named_as }: ReviewMatch,
+	t: TFunction,
+): string | null {
+	if (named_as !== null && explanation?.startsWith(WEAK_PREFIX)) return null;
+	return explanation ? plainExplanation(explanation, t) : null;
+}
 
 export function plainExplanation(explanation: string, t: TFunction): string {
 	if (explanation.startsWith(WEAK_PREFIX)) {

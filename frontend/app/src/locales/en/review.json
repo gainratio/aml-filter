@@ -1,7 +1,7 @@
 {
 	"header": {
 		"title": "Review Board",
-		"subtitle": "Triage sanctions matches by strength. Strongest hits are listed first."
+		"subtitle": "Decide on each possible match. Listed names with every word you typed come first, then the closest ones."
 	},
 	"status": {
 		"error": "Error: {{error}}",
@@ -12,6 +12,9 @@
 	},
 	"shortChecks": {
 		"count": "No full check for {{short}} of {{total}} customers, so a match may be missing here.",
+		"moreTitle": "Not all matches are shown",
+		"more_one": "{{count}} customer has more possible matches than we show at once. Decide on these, then check again to see the next ones.",
+		"more_other": "{{count}} customers have more possible matches than we show at once. Decide on these, then check again to see the next ones.",
 		"link": "See your customers"
 	},
 	"kpis": {
@@ -50,7 +53,9 @@
 		}
 	},
 	"board": {
-		"heading": "Matches ({{total}}, {{pending}} pending)",
+		"heading": "Matches ({{total}})",
+		"firstOnly_one": "Only the first one is shown here.",
+		"firstOnly_other": "Only the first {{count}} are shown here.",
 		"loading": "Loading...",
 		"empty": "No matches for the current filters.",
 		"columns": {
@@ -67,6 +72,7 @@
 	},
 	"card": {
 		"score": "{{score}}%",
+		"namedAs": "Has every word you typed: {{name}}",
 		"changedBadge": "CHANGED — needs re-review",
 		"notFound": "Not in the results of the last check.",
 		"emptyReviewer": "-",
@@ -111,6 +117,7 @@
 	},
 	"resolve": {
 		"disposition": "Disposition for {{ref}}",
+		"choose": "Choose a decision",
 		"reviewer": "Reviewer for {{ref}}",
 		"notes": "Notes for {{ref}}",
 		"reviewerPlaceholder": "Reviewer ID",

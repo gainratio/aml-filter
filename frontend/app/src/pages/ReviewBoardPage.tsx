@@ -3,23 +3,28 @@
  * evidence inspection, and local-first FinCEN SAR regulatory reporting.
  */
 
-import type { CatalogListInfo } from "@amlfilter/browser";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DueCheck } from "../components/DueCheck";
 import { ShortChecksNote } from "../components/ShortChecksNote";
 import {
 	apiClient,
 	type CreateSarPayload,
-	type CustomerResponse,
 	type MatchTier,
 	type ReviewMatch,
 	type ReviewMatchListParams,
 	type ReviewResolutionStatus,
 	type SarRecord,
 } from "../lib/api";
+import {
+	dueCustomers,
+	EMPTY_BOOK,
+	readCustomerBook,
+} from "../lib/customerBook";
 import { resolutionLabel, tierLabel } from "../lib/plainLabels";
+import { NOTHING_COUNTED, reviewCounts } from "../lib/reviewCounts";
 import { checkedLists, NO_CHECK_ON_RECORD } from "../lib/screeningWords";
-import { workstation } from "../lib/workstation";
+import { onRescreen } from "../lib/sync";
 import {
 	type HistoryEntry,
 	MatchRow,
@@ -41,23 +46,6 @@ const STATUS_FILTERS: ReviewResolutionStatus[] = [
 
 type ViewFilter = "ALL" | "NEEDS_REVIEW" | "CHANGED";
 
-/** The customers, and every list the website offers (null when unreadable). */
-interface Book {
-	readonly customers: ReadonlyArray<CustomerResponse>;
-	readonly catalog: ReadonlyArray<CatalogListInfo> | null;
-}
-
-/** Reads the catalog alone: this page never starts the engine. */
-async function loadBook(): Promise<Book> {
-	const [customers, catalog] = await Promise.all([
-		apiClient.listCustomers(),
-		workstation()
-			.then((handle) => handle.publishedLists())
-			.catch(() => null),
-	]);
-	return { customers, catalog };
-}
-
 type QueueTabId =
 	| "ALL"
 	| "NEEDS_REVIEW"
@@ -73,11 +61,15 @@ const VIEW_OPTIONS: { value: ViewFilter; labelKey: string }[] = [
 	{ value: "CHANGED", labelKey: "filters.view.options.changed" },
 ];
 
-const EMPTY_DRAFT: ResolveDraft = {
-	disposition: "FALSE_POSITIVE",
-	reviewer_id: "",
-	review_notes: "",
-};
+/** Nothing is suggested for a listed name with every word of the customer's:
+ * that one is for a person to decide. */
+function emptyDraft({ named_as }: ReviewMatch): ResolveDraft {
+	return {
+		disposition: named_as === null ? "FALSE_POSITIVE" : "",
+		reviewer_id: "",
+		review_notes: "",
+	};
+}
 
 function errorMessage(err: unknown, fallback: string): string {
 	return err instanceof Error ? err.message : fallback;
@@ -108,6 +100,9 @@ function deriveQueueTab(
 export function ReviewBoardPage() {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
 	const [matches, setMatches] = useState<ReviewMatch[]>([]);
+	// How many fit the filters: the table holds only the first ones.
+	const [total, setTotal] = useState(0);
+	const [counts, setCounts] = useState(NOTHING_COUNTED);
 	const [sars, setSars] = useState<SarRecord[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -119,7 +114,7 @@ export function ReviewBoardPage() {
 	const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
 	const [history, setHistory] = useState<Record<string, HistoryEntry>>({});
 	const [sarModalMatch, setSarModalMatch] = useState<ReviewMatch | null>(null);
-	const [book, setBook] = useState<Book>({ customers: [], catalog: null });
+	const [book, setBook] = useState(EMPTY_BOOK);
 
 	const loadSars = useCallback(async () => {
 		if (typeof apiClient.listSars !== "function") return;
@@ -132,13 +127,16 @@ export function ReviewBoardPage() {
 
 	const loadMatches = useCallback(async () => {
 		try {
-			setLoading(true);
 			setError(null);
 			const params: ReviewMatchListParams = { ...viewParams(view) };
 			if (tier) params.tier = tier;
 			if (status) params.resolution_status = status;
-			const data = await apiClient.listReviewMatches(params);
-			setMatches(data);
+			const [first, fitting] = await Promise.all([
+				apiClient.listReviewMatches(params),
+				apiClient.countReviewMatches(params),
+			]);
+			setMatches(first);
+			setTotal(fitting);
 		} catch (err) {
 			setError(errorMessage(err, t("status.loadFailed")));
 		} finally {
@@ -147,6 +145,7 @@ export function ReviewBoardPage() {
 	}, [tier, status, view, t]);
 
 	useEffect(() => {
+		setLoading(true);
 		loadMatches();
 	}, [loadMatches]);
 
@@ -154,11 +153,35 @@ export function ReviewBoardPage() {
 		loadSars();
 	}, [loadSars]);
 
+	const loadCounts = useCallback(
+		() =>
+			reviewCounts().then(setCounts, (err: unknown) =>
+				setError(errorMessage(err, t("status.loadFailed"))),
+			),
+		[t],
+	);
+
+	const loadBook = useCallback(
+		() =>
+			readCustomerBook().then(setBook, (err: unknown) =>
+				setError(errorMessage(err, t("status.loadFailed"))),
+			),
+		[t],
+	);
+
 	useEffect(() => {
-		loadBook().then(setBook, (err: unknown) =>
-			setError(errorMessage(err, t("status.loadFailed"))),
-		);
-	}, [t]);
+		void loadCounts();
+		void loadBook();
+	}, [loadCounts, loadBook]);
+
+	// What a check found belongs on the page as soon as it is over.
+	useEffect(
+		() =>
+			onRescreen(async () => {
+				await Promise.all([loadMatches(), loadCounts(), loadBook()]);
+			}),
+		[loadMatches, loadCounts, loadBook],
+	);
 
 	const selectQueueTab = (tab: QueueTabId) => {
 		if (tab === "SARS") {
@@ -193,21 +216,22 @@ export function ReviewBoardPage() {
 		}
 	};
 
-	const draftFor = (matchId: string): ResolveDraft =>
-		drafts[matchId] ?? EMPTY_DRAFT;
+	const draftFor = (match: ReviewMatch): ResolveDraft =>
+		drafts[match.match_id] ?? emptyDraft(match);
 
 	const updateDraft = (
-		matchId: string,
+		match: ReviewMatch,
 		field: keyof ResolveDraft,
 		value: string,
 	) =>
 		setDrafts((prev) => ({
 			...prev,
-			[matchId]: { ...draftFor(matchId), [field]: value },
+			[match.match_id]: { ...draftFor(match), [field]: value },
 		}));
 
 	const handleResolve = async (match: ReviewMatch) => {
-		const draft = draftFor(match.match_id);
+		const draft = draftFor(match);
+		if (draft.disposition === "") return;
 		try {
 			setError(null);
 			const updated = await apiClient.resolveReviewMatch(
@@ -221,6 +245,7 @@ export function ReviewBoardPage() {
 			setMatches((prev) =>
 				prev.map((m) => (m.match_id === updated.match_id ? updated : m)),
 			);
+			await loadCounts();
 		} catch (err) {
 			setError(errorMessage(err, t("status.resolveFailed")));
 		}
@@ -305,16 +330,6 @@ export function ReviewBoardPage() {
 		return map;
 	}, [sars]);
 
-	const pendingCount = matches.filter(
-		(m) => m.resolution_status === "PENDING",
-	).length;
-	const actionRequiredCount = matches.filter(
-		(m) => m.resolution_status === "PENDING" || m.review_state === "CHANGED",
-	).length;
-	const strongHitCount = matches.filter((m) => m.tier === "STRONG").length;
-	const confirmedCount = matches.filter(
-		(m) => m.resolution_status === "TRUE_POSITIVE",
-	).length;
 	const activeTab = deriveQueueTab(panel, tier, status, view);
 	const lastCheck = useMemo(
 		() =>
@@ -329,15 +344,19 @@ export function ReviewBoardPage() {
 	);
 
 	const queueTabs: { id: QueueTabId; label: string; count?: number }[] = [
-		{ id: "ALL", label: t("queues.all"), count: matches.length },
+		{ id: "ALL", label: t("queues.all"), count: counts.all },
 		{
 			id: "NEEDS_REVIEW",
 			label: t("queues.needsReview"),
-			count: actionRequiredCount,
+			count: counts.needsReview,
 		},
-		{ id: "STRONG", label: t("queues.strongHits"), count: strongHitCount },
+		{ id: "STRONG", label: t("queues.strongHits"), count: counts.strong },
 		{ id: "CHANGED", label: t("queues.changed") },
-		{ id: "CONFIRMED", label: t("queues.confirmed"), count: confirmedCount },
+		{
+			id: "CONFIRMED",
+			label: t("queues.confirmed"),
+			count: counts.confirmed,
+		},
 		{ id: "CLEARED", label: t("queues.cleared") },
 		{ id: "SARS", label: t("queues.sarFilings"), count: sars.length },
 	];
@@ -351,20 +370,21 @@ export function ReviewBoardPage() {
 				</div>
 			</header>
 
-			<ShortChecksNote {...book} />
+			<DueCheck due={dueCustomers(book)} />
+			<ShortChecksNote book={book} />
 
 			<section className="review-kpi-strip" aria-label={t("kpis.ariaLabel")}>
 				<div className="review-kpi-card">
 					<span className="review-kpi-label">{t("kpis.actionRequired")}</span>
-					<strong className="review-kpi-value">{actionRequiredCount}</strong>
+					<strong className="review-kpi-value">{counts.needsReview}</strong>
 				</div>
 				<div className="review-kpi-card review-kpi-card--danger">
 					<span className="review-kpi-label">{t("kpis.strongHits")}</span>
-					<strong className="review-kpi-value">{strongHitCount}</strong>
+					<strong className="review-kpi-value">{counts.strong}</strong>
 				</div>
 				<div className="review-kpi-card">
 					<span className="review-kpi-label">{t("kpis.confirmedMatches")}</span>
-					<strong className="review-kpi-value">{confirmedCount}</strong>
+					<strong className="review-kpi-value">{counts.confirmed}</strong>
 				</div>
 				<div className="review-kpi-card">
 					<span className="review-kpi-label">{t("kpis.sarsFiled")}</span>
@@ -474,12 +494,10 @@ export function ReviewBoardPage() {
 				/>
 			) : (
 				<>
-					<h2>
-						{t("board.heading", {
-							total: matches.length,
-							pending: pendingCount,
-						})}
-					</h2>
+					<h2>{t("board.heading", { total })}</h2>
+					{matches.length < total && (
+						<p>{t("board.firstOnly", { count: matches.length })}</p>
+					)}
 
 					{loading ? (
 						<p>{t("board.loading")}</p>
@@ -488,10 +506,7 @@ export function ReviewBoardPage() {
 					) : (
 						<section
 							className="table-scroll"
-							aria-label={t("board.heading", {
-								total: matches.length,
-								pending: pendingCount,
-							})}
+							aria-label={t("board.heading", { total })}
 						>
 							<table className="table">
 								<thead>
@@ -516,10 +531,10 @@ export function ReviewBoardPage() {
 										<MatchRow
 											key={match.match_id}
 											match={match}
-											draft={draftFor(match.match_id)}
+											draft={draftFor(match)}
 											filedSar={sarByMatchId.get(match.match_id)}
 											onChange={(field, value) =>
-												updateDraft(match.match_id, field, value)
+												updateDraft(match, field, value)
 											}
 											onResolve={() => handleResolve(match)}
 											onOpenSarModal={(m) => setSarModalMatch(m)}
@@ -540,7 +555,7 @@ export function ReviewBoardPage() {
 				lastCheck={lastCheck}
 				defaultOfficer={
 					sarModalMatch
-						? draftFor(sarModalMatch.match_id).reviewer_id ||
+						? draftFor(sarModalMatch).reviewer_id ||
 							sarModalMatch.reviewer_id ||
 							""
 						: ""

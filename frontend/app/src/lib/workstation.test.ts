@@ -282,6 +282,35 @@ describe("workstation boot", () => {
 		expect(deps.runtime.bootstrap).not.toHaveBeenCalled();
 	});
 
+	it("versionInUse is the stamp of the lists this tab has loaded", async () => {
+		const handle = await workstation(makeDeps(makeStore()));
+		expect(await handle.versionInUse(null)).toBe("watchlist-v-test");
+	});
+
+	it("before that it is the stamp of the published lists this device uses, and nothing is loaded for it", async () => {
+		const store = makeStore();
+		vi.mocked(store.getSetting).mockImplementation(async (key) =>
+			key === "enabled_watchlists"
+				? JSON.stringify(["UN_CONSOLIDATED", "OFAC_SDN"])
+				: null,
+		);
+		const deps = makeDeps(store);
+		vi.mocked(deps.runtime.version).mockReturnValue(null);
+		const handle = await workstation(deps);
+		const published = [
+			catalogList("UN_CONSOLIDATED", "UN Consolidated"),
+			catalogList("EU_CONSOLIDATED", "EU Consolidated"),
+			catalogList("OFAC_SDN", "OFAC SDN"),
+		];
+		expect(await handle.versionInUse(published)).toBe(
+			"OFAC_SDN@demo-1|UN_CONSOLIDATED@demo-1",
+		);
+		expect(await handle.versionInUse(null)).toBeNull();
+		expect(deps.runtime.bootstrap).not.toHaveBeenCalled();
+		expect(deps.runtime.catalogLists).not.toHaveBeenCalled();
+		expect(deps.runtime.catalogListIds).not.toHaveBeenCalled();
+	});
+
 	it("reachedWebsite is false only when the saved lists stood in for the website's", async () => {
 		const deps = makeDeps(makeStore());
 		const handle = await workstation(deps);

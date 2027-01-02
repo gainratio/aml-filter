@@ -17,6 +17,7 @@ vi.mock("../lib/api", () => ({
 	apiClient: {
 		listCustomers: vi.fn(async () => []),
 		listReviewMatches: vi.fn(),
+		countReviewMatches: vi.fn(async () => 0),
 		resolveReviewMatch: vi.fn(),
 		getMatchEvents: vi.fn(),
 		listSars: vi.fn(),
@@ -26,7 +27,10 @@ vi.mock("../lib/api", () => ({
 }));
 
 vi.mock("../lib/workstation", () => ({
-	workstation: vi.fn(async () => ({ publishedLists: async () => [] })),
+	workstation: vi.fn(async () => ({
+		publishedLists: async () => [],
+		versionInUse: async () => "",
+	})),
 }));
 
 const mockClient = vi.mocked(apiClient);
