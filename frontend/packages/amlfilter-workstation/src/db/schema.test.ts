@@ -34,6 +34,13 @@ function seedV1(db: SqlDatabase): void {
 	);
 }
 
+/** Take a migrated DB back to just before v6, so the next migrate runs v6 again. */
+function undoV6(db: SqlDatabase): void {
+	db.exec("ALTER TABLE kyc_matches DROP COLUMN named_as");
+	db.exec("ALTER TABLE customers DROP COLUMN matches_left_out");
+	db.exec("DELETE FROM schema_migrations WHERE version >= 6");
+}
+
 describe("schema migrations", () => {
 	let db: SqlDatabase;
 
@@ -156,34 +163,26 @@ describe("schema migrations", () => {
 		expect(rows[0]?.screened_list_version).toBeNull();
 	});
 
-	it("applies v6 — everyone checked under the old name rule is due for a new check", () => {
-		// A customer the old rule found clear against the lists still in use. Nothing
-		// but the rule changed, so only the migration can tell it is out of date.
+	it("applies v6 — old checks left nothing out on record, and old matches name nobody", () => {
 		migrate(db);
+		undoV6(db);
 		db.exec(
-			`INSERT INTO customers (customer_id, customer_reference, name, created_at,
-			   updated_at, screened_at, screened_list_version)
-			 VALUES ('c1', 'REF-1', 'Ivan', 't', 't', 't', 'OFAC_SDN@1')`,
+			`INSERT INTO customers (customer_id, customer_reference, name, created_at, updated_at)
+			 VALUES ('c1', 'REF-1', 'Ivan', 't', 't')`,
 		);
 		db.exec(
-			"INSERT INTO settings (key, value) VALUES ('last_synced_watchlist_version', 'OFAC_SDN@1')",
+			`INSERT INTO kyc_matches (match_id, customer_id, ofac_entity_id, match_score,
+			   match_tier, sanctioned_name, source_list, reasons, explanation, detected_at)
+			 VALUES ('m1', 'c1', 'e1', 0.9, 'STRONG', 'X', 'OFAC_SDN', '[]', 'x', 't')`,
 		);
-		db.exec("DELETE FROM schema_migrations WHERE version >= 6");
 
 		expect(migrate(db)).toBe(6);
 
 		expect(
 			db.selectObjects(
-				"SELECT screened_at, screened_list_version FROM customers",
+				"SELECT matches_left_out, named_as FROM customers, kyc_matches",
 			),
-		).toEqual([{ screened_at: null, screened_list_version: null }]);
-		// Still recorded as synced once, so the re-check is announced and not taken
-		// for the first list load on a new device.
-		expect(
-			db.selectObjects(
-				"SELECT value FROM settings WHERE key = 'last_synced_watchlist_version'",
-			),
-		).toEqual([{ value: "" }]);
+		).toEqual([{ matches_left_out: 0, named_as: null }]);
 	});
 
 	it("applies v4 — the match_events append-only triggers", () => {
@@ -217,6 +216,7 @@ describe("schema migrations", () => {
 		db.exec("DROP TRIGGER match_events_no_delete");
 		// Roll the ledger back to v3 exactly: later steps (v5's columns) are undone
 		// too, so the migration re-runs v4 and everything after it.
+		undoV6(db);
 		db.exec("ALTER TABLE customers DROP COLUMN screened_at");
 		db.exec("ALTER TABLE customers DROP COLUMN screened_list_version");
 		db.exec("DELETE FROM schema_migrations WHERE version >= 4");

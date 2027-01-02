@@ -39,6 +39,23 @@ describe("tierMatch", () => {
 		expect(tiered.source_list).toBe("DEMO_SDN");
 	});
 
+	it("never calls a listed name with every typed word weak, and says which name it was", () => {
+		const named_as = "FAKOVICH, Ivan Petrovich";
+		const tierAt = (score: number, name?: string) =>
+			tierMatch(
+				makeMatch({ score, ...(name === undefined ? {} : { named_as: name }) }),
+				profile,
+				0.65,
+			);
+		expect(tierAt(0.29, named_as)).toMatchObject({
+			score: 0.29,
+			tier: "POSSIBLE",
+			named_as,
+		});
+		expect(tierAt(0.95, named_as).tier).toBe("STRONG");
+		expect(tierAt(0.29)).toMatchObject({ tier: "WEAK", named_as: null });
+	});
+
 	it("computes the material fingerprint from the profile + entity halves", () => {
 		const match = makeMatch();
 		const tiered = tierMatch(match, profile, 0.65);

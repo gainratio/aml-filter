@@ -6,6 +6,7 @@ import {
 } from "../errors";
 import type { TieredMatch } from "../types";
 import {
+	countReviewMatches,
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
@@ -176,6 +177,7 @@ function makeTiered(overrides: Partial<TieredMatch> = {}): TieredMatch {
 		],
 		explanation: "Match due to: strong vector similarity",
 		material_fingerprint: "fp-default",
+		named_as: null,
 		...overrides,
 	};
 }
@@ -317,6 +319,71 @@ describe("listReviewMatches", () => {
 		resolveMatch(db, strong.match_id, "TRUE_POSITIVE");
 		expect(listReviewMatches(db, { resolutionStatus: "PENDING" })).toHaveLength(
 			2,
+		);
+	});
+
+	it("puts a listed name with every typed word first, whatever it scores", () => {
+		const { customer_id } = createCustomer(db, {
+			customer_reference: "R",
+			name: "Nicolas Maduro",
+		});
+		const stored = recheck(customer_id, [
+			makeTiered({ ofac_entity_id: "e-stranger", score: 0.66 }),
+			makeTiered({
+				ofac_entity_id: "e-maduro",
+				score: 0.54,
+				named_as: "MADURO MOROS, Nicolas",
+			}),
+		]);
+		const order = ["e-maduro", "e-stranger"];
+		expect(stored.map((r) => r.ofac_entity_id)).toEqual(order);
+		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual(
+			order,
+		);
+		expect(stored.map((r) => r.named_as)).toEqual([
+			"MADURO MOROS, Nicolas",
+			null,
+		]);
+	});
+
+	it("gives one customer's matches when asked for one customer", () => {
+		const [one, two] = ["R1", "R2"].map((customer_reference) =>
+			createCustomer(db, { customer_reference, name: "Ann" }),
+		);
+		if (one === undefined || two === undefined) throw new Error("row missing");
+		recordMatches(db, one.customer_id, [makeTiered({ ofac_entity_id: "e-1" })]);
+		recordMatches(db, two.customer_id, [makeTiered({ ofac_entity_id: "e-2" })]);
+
+		const rows = listReviewMatches(db, { customerId: two.customer_id });
+		expect(rows.map((r) => r.ofac_entity_id)).toEqual(["e-2"]);
+	});
+});
+
+describe("countReviewMatches", () => {
+	it("counts every match that fits the filters, however many a page shows", () => {
+		const { customer_id } = createCustomer(db, {
+			customer_reference: "R",
+			name: "Ann",
+		});
+		const [first] = recordMatches(
+			db,
+			customer_id,
+			Array.from({ length: 101 }, (_, i) =>
+				makeTiered({
+					ofac_entity_id: `e-${i}`,
+					tier: i < 3 ? "STRONG" : "POSSIBLE",
+				}),
+			),
+		);
+		if (first === undefined) throw new Error("row missing");
+		resolveMatch(db, first.match_id, "TRUE_POSITIVE");
+
+		expect(listReviewMatches(db, {})).toHaveLength(100);
+		expect(countReviewMatches(db, {})).toBe(101);
+		expect(countReviewMatches(db, { tier: "STRONG" })).toBe(3);
+		expect(countReviewMatches(db, { needsReview: true })).toBe(100);
+		expect(countReviewMatches(db, { resolutionStatus: "TRUE_POSITIVE" })).toBe(
+			1,
 		);
 	});
 });
@@ -983,7 +1050,7 @@ describe("screening proof (markScreened)", () => {
 
 	it("records when and against which lists the customer was screened", () => {
 		const row = customer();
-		const marked = markScreened(db, row.customer_id, "OFAC_SDN@v1|UN@v2");
+		const marked = markScreened(db, row.customer_id, "OFAC_SDN@v1|UN@v2", 0);
 		expect(marked.screened_list_version).toBe("OFAC_SDN@v1|UN@v2");
 		expect(marked.screened_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 		expect(listCustomers(db)[0]?.screened_list_version).toBe(
@@ -991,18 +1058,37 @@ describe("screening proof (markScreened)", () => {
 		);
 	});
 
+	it("records how many more matches the check found than it could show", () => {
+		const row = customer();
+		expect(row.matches_left_out).toBe(0);
+		markScreened(db, row.customer_id, "v1", 25);
+		expect(getCustomer(db, row.customer_id)?.matches_left_out).toBe(25);
+		markScreened(db, row.customer_id, "v1", 0);
+		expect(getCustomer(db, row.customer_id)?.matches_left_out).toBe(0);
+	});
+
+	it("does not count a check that an older version of the app made", () => {
+		// Somebody steps back to an older version and adds a customer there. That
+		// version compares names by an older rule and writes down the lists only.
+		const row = customer();
+		markScreened(db, row.customer_id, "OFAC_SDN@v1", 0);
+		db.exec("UPDATE customers SET screened_list_version = 'OFAC_SDN@v1'");
+
+		expect(getCustomer(db, row.customer_id)?.screened_list_version).toBeNull();
+	});
+
 	it("refuses to mark a customer that does not exist", () => {
-		expect(() => markScreened(db, "missing", "v")).toThrow(NotFoundError);
+		expect(() => markScreened(db, "missing", "v", 0)).toThrow(NotFoundError);
 	});
 
 	it("a name or country change voids the proof: the new identity was never screened", () => {
 		const row = customer();
-		markScreened(db, row.customer_id, "v1");
+		markScreened(db, row.customer_id, "v1", 0);
 		expect(
 			updateCustomer(db, row.customer_id, { name: "Ann Renamed" })
 				.screened_list_version,
 		).toBeNull();
-		markScreened(db, row.customer_id, "v1");
+		markScreened(db, row.customer_id, "v1", 0);
 		expect(
 			updateCustomer(db, row.customer_id, { country: "FR" }).screened_at,
 		).toBeNull();
@@ -1010,7 +1096,7 @@ describe("screening proof (markScreened)", () => {
 
 	it("a status/risk change or an unchanged name keeps the proof", () => {
 		const row = customer();
-		markScreened(db, row.customer_id, "v1");
+		markScreened(db, row.customer_id, "v1", 0);
 		const after = updateCustomer(db, row.customer_id, {
 			onboarding_status: "ACTIVE",
 			kyc_risk_rating: "LOW",

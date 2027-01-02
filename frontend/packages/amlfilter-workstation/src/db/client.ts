@@ -132,12 +132,14 @@ export class DbClient implements WorkstationStore {
 	public markScreened(
 		customerId: string,
 		listVersion: string,
+		leftOut: number,
 	): Promise<CustomerRow> {
 		return this.#call({
 			kind: "markScreened",
 			id: this.#allocId(),
 			customerId,
 			listVersion,
+			leftOut,
 		});
 	}
 
@@ -146,6 +148,14 @@ export class DbClient implements WorkstationStore {
 	): Promise<ReadonlyArray<ReviewRow>> {
 		return this.#call({
 			kind: "listReviewMatches",
+			id: this.#allocId(),
+			filters,
+		});
+	}
+
+	public countReviewMatches(filters: ReviewFilters): Promise<number> {
+		return this.#call({
+			kind: "countReviewMatches",
 			id: this.#allocId(),
 			filters,
 		});

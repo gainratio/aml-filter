@@ -7,6 +7,7 @@ import {
 	InvalidResolutionError,
 	NotFoundError,
 } from "../errors";
+import { readProof, sealProof } from "../proof";
 import type {
 	CreateCustomerPayload,
 	CustomerPatch,
@@ -92,7 +93,10 @@ function toCustomerRow(record: Record<string, SqlValue>): CustomerRow {
 		id_documents: JSON.parse(asString(record.id_documents)) as IdDocument[],
 		onboarded_by: asString(record.onboarded_by),
 		screened_at: asNullableString(record.screened_at),
-		screened_list_version: asNullableString(record.screened_list_version),
+		screened_list_version: readProof(
+			asNullableString(record.screened_list_version),
+		),
+		matches_left_out: asNumber(record.matches_left_out),
 		created_at: asString(record.created_at),
 		updated_at: asString(record.updated_at),
 	};
@@ -260,19 +264,22 @@ export function updateCustomer(
 
 /**
  * Record that a customer was just screened against the lists stamped
- * `listVersion`. Called only AFTER the screen's matches were persisted, so a
- * failed screen or a crash in between leaves the customer unproven, never
- * falsely clear.
+ * `listVersion`, and how many matches that screen found beyond the ones it handed
+ * over. Called only AFTER the screen's matches were persisted, so a failed screen
+ * or a crash in between leaves the customer unproven, never falsely clear.
  */
 export function markScreened(
 	db: SqlDatabase,
 	customerId: string,
 	listVersion: string,
+	leftOut: number,
 ): CustomerRow {
 	requireCustomer(db, customerId);
 	db.exec(
-		"UPDATE customers SET screened_at = ?, screened_list_version = ? WHERE customer_id = ?",
-		[nowIso(), listVersion, customerId],
+		`UPDATE customers
+		 SET screened_at = ?, screened_list_version = ?, matches_left_out = ?
+		 WHERE customer_id = ?`,
+		[nowIso(), sealProof(listVersion), leftOut, customerId],
 	);
 	return requireCustomer(db, customerId);
 }
@@ -302,6 +309,10 @@ export function deleteCustomer(db: SqlDatabase, customerId: string): void {
 	});
 }
 
+/** Rows of the review board when a caller asks for no particular number
+ * (review.py:139). */
+const REVIEW_PAGE_SIZE = 100;
+
 // Mirrors the validation the server applies at api/v1/review.py:148.
 const RESOLUTION_PATTERN = /^(FALSE_POSITIVE|TRUE_POSITIVE|RESOLVED)$/;
 
@@ -309,12 +320,16 @@ const REVIEW_SELECT = `
 	SELECT m.match_id, m.ofac_entity_id, m.match_score, m.match_tier,
 	       m.resolution_status, m.reviewer_id, m.review_notes, m.detected_at,
 	       m.reasons, m.explanation, m.sanctioned_name, m.source_list,
-	       m.list_version, m.review_state,
+	       m.list_version, m.review_state, m.named_as,
 	       c.customer_id AS customer_id,
 	       c.customer_reference AS customer_reference,
 	       c.name AS customer_name
 	FROM kyc_matches m
 	JOIN customers c ON c.customer_id = m.customer_id`;
+
+/** The same order the engine hands them over in: names that hold every typed word
+ * first, then the higher score. */
+const CLOSEST_FIRST = "ORDER BY m.named_as IS NULL, m.match_score DESC";
 
 function toReviewRow(record: Record<string, SqlValue>): ReviewRow {
 	return {
@@ -335,6 +350,7 @@ function toReviewRow(record: Record<string, SqlValue>): ReviewRow {
 		reasons: JSON.parse(asString(record.reasons)) as ReviewRow["reasons"],
 		explanation: asString(record.explanation),
 		review_state: asString(record.review_state) as ReviewState,
+		named_as: asNullableString(record.named_as),
 	};
 }
 
@@ -359,8 +375,9 @@ export function recordMatches(
 			db.exec(
 				`INSERT INTO kyc_matches (match_id, customer_id, ofac_entity_id, match_score,
 			   match_tier, list_version, sanctioned_name, source_list, reasons,
-			   explanation, detected_at, resolution_status, material_fingerprint, review_state)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, 'CURRENT')
+			   explanation, detected_at, resolution_status, material_fingerprint,
+			   review_state, named_as)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, 'CURRENT', ?)
 			 ON CONFLICT (customer_id, ofac_entity_id) DO UPDATE SET
 			   match_score = excluded.match_score,
 			   match_tier = excluded.match_tier,
@@ -372,7 +389,8 @@ export function recordMatches(
 			   detected_at = excluded.detected_at,
 			   resolution_status = 'PENDING',
 			   material_fingerprint = excluded.material_fingerprint,
-			   review_state = 'CURRENT'`,
+			   review_state = 'CURRENT',
+			   named_as = excluded.named_as`,
 				[
 					matchId,
 					customerId,
@@ -386,6 +404,7 @@ export function recordMatches(
 					match.explanation,
 					detectedAt,
 					match.material_fingerprint,
+					match.named_as,
 				],
 			);
 			// DETECTED carries the row's CURRENT match_id; on an upsert collision
@@ -408,7 +427,7 @@ export function recordMatches(
 	const ids = new Set(matches.map((m) => m.ofac_entity_id));
 	return db
 		.selectObjects(
-			`${REVIEW_SELECT} WHERE m.customer_id = ? ORDER BY m.match_score DESC`,
+			`${REVIEW_SELECT} WHERE m.customer_id = ? ${CLOSEST_FIRST}`,
 			[customerId],
 		)
 		.map(toReviewRow)
@@ -482,8 +501,8 @@ function saveFound(
 	db.exec(
 		`INSERT INTO kyc_matches (match_id, customer_id, ofac_entity_id, match_score,
 		   match_tier, list_version, sanctioned_name, source_list, reasons,
-		   explanation, detected_at, material_fingerprint, review_state)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   explanation, detected_at, material_fingerprint, review_state, named_as)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (match_id) DO UPDATE SET
 		   match_score = excluded.match_score,
 		   match_tier = excluded.match_tier,
@@ -493,7 +512,8 @@ function saveFound(
 		   reasons = excluded.reasons,
 		   explanation = excluded.explanation,
 		   material_fingerprint = excluded.material_fingerprint,
-		   review_state = excluded.review_state`,
+		   review_state = excluded.review_state,
+		   named_as = excluded.named_as`,
 		[
 			matchId,
 			customerId,
@@ -508,6 +528,7 @@ function saveFound(
 			at,
 			match.material_fingerprint,
 			state,
+			match.named_as,
 		],
 	);
 	if (event === null) return;
@@ -591,19 +612,23 @@ export function replaceMatches(
 	});
 	return db
 		.selectObjects(
-			`${REVIEW_SELECT} WHERE m.customer_id = ? ORDER BY m.match_score DESC`,
+			`${REVIEW_SELECT} WHERE m.customer_id = ? ${CLOSEST_FIRST}`,
 			[customerId],
 		)
 		.map(toReviewRow);
 }
 
-/** Review-board rows: a plain JOIN suffices locally (no entity fan-out). */
-export function listReviewMatches(
-	db: SqlDatabase,
-	filters: ReviewFilters,
-): ReviewRow[] {
+/** The filters as one WHERE clause, shared by the rows and their count. */
+function reviewWhere(filters: ReviewFilters): {
+	readonly where: string;
+	readonly bind: ReadonlyArray<SqlValue>;
+} {
 	const clauses: string[] = [];
 	const bind: SqlValue[] = [];
+	if (filters.customerId !== undefined) {
+		clauses.push("m.customer_id = ?");
+		bind.push(filters.customerId);
+	}
 	if (filters.tier !== undefined) {
 		clauses.push("m.match_tier = ?");
 		bind.push(filters.tier);
@@ -622,15 +647,37 @@ export function listReviewMatches(
 			"(m.resolution_status = 'PENDING' OR m.review_state = 'CHANGED')",
 		);
 	}
-	const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
-	// Strongest first, paginated — mirrors review.py:139.
-	bind.push(filters.limit ?? 100, filters.offset ?? 0);
+	return {
+		where: clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "",
+		bind,
+	};
+}
+
+/** Review-board rows: a plain JOIN suffices locally (no entity fan-out). */
+export function listReviewMatches(
+	db: SqlDatabase,
+	filters: ReviewFilters,
+): ReviewRow[] {
+	const { where, bind } = reviewWhere(filters);
 	return db
 		.selectObjects(
-			`${REVIEW_SELECT}${where} ORDER BY m.match_score DESC LIMIT ? OFFSET ?`,
-			bind,
+			`${REVIEW_SELECT}${where} ${CLOSEST_FIRST} LIMIT ? OFFSET ?`,
+			[...bind, filters.limit ?? REVIEW_PAGE_SIZE, filters.offset ?? 0],
 		)
 		.map(toReviewRow);
+}
+
+/** How many matches fit the filters, whatever their `limit` and `offset` say. */
+export function countReviewMatches(
+	db: SqlDatabase,
+	filters: ReviewFilters,
+): number {
+	const { where, bind } = reviewWhere(filters);
+	const [row] = db.selectObjects(
+		`SELECT COUNT(*) AS n FROM kyc_matches m${where}`,
+		bind,
+	);
+	return asNumber(row?.n);
 }
 
 function reviewRowById(db: SqlDatabase, matchId: string): ReviewRow {

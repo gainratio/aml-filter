@@ -22,6 +22,7 @@ function makeCustomerRow(): CustomerRow {
 		onboarded_by: "local",
 		screened_at: null,
 		screened_list_version: null,
+		matches_left_out: 0,
 		created_at: "2026-06-09T00:00:00.000Z",
 		updated_at: "2026-06-09T00:00:00.000Z",
 	};
@@ -76,12 +77,14 @@ function makeStore(): WorkstationStore {
 function makeScreener(
 	matches: ReadonlyArray<Match>,
 	listsSearched: ScreenResponse["lists_searched"] = { DEMO_SDN: "2026-05-01" },
+	leftOut = 0,
 ): NameScreener {
 	return {
 		screen: vi.fn(
 			async (_query: ScreenQuery): Promise<ScreenResponse> => ({
 				request_id: "req-1",
 				matches,
+				left_out: leftOut,
 				list_versions_used: {},
 				lists_searched: listsSearched,
 				execution_time_ms: 1,
@@ -199,19 +202,19 @@ describe("LocalOnboardingService", () => {
 		expect(result.matches).toEqual([]);
 	});
 
-	it("returns a clean customer with the lists that were searched on record", async () => {
+	it("returns the customer with the lists that were searched on record, and how many matches were left out", async () => {
 		const store = makeStore();
 		const stamped = {
 			...makeCustomerRow(),
 			screened_list_version: "OFAC_SDN@v9",
 		};
 		vi.mocked(store.markScreened).mockResolvedValue(stamped);
-		const screener = makeScreener([], { OFAC_SDN: "v9" });
+		const screener = makeScreener([], { OFAC_SDN: "v9" }, 3);
 		const result = await new LocalOnboardingService(store, screener).onboard({
 			customer_reference: "R-1",
 			name: "Ann",
 		});
-		expect(store.markScreened).toHaveBeenCalledWith("c-1", "OFAC_SDN@v9");
+		expect(store.markScreened).toHaveBeenCalledWith("c-1", "OFAC_SDN@v9", 3);
 		// The page words its "no match" from this row, so it must be the stamped one.
 		expect(result.customer).toEqual(stamped);
 	});
@@ -222,7 +225,7 @@ describe("LocalOnboardingService", () => {
 			customer_reference: "R-1",
 			name: "Ann",
 		});
-		expect(store.markScreened).toHaveBeenCalledWith("c-1", "");
+		expect(store.markScreened).toHaveBeenCalledWith("c-1", "", 0);
 	});
 
 	it("marks only after the matches are stored", async () => {

@@ -121,15 +121,13 @@ const MIGRATION_V5: ReadonlyArray<string> = [
 	"ALTER TABLE customers ADD COLUMN screened_list_version TEXT",
 ];
 
-// v6 — no new columns: every customer is due for a new check. The rule for "could
-// this listed name be that customer?" became wider (typedWords.ts in
-// @amlfilter/browser), so "no match" from an earlier check counts for nothing.
-// Without its proof a row stops saying "No matches" at once, and the next start
-// checks it again. The synced version is blanked, not deleted: a start with none
-// on record is taken for a new device and says nothing. Decisions stay as they are.
+// v6 — additive only: which listed name holds every word of the customer's, and how
+// many more matches the last check found than it handed over. Older rows know
+// neither. Everybody checked before this version is checked again all the same,
+// because those proofs were made by an older rule for names (see proof.ts).
 const MIGRATION_V6: ReadonlyArray<string> = [
-	"UPDATE customers SET screened_at = NULL, screened_list_version = NULL",
-	"UPDATE settings SET value = '' WHERE key = 'last_synced_watchlist_version'",
+	"ALTER TABLE kyc_matches ADD COLUMN named_as TEXT",
+	"ALTER TABLE customers ADD COLUMN matches_left_out INTEGER NOT NULL DEFAULT 0",
 ];
 
 /** Ordered migration ledger: index i holds the step that takes vi → v(i+1). */
