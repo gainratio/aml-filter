@@ -154,6 +154,21 @@ describe("CustomersPage", () => {
 		expect(mockClient.listCustomers).toHaveBeenCalled();
 	});
 
+	it("names the customer first, with the reference under the name", async () => {
+		mockClient.listCustomers.mockResolvedValue([makeCustomer()]);
+
+		const row = await renderedRow("REF-001");
+
+		const table = row.closest("table");
+		if (!table) throw new Error("table not found");
+		expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent(
+			/^Customer$/,
+		);
+		expect(within(row).getAllByRole("cell")[0]).toHaveAccessibleName(
+			"Jon Q. Fakename REF-001",
+		);
+	});
+
 	it("submitting the form calls onboardCustomer with the entered fields", async () => {
 		mockClient.onboardCustomer.mockResolvedValue(makeOnboardResponse());
 

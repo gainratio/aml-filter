@@ -76,6 +76,7 @@
 		"loading": "Loading...",
 		"empty": "No customers onboarded yet. Onboard one to get started.",
 		"columns": {
+			"customer": "Customer",
 			"reference": "Reference",
 			"screening": "Screening",
 			"status": "Onboarding",

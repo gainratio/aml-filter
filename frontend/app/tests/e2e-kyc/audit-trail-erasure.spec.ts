@@ -112,9 +112,7 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 
 	// Gone from the list, and no "Failed to delete customer" banner — a trigger
 	// refusal would surface exactly there instead of removing the row.
-	await expect(
-		page.getByRole("cell", { name: CUSTOMER_REF, exact: true }),
-	).toHaveCount(0);
+	await expect(customerRow).toHaveCount(0);
 	await expect(page.getByText(/failed to delete customer/i)).toHaveCount(0);
 
 	// --- It stays erased across a reload: the delete really hit OPFS, it was not
@@ -124,9 +122,7 @@ test("a customer with a non-empty audit trail can still be erased, trail and all
 	await expect(
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();
-	await expect(
-		page.getByRole("cell", { name: CUSTOMER_REF, exact: true }),
-	).toHaveCount(0);
+	await expect(customerRow).toHaveCount(0);
 
 	await page.goto("/review");
 	await expect(

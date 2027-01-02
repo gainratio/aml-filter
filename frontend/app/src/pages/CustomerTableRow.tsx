@@ -1,10 +1,10 @@
 /**
  * One customer in the /customers table, plus its inline editor.
  *
- * The row is read-only words (screening result, onboarding status, risk) and
- * one compact action group: Edit and Delete. Changing status, risk, name or
- * country happens in a single editor row that Edit opens beneath it, so a row
- * never stacks two dropdowns and four buttons, and it still fits a phone.
+ * The row is read-only words (who it is, screening result, onboarding status,
+ * risk) and one compact action group: Edit and Delete. Changing status, risk,
+ * name or country happens in a single editor row that Edit opens beneath it, so
+ * a row never stacks two dropdowns and four buttons, and it still fits a phone.
  */
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -131,7 +131,12 @@ export function CustomerTableRow({
 	const reference = customer.customer_reference;
 	return (
 		<tr>
-			<td data-label={t("list.columns.reference")}>{reference}</td>
+			<td>
+				<div className="customer-identity">
+					<p className="customer-identity__name">{customer.name}</p>
+					<p className="text-muted text-sm">{reference}</p>
+				</div>
+			</td>
 			<td data-label={t("list.columns.screening")}>
 				<ScreeningBadge view={screening} />
 			</td>

@@ -1588,6 +1588,16 @@ form.card.card-muted:has(#customer-reference) .form-grid:has(#customer-dob) {
 	min-width: 0;
 }
 
+/* The name first, the reference under it. A long name wraps. */
+.customer-identity {
+	min-width: 10rem;
+	overflow-wrap: anywhere;
+}
+
+.customer-identity__name {
+	font-weight: 600;
+}
+
 .customer-row-actions {
 	display: inline-flex;
 	gap: var(--spacing-sm);

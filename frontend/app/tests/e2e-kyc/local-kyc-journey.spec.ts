@@ -155,7 +155,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	});
 	await expect(onboardAlert).toContainText(CUSTOMER_REF);
 	await expect(
-		page.getByRole("cell", { name: CUSTOMER_REF, exact: true }),
+		page.getByRole("cell", { name: `${SANCTIONED_NAME} ${CUSTOMER_REF}` }),
 	).toBeVisible();
 
 	// =======================================================================
@@ -221,7 +221,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 		page.getByRole("heading", { name: "KYC Customer Onboarding" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("cell", { name: CUSTOMER_REF, exact: true }),
+		page.getByRole("cell", { name: `${SANCTIONED_NAME} ${CUSTOMER_REF}` }),
 	).toBeVisible();
 
 	// =======================================================================
@@ -648,7 +648,7 @@ test("customer spreadsheet transfer previews, imports, persists, and exports loc
 		timeout: 120_000,
 	});
 	await expect(
-		page.getByRole("cell", { name: "SHEET-001", exact: true }),
+		page.getByRole("cell", { name: "Imported Person SHEET-001" }),
 	).toBeVisible();
 
 	const downloadPromise = page.waitForEvent("download");

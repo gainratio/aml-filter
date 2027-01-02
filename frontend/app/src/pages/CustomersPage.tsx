@@ -642,7 +642,7 @@ export function CustomersPage() {
 					<table className="table customers-table">
 						<thead>
 							<tr>
-								<th scope="col">{t("list.columns.reference")}</th>
+								<th scope="col">{t("list.columns.customer")}</th>
 								<th scope="col">{t("list.columns.screening")}</th>
 								<th scope="col">{t("list.columns.status")}</th>
 								<th scope="col">{t("list.columns.risk")}</th>
