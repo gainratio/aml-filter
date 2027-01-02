@@ -37,7 +37,6 @@ const READ_OPTIONS: ParsingOptions = {
 	dense: true,
 	raw: true,
 	cellDates: true,
-	UTC: true,
 	// `cellText` below shows the numbers. SheetJS refuses a whole file when it
 	// has to show the common date format "dd.mm.yyyy" itself.
 	cellText: false,
