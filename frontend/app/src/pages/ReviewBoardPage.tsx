@@ -3,16 +3,16 @@
  * evidence inspection, and local-first FinCEN SAR regulatory reporting.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DueCheck } from "../components/DueCheck";
+import { Pager } from "../components/Pager";
 import { ShortChecksNote } from "../components/ShortChecksNote";
 import {
 	apiClient,
 	type CreateSarPayload,
 	type MatchTier,
 	type ReviewMatch,
-	type ReviewMatchListParams,
 	type ReviewResolutionStatus,
 	type SarRecord,
 } from "../lib/api";
@@ -21,8 +21,16 @@ import {
 	EMPTY_BOOK,
 	readCustomerBook,
 } from "../lib/customerBook";
+import { searchedIds } from "../lib/listCoverage";
 import { resolutionLabel, tierLabel } from "../lib/plainLabels";
-import { NOTHING_COUNTED, reviewCounts } from "../lib/reviewCounts";
+import {
+	belongsTo,
+	isSameQueue,
+	QUEUES,
+	type QueueView,
+	type ReviewFilter,
+} from "../lib/reviewQueues";
+import { reportAbout } from "../lib/sarRegistry";
 import { checkedLists, NO_CHECK_ON_RECORD } from "../lib/screeningWords";
 import { onRescreen } from "../lib/sync";
 import { useHourlyRefresh } from "../lib/useHourlyRefresh";
@@ -45,28 +53,41 @@ const STATUS_FILTERS: ReviewResolutionStatus[] = [
 	"RESOLVED",
 ];
 
-type ViewFilter = "ALL" | "NEEDS_REVIEW" | "CHANGED";
+/** More rows make the page slow on a phone, and nobody decides more in one go. */
+const ROWS_PER_PAGE = 50;
 
-type QueueTabId =
-	| "ALL"
-	| "NEEDS_REVIEW"
-	| "STRONG"
-	| "CHANGED"
-	| "CONFIRMED"
-	| "CLEARED"
-	| "SARS";
+/** What the reviewer is working through. */
+interface Worklist {
+	readonly filter: ReviewFilter;
+	readonly page: number;
+	/** Decided since the filter was chosen. These rows stay where they are, so a
+	 * slip can be put right and the next page skips nobody. */
+	readonly decided: ReadonlySet<string>;
+}
 
-const VIEW_OPTIONS: { value: ViewFilter; labelKey: string }[] = [
+function startOf(filter: ReviewFilter): Worklist {
+	return { filter, page: 0, decided: new Set() };
+}
+
+type QueueTabId = keyof typeof QUEUES | "SARS";
+
+const VIEW_OPTIONS: { value: QueueView; labelKey: string }[] = [
 	{ value: "ALL", labelKey: "filters.view.options.all" },
 	{ value: "NEEDS_REVIEW", labelKey: "filters.view.options.needsReview" },
 	{ value: "CHANGED", labelKey: "filters.view.options.changed" },
 ];
 
-/** Nothing is suggested for a listed name with every word of the customer's:
- * that one is for a person to decide. */
-function emptyDraft({ named_as }: ReviewMatch): ResolveDraft {
+/** Where the form starts: from the decision that stands, if there is one. Nothing
+ * is suggested for a listed name with every word of the customer's: that one is
+ * for a person to decide. */
+function freshDraft({
+	resolution_status,
+	named_as,
+}: ReviewMatch): ResolveDraft {
+	const suggested = named_as === null ? "FALSE_POSITIVE" : "";
 	return {
-		disposition: named_as === null ? "FALSE_POSITIVE" : "",
+		disposition:
+			resolution_status === "PENDING" ? suggested : resolution_status,
 		reviewer_id: "",
 		review_notes: "",
 	};
@@ -76,47 +97,21 @@ function errorMessage(err: unknown, fallback: string): string {
 	return err instanceof Error ? err.message : fallback;
 }
 
-function viewParams(view: ViewFilter): ReviewMatchListParams {
-	if (view === "NEEDS_REVIEW") return { needsReview: true };
-	if (view === "CHANGED") return { reviewState: "CHANGED" };
-	return {};
-}
-
-function deriveQueueTab(
-	panel: "CASES" | "SARS",
-	tier: MatchTier | "",
-	status: ReviewResolutionStatus | "",
-	view: ViewFilter,
-): QueueTabId | null {
-	if (panel === "SARS") return "SARS";
-	if (!tier && !status && view === "ALL") return "ALL";
-	if (!tier && !status && view === "NEEDS_REVIEW") return "NEEDS_REVIEW";
-	if (tier === "STRONG" && !status && view === "ALL") return "STRONG";
-	if (!tier && !status && view === "CHANGED") return "CHANGED";
-	if (!tier && status === "TRUE_POSITIVE" && view === "ALL") return "CONFIRMED";
-	if (!tier && status === "FALSE_POSITIVE" && view === "ALL") return "CLEARED";
-	return null;
-}
-
 export function ReviewBoardPage() {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
 	useHourlyRefresh();
 	const [matches, setMatches] = useState<ReviewMatch[]>([]);
-	// How many fit the filters: the table holds only the first ones.
-	const [total, setTotal] = useState(0);
-	const [counts, setCounts] = useState(NOTHING_COUNTED);
 	const [sars, setSars] = useState<SarRecord[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
-	const [tier, setTier] = useState<MatchTier | "">("");
-	const [status, setStatus] = useState<ReviewResolutionStatus | "">("");
-	const [view, setView] = useState<ViewFilter>("ALL");
+	const [worklist, setWorklist] = useState(() => startOf(QUEUES.ALL));
 	const [panel, setPanel] = useState<"CASES" | "SARS">("CASES");
 	const [drafts, setDrafts] = useState<Record<string, ResolveDraft>>({});
 	const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
 	const [history, setHistory] = useState<Record<string, HistoryEntry>>({});
 	const [sarModalMatch, setSarModalMatch] = useState<ReviewMatch | null>(null);
 	const [book, setBook] = useState(EMPTY_BOOK);
+	const heading = useRef<HTMLHeadingElement>(null);
 
 	const loadSars = useCallback(async () => {
 		if (typeof apiClient.listSars !== "function") return;
@@ -130,38 +125,21 @@ export function ReviewBoardPage() {
 	const loadMatches = useCallback(async () => {
 		try {
 			setError(null);
-			const params: ReviewMatchListParams = { ...viewParams(view) };
-			if (tier) params.tier = tier;
-			if (status) params.resolution_status = status;
-			const [first, fitting] = await Promise.all([
-				apiClient.listReviewMatches(params),
-				apiClient.countReviewMatches(params),
-			]);
-			setMatches(first);
-			setTotal(fitting);
+			setMatches(await apiClient.listReviewMatches());
 		} catch (err) {
 			setError(errorMessage(err, t("status.loadFailed")));
 		} finally {
 			setLoading(false);
 		}
-	}, [tier, status, view, t]);
+	}, [t]);
 
 	useEffect(() => {
-		setLoading(true);
 		loadMatches();
 	}, [loadMatches]);
 
 	useEffect(() => {
 		loadSars();
 	}, [loadSars]);
-
-	const loadCounts = useCallback(
-		() =>
-			reviewCounts().then(setCounts, (err: unknown) =>
-				setError(errorMessage(err, t("status.loadFailed"))),
-			),
-		[t],
-	);
 
 	const loadBook = useCallback(
 		() =>
@@ -172,54 +150,30 @@ export function ReviewBoardPage() {
 	);
 
 	useEffect(() => {
-		void loadCounts();
 		void loadBook();
-	}, [loadCounts, loadBook]);
+	}, [loadBook]);
 
 	// What a check found belongs on the page as soon as it is over.
 	useEffect(
 		() =>
 			onRescreen(async () => {
-				await Promise.all([loadMatches(), loadCounts(), loadBook()]);
+				await Promise.all([loadMatches(), loadBook()]);
 			}),
-		[loadMatches, loadCounts, loadBook],
+		[loadMatches, loadBook],
 	);
 
-	const selectQueueTab = (tab: QueueTabId) => {
-		if (tab === "SARS") {
-			setPanel("SARS");
-			return;
-		}
+	const show = (filter: ReviewFilter) => {
 		setPanel("CASES");
-		if (tab === "ALL") {
-			setTier("");
-			setStatus("");
-			setView("ALL");
-		} else if (tab === "NEEDS_REVIEW") {
-			setTier("");
-			setStatus("");
-			setView("NEEDS_REVIEW");
-		} else if (tab === "STRONG") {
-			setTier("STRONG");
-			setStatus("");
-			setView("ALL");
-		} else if (tab === "CHANGED") {
-			setTier("");
-			setStatus("");
-			setView("CHANGED");
-		} else if (tab === "CONFIRMED") {
-			setTier("");
-			setStatus("TRUE_POSITIVE");
-			setView("ALL");
-		} else if (tab === "CLEARED") {
-			setTier("");
-			setStatus("FALSE_POSITIVE");
-			setView("ALL");
-		}
+		setWorklist(startOf(filter));
+	};
+
+	const turnTo = (page: number) => {
+		setWorklist((prev) => ({ ...prev, page }));
+		heading.current?.focus();
 	};
 
 	const draftFor = (match: ReviewMatch): ResolveDraft =>
-		drafts[match.match_id] ?? emptyDraft(match);
+		drafts[match.match_id] ?? freshDraft(match);
 
 	const updateDraft = (
 		match: ReviewMatch,
@@ -230,6 +184,9 @@ export function ReviewBoardPage() {
 			...prev,
 			[match.match_id]: { ...draftFor(match), [field]: value },
 		}));
+
+	const dropDraft = (matchId: string) =>
+		setDrafts(({ [matchId]: _dropped, ...others }) => others);
 
 	const handleResolve = async (match: ReviewMatch) => {
 		const draft = draftFor(match);
@@ -247,7 +204,12 @@ export function ReviewBoardPage() {
 			setMatches((prev) =>
 				prev.map((m) => (m.match_id === updated.match_id ? updated : m)),
 			);
-			await loadCounts();
+			dropDraft(updated.match_id);
+			setWorklist((prev) => ({
+				...prev,
+				decided: new Set(prev.decided).add(updated.match_id),
+			}));
+			if (openHistoryId === updated.match_id) loadHistory(updated.match_id);
 		} catch (err) {
 			setError(errorMessage(err, t("status.resolveFailed")));
 		}
@@ -285,7 +247,7 @@ export function ReviewBoardPage() {
 			return;
 		}
 		setOpenHistoryId(matchId);
-		if (!history[matchId]) loadHistory(matchId);
+		loadHistory(matchId);
 	};
 
 	const handleCreateSar = async (payload: CreateSarPayload) => {
@@ -324,15 +286,32 @@ export function ReviewBoardPage() {
 		}
 	};
 
-	const sarByMatchId = useMemo(() => {
-		const map = new Map<string, SarRecord>();
-		for (const sar of sars) {
-			if (!map.has(sar.match_id)) map.set(sar.match_id, sar);
-		}
-		return map;
-	}, [sars]);
+	const searchedFor = useMemo(
+		() =>
+			new Map(
+				book.customers.map((customer) => [
+					customer.customer_id,
+					searchedIds(customer.screened_list_version),
+				]),
+			),
+		[book],
+	);
 
-	const activeTab = deriveQueueTab(panel, tier, status, view);
+	const { filter, decided } = worklist;
+	const count = (queue: ReviewFilter) =>
+		matches.filter((match) => belongsTo(match, queue)).length;
+	const rows = matches.filter(
+		(match) => belongsTo(match, filter) || decided.has(match.match_id),
+	);
+	// A check can take matches away while somebody is on the last page.
+	const lastPage = Math.max(0, Math.ceil(rows.length / ROWS_PER_PAGE) - 1);
+	const page = Math.min(worklist.page, lastPage);
+	const first = page * ROWS_PER_PAGE;
+	const boardHeading = t("board.heading", { total: rows.length });
+	const isShown = (tab: QueueTabId) =>
+		tab === "SARS"
+			? panel === "SARS"
+			: panel === "CASES" && isSameQueue(QUEUES[tab], filter);
 	const lastCheck = useMemo(
 		() =>
 			checkedLists(
@@ -345,12 +324,17 @@ export function ReviewBoardPage() {
 		[book, sarModalMatch, t],
 	);
 
+	const counts = {
+		actionRequired: count(QUEUES.NEEDS_REVIEW),
+		strong: count(QUEUES.STRONG),
+		confirmed: count(QUEUES.CONFIRMED),
+	};
 	const queueTabs: { id: QueueTabId; label: string; count?: number }[] = [
-		{ id: "ALL", label: t("queues.all"), count: counts.all },
+		{ id: "ALL", label: t("queues.all"), count: matches.length },
 		{
 			id: "NEEDS_REVIEW",
 			label: t("queues.needsReview"),
-			count: counts.needsReview,
+			count: counts.actionRequired,
 		},
 		{ id: "STRONG", label: t("queues.strongHits"), count: counts.strong },
 		{ id: "CHANGED", label: t("queues.changed") },
@@ -378,7 +362,7 @@ export function ReviewBoardPage() {
 			<section className="review-kpi-strip" aria-label={t("kpis.ariaLabel")}>
 				<div className="review-kpi-card">
 					<span className="review-kpi-label">{t("kpis.actionRequired")}</span>
-					<strong className="review-kpi-value">{counts.needsReview}</strong>
+					<strong className="review-kpi-value">{counts.actionRequired}</strong>
 				</div>
 				<div className="review-kpi-card review-kpi-card--danger">
 					<span className="review-kpi-label">{t("kpis.strongHits")}</span>
@@ -400,7 +384,7 @@ export function ReviewBoardPage() {
 				aria-label={t("queues.ariaLabel")}
 			>
 				{queueTabs.map((tab) => {
-					const selected = activeTab === tab.id;
+					const selected = isShown(tab.id);
 					return (
 						<button
 							key={tab.id}
@@ -408,7 +392,9 @@ export function ReviewBoardPage() {
 							role="tab"
 							aria-selected={selected}
 							className={`review-queue-tab${selected ? " review-queue-tab--active" : ""}`}
-							onClick={() => selectQueueTab(tab.id)}
+							onClick={() =>
+								tab.id === "SARS" ? setPanel("SARS") : show(QUEUES[tab.id])
+							}
 						>
 							<span>{tab.label}</span>
 							{tab.count !== undefined && (
@@ -430,11 +416,10 @@ export function ReviewBoardPage() {
 					</label>
 					<select
 						id="tier-filter"
-						value={tier}
-						onChange={(e) => {
-							setPanel("CASES");
-							setTier(e.target.value as MatchTier | "");
-						}}
+						value={filter.tier}
+						onChange={(e) =>
+							show({ ...filter, tier: e.target.value as MatchTier | "" })
+						}
 						className="form-select"
 					>
 						<option value="">{t("filters.tier.all")}</option>
@@ -451,11 +436,13 @@ export function ReviewBoardPage() {
 					</label>
 					<select
 						id="status-filter"
-						value={status}
-						onChange={(e) => {
-							setPanel("CASES");
-							setStatus(e.target.value as ReviewResolutionStatus | "");
-						}}
+						value={filter.status}
+						onChange={(e) =>
+							show({
+								...filter,
+								status: e.target.value as ReviewResolutionStatus | "",
+							})
+						}
 						className="form-select"
 					>
 						<option value="">{t("filters.status.all")}</option>
@@ -472,11 +459,10 @@ export function ReviewBoardPage() {
 					</label>
 					<select
 						id="view-filter"
-						value={view}
-						onChange={(e) => {
-							setPanel("CASES");
-							setView(e.target.value as ViewFilter);
-						}}
+						value={filter.view}
+						onChange={(e) =>
+							show({ ...filter, view: e.target.value as QueueView })
+						}
 						className="form-select"
 					>
 						{VIEW_OPTIONS.map((opt) => (
@@ -496,20 +482,16 @@ export function ReviewBoardPage() {
 				/>
 			) : (
 				<>
-					<h2>{t("board.heading", { total })}</h2>
-					{matches.length < total && (
-						<p>{t("board.firstOnly", { count: matches.length })}</p>
-					)}
+					<h2 ref={heading} tabIndex={-1}>
+						{boardHeading}
+					</h2>
 
 					{loading ? (
 						<p>{t("board.loading")}</p>
-					) : matches.length === 0 ? (
+					) : rows.length === 0 ? (
 						<p>{t("board.empty")}</p>
 					) : (
-						<section
-							className="table-scroll"
-							aria-label={t("board.heading", { total })}
-						>
+						<section className="table-scroll" aria-label={boardHeading}>
 							<table className="table">
 								<thead>
 									<tr>
@@ -529,16 +511,20 @@ export function ReviewBoardPage() {
 									</tr>
 								</thead>
 								<tbody>
-									{matches.map((match) => (
+									{rows.slice(first, first + ROWS_PER_PAGE).map((match) => (
 										<MatchRow
 											key={match.match_id}
 											match={match}
+											searched={
+												searchedFor.get(match.customer_id ?? "") ?? null
+											}
 											draft={draftFor(match)}
-											filedSar={sarByMatchId.get(match.match_id)}
+											filedSar={reportAbout(sars, match)}
 											onChange={(field, value) =>
 												updateDraft(match, field, value)
 											}
 											onResolve={() => handleResolve(match)}
+											onCancel={() => dropDraft(match.match_id)}
 											onOpenSarModal={(m) => setSarModalMatch(m)}
 											historyOpen={openHistoryId === match.match_id}
 											history={history[match.match_id]}
@@ -549,6 +535,12 @@ export function ReviewBoardPage() {
 							</table>
 						</section>
 					)}
+					<Pager
+						page={page}
+						perPage={ROWS_PER_PAGE}
+						total={rows.length}
+						onTurn={turnTo}
+					/>
 				</>
 			)}
 

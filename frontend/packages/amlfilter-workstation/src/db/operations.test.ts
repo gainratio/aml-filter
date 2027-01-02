@@ -4,9 +4,8 @@ import {
 	InvalidResolutionError,
 	NotFoundError,
 } from "../errors";
-import type { TieredMatch } from "../types";
+import type { FinishedCheck, ReviewRow, TieredMatch } from "../types";
 import {
-	countReviewMatches,
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
@@ -15,11 +14,10 @@ import {
 	getSetting,
 	listCustomers,
 	listReviewMatches,
-	markScreened,
-	recordMatches,
-	replaceMatches,
 	resolveMatch,
+	saveScreeningSettings,
 	setSetting,
+	storeCheck,
 	updateCustomer,
 } from "./operations";
 import { migrate } from "./schema";
@@ -182,22 +180,44 @@ function makeTiered(overrides: Partial<TieredMatch> = {}): TieredMatch {
 	};
 }
 
-/** Re-check one customer against `searched` (by default the fixtures' own list). */
+/** What a check of this customer hands to the store when it begins now. */
+function checkOf(
+	customerId: string,
+	found: Partial<FinishedCheck> = {},
+): FinishedCheck {
+	const customer = getCustomer(db, customerId);
+	if (customer === null) throw new Error("customer missing");
+	return {
+		customer,
+		settings: {},
+		matches: [],
+		leftOut: 0,
+		searchedLists: ["DEMO_SDN"],
+		listVersion: "DEMO_SDN@v1",
+		...found,
+	};
+}
+
+/** Check one customer against `searchedLists` (by default the fixtures' own list)
+ * and return every match they then have. */
 function recheck(
 	customerId: string,
 	matches: ReadonlyArray<TieredMatch>,
-	searched: ReadonlyArray<string> = ["DEMO_SDN"],
-) {
-	return replaceMatches(db, customerId, matches, searched);
+	searchedLists: ReadonlyArray<string> = ["DEMO_SDN"],
+): ReadonlyArray<ReviewRow> {
+	const check = checkOf(customerId, { matches, searchedLists });
+	const outcome = storeCheck(db, check);
+	if (outcome === null) throw new Error("customer missing");
+	return outcome.matches;
 }
 
-describe("recordMatches", () => {
+describe("storeCheck, first check", () => {
 	it("creates rows as PENDING with the customer denormalized (match_tracker.py:127)", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const rows = recordMatches(db, customer.customer_id, [makeTiered()]);
+		const rows = recheck(customer.customer_id, [makeTiered()]);
 		expect(rows).toHaveLength(1);
 		const row = rows[0];
 		if (row === undefined) throw new Error("row missing");
@@ -209,33 +229,14 @@ describe("recordMatches", () => {
 		expect(row.reasons[0]?.signal).toBe("name_vector");
 	});
 
-	it("re-screen of an existing pair resets a resolved match to PENDING with the new score/tier (match_tracker.py:88–104)", () => {
-		const customer = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		const [first] = recordMatches(db, customer.customer_id, [makeTiered()]);
-		if (first === undefined) throw new Error("row missing");
-		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice", "noise");
-
-		const [again] = recordMatches(db, customer.customer_id, [
-			makeTiered({ score: 0.7, tier: "POSSIBLE" }),
-		]);
-		if (again === undefined) throw new Error("row missing");
-		expect(again.match_id).toBe(first.match_id); // same pair, same row
-		expect(again.resolution_status).toBe("PENDING");
-		expect(again.match_score).toBe(0.7);
-		expect(again.tier).toBe("POSSIBLE");
-	});
-
 	it("deleting the customer cascades its matches", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		recordMatches(db, customer.customer_id, [makeTiered()]);
+		recheck(customer.customer_id, [makeTiered()]);
 		deleteCustomer(db, customer.customer_id);
-		expect(listReviewMatches(db, {})).toHaveLength(0);
+		expect(listReviewMatches(db)).toHaveLength(0);
 	});
 
 	it("deleting the customer also erases its audit events and reviewer notes", () => {
@@ -243,7 +244,7 @@ describe("recordMatches", () => {
 			customer_reference: "R-PRIVATE",
 			name: "Private Person",
 		});
-		const [match] = recordMatches(db, customer.customer_id, [makeTiered()]);
+		const [match] = recheck(customer.customer_id, [makeTiered()]);
 		if (match === undefined) throw new Error("match missing");
 		resolveMatch(
 			db,
@@ -271,8 +272,7 @@ describe("recordMatches", () => {
 			customer_reference: "R-CROWD",
 			name: "Crowd",
 		});
-		recordMatches(
-			db,
+		recheck(
 			crowd.customer_id,
 			Array.from({ length: 101 }, (_, i) =>
 				makeTiered({ ofac_entity_id: `e-high-${i}`, score: 0.99 }),
@@ -283,7 +283,7 @@ describe("recordMatches", () => {
 			customer_reference: "R-LATE",
 			name: "Late Low",
 		});
-		const rows = recordMatches(db, late.customer_id, [
+		const rows = recheck(late.customer_id, [
 			makeTiered({ ofac_entity_id: "e-low", score: 0.1, tier: "WEAK" }),
 		]);
 		expect(rows).toHaveLength(1);
@@ -292,33 +292,50 @@ describe("recordMatches", () => {
 });
 
 describe("listReviewMatches", () => {
-	it("filters by tier and resolution status, strongest first (review.py:117–139)", () => {
-		const customer = createCustomer(db, {
+	it("lists every match of every customer, the strongest first", () => {
+		// It used to stop at 100: whoever came after that was shown to nobody.
+		const perCustomer = Array.from({ length: 50 }, (_, index) =>
+			makeTiered({ ofac_entity_id: `e-${index}`, score: index / 50 }),
+		);
+		for (const reference of ["R-1", "R-2", "R-3"]) {
+			const { customer_id } = createCustomer(db, {
+				customer_reference: reference,
+				name: "Ann",
+			});
+			recheck(customer_id, perCustomer);
+		}
+
+		const scores = listReviewMatches(db).map((row) => row.match_score);
+
+		expect(scores).toHaveLength(150);
+		expect(scores).toEqual([...scores].sort((a, b) => b - a));
+	});
+
+	it("says for each match whether it changed since somebody decided", () => {
+		const { customer_id } = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		recordMatches(db, customer.customer_id, [
-			makeTiered({ ofac_entity_id: "e-strong", score: 0.9, tier: "STRONG" }),
-			makeTiered({ ofac_entity_id: "e-weak", score: 0.3, tier: "WEAK" }),
-			makeTiered({
-				ofac_entity_id: "e-possible",
-				score: 0.7,
-				tier: "POSSIBLE",
-			}),
+		const [first] = recheck(customer_id, [
+			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
 		]);
-		const all = listReviewMatches(db, {});
-		expect(all.map((r) => r.ofac_entity_id)).toEqual([
-			"e-strong",
-			"e-possible",
-			"e-weak",
+		if (first === undefined) throw new Error("row missing");
+		resolveMatch(db, first.match_id, "FALSE_POSITIVE", "alice");
+		recheck(customer_id, [
+			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
+			makeTiered({ ofac_entity_id: "e-b", material_fingerprint: "fp3" }),
 		]);
-		expect(listReviewMatches(db, { tier: "STRONG" })).toHaveLength(1);
 
-		const [strong] = listReviewMatches(db, { tier: "STRONG" });
-		if (strong === undefined) throw new Error("row missing");
-		resolveMatch(db, strong.match_id, "TRUE_POSITIVE");
-		expect(listReviewMatches(db, { resolutionStatus: "PENDING" })).toHaveLength(
-			2,
+		const states = listReviewMatches(db).map((row) => [
+			row.ofac_entity_id,
+			row.review_state,
+		]);
+
+		expect(new Map(states as [string, string][])).toEqual(
+			new Map([
+				["e-a", "CHANGED"],
+				["e-b", "CURRENT"],
+			]),
 		);
 	});
 
@@ -337,9 +354,7 @@ describe("listReviewMatches", () => {
 		]);
 		const order = ["e-maduro", "e-stranger"];
 		expect(stored.map((r) => r.ofac_entity_id)).toEqual(order);
-		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual(
-			order,
-		);
+		expect(listReviewMatches(db).map((r) => r.ofac_entity_id)).toEqual(order);
 		expect(stored.map((r) => r.named_as)).toEqual([
 			"MADURO MOROS, Nicolas",
 			null,
@@ -351,40 +366,11 @@ describe("listReviewMatches", () => {
 			createCustomer(db, { customer_reference, name: "Ann" }),
 		);
 		if (one === undefined || two === undefined) throw new Error("row missing");
-		recordMatches(db, one.customer_id, [makeTiered({ ofac_entity_id: "e-1" })]);
-		recordMatches(db, two.customer_id, [makeTiered({ ofac_entity_id: "e-2" })]);
+		recheck(one.customer_id, [makeTiered({ ofac_entity_id: "e-1" })]);
+		recheck(two.customer_id, [makeTiered({ ofac_entity_id: "e-2" })]);
 
-		const rows = listReviewMatches(db, { customerId: two.customer_id });
+		const rows = listReviewMatches(db, two.customer_id);
 		expect(rows.map((r) => r.ofac_entity_id)).toEqual(["e-2"]);
-	});
-});
-
-describe("countReviewMatches", () => {
-	it("counts every match that fits the filters, however many a page shows", () => {
-		const { customer_id } = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		const [first] = recordMatches(
-			db,
-			customer_id,
-			Array.from({ length: 101 }, (_, i) =>
-				makeTiered({
-					ofac_entity_id: `e-${i}`,
-					tier: i < 3 ? "STRONG" : "POSSIBLE",
-				}),
-			),
-		);
-		if (first === undefined) throw new Error("row missing");
-		resolveMatch(db, first.match_id, "TRUE_POSITIVE");
-
-		expect(listReviewMatches(db, {})).toHaveLength(100);
-		expect(countReviewMatches(db, {})).toBe(101);
-		expect(countReviewMatches(db, { tier: "STRONG" })).toBe(3);
-		expect(countReviewMatches(db, { needsReview: true })).toBe(100);
-		expect(countReviewMatches(db, { resolutionStatus: "TRUE_POSITIVE" })).toBe(
-			1,
-		);
 	});
 });
 
@@ -394,7 +380,7 @@ describe("resolveMatch", () => {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const [row] = recordMatches(db, customer.customer_id, [makeTiered()]);
+		const [row] = recheck(customer.customer_id, [makeTiered()]);
 		if (row === undefined) throw new Error("row missing");
 		const resolved = resolveMatch(
 			db,
@@ -408,19 +394,47 @@ describe("resolveMatch", () => {
 		expect(resolved.review_notes).toBe("noise");
 	});
 
-	it("re-resolution overwrites unconditionally — no PENDING-only guard (match_tracker.py:251–266)", () => {
+	it("records a new decision as it was made, and puts nobody else's name or note on it", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const [row] = recordMatches(db, customer.customer_id, [makeTiered()]);
+		const [row] = recheck(customer.customer_id, [makeTiered()]);
 		if (row === undefined) throw new Error("row missing");
 		resolveMatch(db, row.match_id, "FALSE_POSITIVE", "alice", "noise");
+
 		const flipped = resolveMatch(db, row.match_id, "TRUE_POSITIVE");
-		expect(flipped.resolution_status).toBe("TRUE_POSITIVE");
-		// reviewer/notes only overwritten when provided (the Python None-guard).
-		expect(flipped.reviewer_id).toBe("alice");
-		expect(flipped.review_notes).toBe("noise");
+
+		expect(flipped).toMatchObject({
+			resolution_status: "TRUE_POSITIVE",
+			reviewer_id: null,
+			review_notes: null,
+		});
+		// What alice decided, and why, stays in the history.
+		expect(getMatchEvents(db, row.match_id)).toContainEqual(
+			expect.objectContaining({
+				to_status: "FALSE_POSITIVE",
+				reviewer_id: "alice",
+				notes: "noise",
+			}),
+		);
+	});
+
+	it("keeps a decision and its entry in the history together, or neither", () => {
+		const customer = createCustomer(db, {
+			customer_reference: "R",
+			name: "Ann",
+		});
+		const [match] = recheck(customer.customer_id, [makeTiered()]);
+		if (match === undefined) throw new Error("row missing");
+		db.exec(`CREATE TRIGGER full_disk BEFORE INSERT ON match_events
+			BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`);
+
+		expect(() => resolveMatch(db, match.match_id, "TRUE_POSITIVE")).toThrow(
+			/the disk is full/,
+		);
+
+		expect(listReviewMatches(db)).toEqual([match]);
 	});
 
 	it("rejects values outside the API regex (review.py:148)", () => {
@@ -428,7 +442,7 @@ describe("resolveMatch", () => {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const [row] = recordMatches(db, customer.customer_id, [makeTiered()]);
+		const [row] = recheck(customer.customer_id, [makeTiered()]);
 		if (row === undefined) throw new Error("row missing");
 		expect(() => resolveMatch(db, row.match_id, "PENDING")).toThrow(
 			InvalidResolutionError,
@@ -453,28 +467,7 @@ describe("settings", () => {
 	});
 });
 
-// Review-carryforward hardening (Task-4/5 reviews), beyond the plan text.
-
-describe("recordMatches atomicity", () => {
-	it("a mid-batch insert failure rolls back the whole match set", () => {
-		const customer = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		// Fault injection: NOT NULL violation on the second row of the batch.
-		const broken = makeTiered({
-			ofac_entity_id: "e-broken",
-			sanctioned_name: null as unknown as string,
-		});
-		expect(() =>
-			recordMatches(db, customer.customer_id, [makeTiered(), broken]),
-		).toThrow();
-		// A partial screening write is a compliance hazard — all or nothing.
-		expect(listReviewMatches(db, {})).toHaveLength(0);
-	});
-});
-
-describe("replaceMatches", () => {
+describe("storeCheck, later checks", () => {
 	it("inserts a fresh match set as PENDING for a customer with no prior matches", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
@@ -489,13 +482,11 @@ describe("replaceMatches", () => {
 	});
 
 	it("PRESERVES a prior resolution (status + resolved_at + reviewer + notes) for a still-matching entity", () => {
-		// THE KEY DIFFERENCE FROM recordMatches: a still-matching, previously
-		// resolved hit keeps its disposition rather than being reset to PENDING.
 		const customer = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const [first] = recordMatches(db, customer.customer_id, [
+		const [first] = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-keep" }),
 		]);
 		if (first === undefined) throw new Error("row missing");
@@ -529,7 +520,7 @@ describe("replaceMatches", () => {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const rows = recordMatches(db, customer.customer_id, [
+		const rows = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-a" }),
 			makeTiered({ ofac_entity_id: "e-b" }),
 		]);
@@ -543,9 +534,7 @@ describe("replaceMatches", () => {
 		expect(after.map((r) => r.ofac_entity_id)).toEqual(["e-a"]);
 		expect(after[0]?.resolution_status).toBe("FALSE_POSITIVE");
 		// e-b is gone entirely.
-		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual([
-			"e-a",
-		]);
+		expect(listReviewMatches(db).map((r) => r.ofac_entity_id)).toEqual(["e-a"]);
 	});
 
 	it("with an empty array clears ALL of a customer's matches", () => {
@@ -553,56 +542,55 @@ describe("replaceMatches", () => {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		recordMatches(db, customer.customer_id, [
+		recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-a" }),
 			makeTiered({ ofac_entity_id: "e-b" }),
 		]);
 		const after = recheck(customer.customer_id, []);
 		expect(after).toHaveLength(0);
-		expect(listReviewMatches(db, {})).toHaveLength(0);
-	});
-
-	it("throws NotFoundError for an unknown customer", () => {
-		expect(() => recheck("nope", [makeTiered()])).toThrow(NotFoundError);
+		expect(listReviewMatches(db)).toHaveLength(0);
 	});
 
 	it("only affects the target customer — a second customer's matches are untouched", () => {
 		const one = createCustomer(db, { customer_reference: "R1", name: "A" });
 		const two = createCustomer(db, { customer_reference: "R2", name: "B" });
-		recordMatches(db, one.customer_id, [makeTiered({ ofac_entity_id: "e-1" })]);
-		recordMatches(db, two.customer_id, [makeTiered({ ofac_entity_id: "e-2" })]);
+		recheck(one.customer_id, [makeTiered({ ofac_entity_id: "e-1" })]);
+		recheck(two.customer_id, [makeTiered({ ofac_entity_id: "e-2" })]);
 
 		recheck(one.customer_id, []);
 
-		const twoRows = listReviewMatches(db, {}).filter(
+		const twoRows = listReviewMatches(db).filter(
 			(r) => r.customer_id === two.customer_id,
 		);
 		expect(twoRows.map((r) => r.ofac_entity_id)).toEqual(["e-2"]);
 	});
 
-	it("rolls back the whole replacement on a mid-batch insert failure", () => {
+	it("a failure half-way leaves the matches and the proof as they were", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		recordMatches(db, customer.customer_id, [
+		recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-existing" }),
 		]);
+		const before = getCustomer(db, customer.customer_id);
 		const broken = makeTiered({
 			ofac_entity_id: "e-broken",
 			sanctioned_name: null as unknown as string,
 		});
-		expect(() =>
-			recheck(customer.customer_id, [makeTiered(), broken]),
-		).toThrow();
-		// All-or-nothing: the prior set survives intact, no partial delete/insert.
-		expect(listReviewMatches(db, {}).map((r) => r.ofac_entity_id)).toEqual([
+		const check = checkOf(customer.customer_id, {
+			matches: [makeTiered(), broken],
+			listVersion: "DEMO_SDN@v2",
+		});
+		expect(() => storeCheck(db, check)).toThrow();
+		expect(listReviewMatches(db).map((r) => r.ofac_entity_id)).toEqual([
 			"e-existing",
 		]);
+		expect(getCustomer(db, customer.customer_id)).toEqual(before);
 	});
 });
 
-describe("replaceMatches speaks only for the lists it searched", () => {
+describe("storeCheck speaks only for the lists that were searched", () => {
 	const US = "OFAC_SDN";
 	const EU = "EU_CONSOLIDATED";
 
@@ -612,10 +600,14 @@ describe("replaceMatches speaks only for the lists it searched", () => {
 			customer_reference: "R",
 			name: "Boris Vymyshlyenny",
 		});
-		recordMatches(db, customer_id, [
-			makeTiered({ ofac_entity_id: "us-1", source_list: US }),
-			makeTiered({ ofac_entity_id: "eu-1", source_list: EU }),
-		]);
+		recheck(
+			customer_id,
+			[
+				makeTiered({ ofac_entity_id: "us-1", source_list: US }),
+				makeTiered({ ofac_entity_id: "eu-1", source_list: EU }),
+			],
+			[US, EU],
+		);
 		return customer_id;
 	}
 
@@ -629,9 +621,7 @@ describe("replaceMatches speaks only for the lists it searched", () => {
 
 	it("keeps an EU match, untouched, when a later check searches the US list only", () => {
 		const id = customerOnTwoLists();
-		const before = listReviewMatches(db, {}).find(
-			(row) => row.source_list === EU,
-		);
+		const before = listReviewMatches(db).find((row) => row.source_list === EU);
 
 		const after = recheck(id, [], [US]);
 
@@ -747,6 +737,116 @@ describe("a decision somebody made is never lost", () => {
 		});
 	});
 
+	it("asks for a new look when it was changed while the match was gone", () => {
+		const { customerId, decided } = confirmedMatch();
+		recheck(customerId, []);
+		resolveMatch(db, decided.match_id, "FALSE_POSITIVE", "Blake");
+
+		const [back] = recheck(customerId, [makeTiered()]);
+
+		expect(back).toMatchObject({
+			resolution_status: "FALSE_POSITIVE",
+			review_state: "CHANGED",
+		});
+	});
+
+	describe("also when an earlier version of the app dropped it", () => {
+		/** Earlier versions deleted a decided match that one check did not find. Only
+		 * the history kept the decision. */
+		const deletedIt = () => db.exec("DELETE FROM kyc_matches");
+
+		/** When the next check found the match again, they listed it as a new one. */
+		const listedItAsNew = () =>
+			db.exec(`UPDATE kyc_matches SET resolution_status = 'PENDING',
+			   resolved_at = NULL, reviewer_id = NULL, review_notes = NULL`);
+
+		const DECISION = {
+			resolution_status: "TRUE_POSITIVE",
+			resolved_at: "2026-12-01T09:00:00.000Z",
+			reviewer_id: "Avery Analyst",
+			review_notes: "Passport checked, same person",
+		};
+		const storedDecisions = () =>
+			db.selectObjects(
+				`SELECT resolution_status, resolved_at, reviewer_id, review_notes
+				 FROM kyc_matches`,
+			);
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: new Date(DECISION.resolved_at) });
+		});
+		const aMonthLater = () =>
+			vi.setSystemTime(new Date("2027-01-01T09:00:00Z"));
+
+		it.each([
+			["deleted the match", deletedIt],
+			["had listed it as a new one", listedItAsNew],
+		])(
+			"comes back with the match and asks for a new look: it %s",
+			(_, drop) => {
+				const { customerId } = confirmedMatch();
+				drop();
+				aMonthLater();
+
+				const [back] = recheck(customerId, [makeTiered()]);
+
+				expect(storedDecisions()).toEqual([DECISION]);
+				// What the match looked like back then is gone, so it may have changed.
+				expect(back?.review_state).toBe("CHANGED");
+				expect(getMatchEvents(db, back?.match_id ?? "").at(-1)).toMatchObject({
+					event_type: "DETECTED",
+					from_status: "TRUE_POSITIVE",
+					to_status: "TRUE_POSITIVE",
+				});
+			},
+		);
+
+		it("comes back even if the match is not found any more", () => {
+			const { customerId } = confirmedMatch();
+			listedItAsNew();
+			aMonthLater();
+
+			const [gone] = recheck(customerId, []);
+
+			expect(storedDecisions()).toEqual([DECISION]);
+			expect(gone?.review_state).toBe("NOT_FOUND");
+		});
+
+		it("is the last decision, with its own name and note", () => {
+			const { customerId, decided } = confirmedMatch();
+			resolveMatch(db, decided.match_id, "FALSE_POSITIVE", "Blake");
+			deletedIt();
+
+			recheck(customerId, [makeTiered()]);
+
+			expect(storedDecisions()).toEqual([
+				{
+					...DECISION,
+					resolution_status: "FALSE_POSITIVE",
+					reviewer_id: "Blake",
+					review_notes: null,
+				},
+			]);
+		});
+
+		it("does not count as a new match, and is settled once somebody has looked", () => {
+			const { customerId } = confirmedMatch();
+			deletedIt();
+
+			const outcome = storeCheck(
+				db,
+				checkOf(customerId, { matches: [makeTiered()] }),
+			);
+			const [back] = outcome?.matches ?? [];
+			if (back === undefined) throw new Error("row missing");
+			const settled = resolveMatch(db, back.match_id, "TRUE_POSITIVE", "Blake");
+
+			expect(outcome?.newHits).toBe(0);
+			expect(settled.review_state).toBe("CURRENT");
+			expect(recheck(customerId, [makeTiered()])).toEqual([settled]);
+		});
+	});
+
 	it("can be made while the customer is being checked again", () => {
 		const { customer_id: customerId } = createCustomer(db, {
 			customer_reference: "R",
@@ -765,12 +865,12 @@ describe("a decision somebody made is never lost", () => {
 });
 
 describe("match_events audit trail", () => {
-	it("records a DETECTED event per new match in recordMatches", () => {
+	it("records a DETECTED event per new match", () => {
 		const customer = createCustomer(db, {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const [row] = recordMatches(db, customer.customer_id, [
+		const [row] = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-a" }),
 		]);
 		if (row === undefined) throw new Error("row missing");
@@ -785,7 +885,7 @@ describe("match_events audit trail", () => {
 			customer_reference: "R",
 			name: "Ann",
 		});
-		const [row] = recordMatches(db, customer.customer_id, [
+		const [row] = recheck(customer.customer_id, [
 			makeTiered({ ofac_entity_id: "e-a" }),
 		]);
 		if (row === undefined) throw new Error("row missing");
@@ -844,7 +944,7 @@ describe("match_events audit trail", () => {
 	});
 });
 
-describe("replaceMatches re-review (material fingerprint)", () => {
+describe("storeCheck re-review (material fingerprint)", () => {
 	function seed(reference: string): string {
 		const customer = createCustomer(db, {
 			customer_reference: reference,
@@ -868,7 +968,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 
 	it("UNCHANGED fingerprint -> carry disposition + state, suppress (no event)", () => {
 		const id = seed("R");
-		const [first] = recordMatches(db, id, [
+		const [first] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
 		]);
 		if (first === undefined) throw new Error("row missing");
@@ -886,7 +986,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 
 	it("CHANGED fingerprint -> carry disposition, set CHANGED, emit CHANGED", () => {
 		const id = seed("R");
-		const [first] = recordMatches(db, id, [
+		const [first] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
 		]);
 		if (first === undefined) throw new Error("row missing");
@@ -934,7 +1034,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 
 	it("entity absent from the new set -> SUPPRESSED event (match_id null)", () => {
 		const id = seed("R");
-		recordMatches(db, id, [
+		recheck(id, [
 			makeTiered({ ofac_entity_id: "e-gone", material_fingerprint: "fp1" }),
 			makeTiered({ ofac_entity_id: "e-stay", material_fingerprint: "fp2" }),
 		]);
@@ -952,7 +1052,7 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 
 	it("re-dispositioning a CHANGED match resets review_state to CURRENT", () => {
 		const id = seed("R");
-		const [first] = recordMatches(db, id, [
+		const [first] = recheck(id, [
 			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
 		]);
 		if (first === undefined) throw new Error("row missing");
@@ -964,54 +1064,6 @@ describe("replaceMatches re-review (material fingerprint)", () => {
 		expect(changed.review_state).toBe("CHANGED");
 		const after = resolveMatch(db, changed.match_id, "TRUE_POSITIVE", "bob");
 		expect(after.review_state).toBe("CURRENT");
-	});
-});
-
-describe("listReviewMatches filters (review_state + needsReview)", () => {
-	function seedTwo(): string {
-		const customer = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		const id = customer.customer_id;
-		const [a] = recordMatches(db, id, [
-			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp1" }),
-		]);
-		if (a === undefined) throw new Error("row missing");
-		// Dispose e-a, then CHANGE its fingerprint so it becomes CHANGED.
-		resolveMatch(db, a.match_id, "FALSE_POSITIVE", "alice");
-		recheck(id, [
-			makeTiered({ ofac_entity_id: "e-a", material_fingerprint: "fp2" }),
-			makeTiered({ ofac_entity_id: "e-b", material_fingerprint: "fp3" }),
-		]);
-		return id;
-	}
-
-	it("filters to review_state = CHANGED", () => {
-		seedTwo();
-		const rows = listReviewMatches(db, { reviewState: "CHANGED" });
-		expect(rows.map((r) => r.ofac_entity_id)).toEqual(["e-a"]);
-		expect(rows[0]?.review_state).toBe("CHANGED");
-	});
-
-	it("needsReview returns PENDING OR CHANGED matches", () => {
-		seedTwo();
-		// e-a: dispositioned FALSE_POSITIVE but CHANGED; e-b: PENDING. Both qualify.
-		const rows = listReviewMatches(db, { needsReview: true });
-		expect(new Set(rows.map((r) => r.ofac_entity_id))).toEqual(
-			new Set(["e-a", "e-b"]),
-		);
-	});
-
-	it("exposes review_state on every ReviewRow", () => {
-		const customer = createCustomer(db, {
-			customer_reference: "R",
-			name: "Ann",
-		});
-		recordMatches(db, customer.customer_id, [
-			makeTiered({ ofac_entity_id: "e" }),
-		]);
-		expect(listReviewMatches(db, {})[0]?.review_state).toBe("CURRENT");
 	});
 });
 
@@ -1033,76 +1085,277 @@ describe("createCustomer check-then-insert race", () => {
 	});
 });
 
-describe("screening proof (markScreened)", () => {
-	function customer() {
+describe("screening proof", () => {
+	/** The proof a check left behind, or what became of it. */
+	const proofOf = (customerId: string) => {
+		const row = getCustomer(db, customerId);
+		return [row?.screened_at, row?.screened_list_version];
+	};
+
+	const leftOut = (customerId: string) =>
+		getCustomer(db, customerId)?.matches_left_out;
+
+	function customer(): string {
 		return createCustomer(db, {
 			customer_reference: "REF-P",
 			name: "Ann Example",
 			country: "GB",
-		});
+		}).customer_id;
 	}
 
 	it("a new customer carries no proof of screening", () => {
-		const row = customer();
-		expect(row.screened_at).toBeNull();
-		expect(row.screened_list_version).toBeNull();
+		expect(proofOf(customer())).toEqual([null, null]);
 	});
 
-	it("records when and against which lists the customer was screened", () => {
-		const row = customer();
-		const marked = markScreened(db, row.customer_id, "OFAC_SDN@v1|UN@v2", 0);
-		expect(marked.screened_list_version).toBe("OFAC_SDN@v1|UN@v2");
-		expect(marked.screened_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-		expect(listCustomers(db)[0]?.screened_list_version).toBe(
+	it("records when and against which lists the customer was checked", () => {
+		vi.useFakeTimers({ now: new Date("2027-01-01T09:00:00Z") });
+		const id = customer();
+
+		storeCheck(db, checkOf(id, { listVersion: "OFAC_SDN@v1|UN@v2" }));
+
+		expect(proofOf(id)).toEqual([
+			"2027-01-01T09:00:00.000Z",
 			"OFAC_SDN@v1|UN@v2",
-		);
+		]);
+	});
+
+	it("with no list searched, says so on a first check and never replaces an earlier one", () => {
+		const nothing = { searchedLists: [], listVersion: "" };
+		const id = customer();
+		storeCheck(db, checkOf(id, nothing));
+		expect(proofOf(id)[1]).toBe("");
+
+		recheck(id, []);
+		storeCheck(db, checkOf(id, nothing));
+		expect(proofOf(id)[1]).toBe("DEMO_SDN@v1");
 	});
 
 	it("records how many more matches the check found than it could show", () => {
-		const row = customer();
-		expect(row.matches_left_out).toBe(0);
-		markScreened(db, row.customer_id, "v1", 25);
-		expect(getCustomer(db, row.customer_id)?.matches_left_out).toBe(25);
-		markScreened(db, row.customer_id, "v1", 0);
-		expect(getCustomer(db, row.customer_id)?.matches_left_out).toBe(0);
+		const id = customer();
+		expect(leftOut(id)).toBe(0);
+		storeCheck(db, checkOf(id, { leftOut: 25 }));
+		expect(leftOut(id)).toBe(25);
+		recheck(id, []);
+		expect(leftOut(id)).toBe(0);
 	});
 
 	it("does not count a check that an older version of the app made", () => {
 		// Somebody steps back to an older version and adds a customer there. That
 		// version compares names by an older rule and writes down the lists only.
-		const row = customer();
-		markScreened(db, row.customer_id, "OFAC_SDN@v1", 0);
-		db.exec("UPDATE customers SET screened_list_version = 'OFAC_SDN@v1'");
+		const id = customer();
+		recheck(id, []);
+		db.exec("UPDATE customers SET screened_list_version = 'DEMO_SDN@v1'");
 
-		expect(getCustomer(db, row.customer_id)?.screened_list_version).toBeNull();
+		expect(proofOf(id)[1]).toBeNull();
 	});
 
-	it("refuses to mark a customer that does not exist", () => {
-		expect(() => markScreened(db, "missing", "v", 0)).toThrow(NotFoundError);
-	});
+	it.each([
+		["another name", () => ({ name: "Ann Renamed" })],
+		["another country", () => ({ country: "FR" })],
+	])(
+		"%s voids the last check: nobody has looked for this person yet",
+		(_what, change) => {
+			const id = customer();
+			storeCheck(db, checkOf(id, { leftOut: 25 }));
 
-	it("a name or country change voids the proof: the new identity was never screened", () => {
-		const row = customer();
-		markScreened(db, row.customer_id, "v1", 0);
-		expect(
-			updateCustomer(db, row.customer_id, { name: "Ann Renamed" })
-				.screened_list_version,
-		).toBeNull();
-		markScreened(db, row.customer_id, "v1", 0);
-		expect(
-			updateCustomer(db, row.customer_id, { country: "FR" }).screened_at,
-		).toBeNull();
-	});
+			updateCustomer(db, id, change());
+
+			expect(proofOf(id)).toEqual([null, null]);
+			expect(leftOut(id)).toBe(0);
+		},
+	);
 
 	it("a status/risk change or an unchanged name keeps the proof", () => {
-		const row = customer();
-		markScreened(db, row.customer_id, "v1", 0);
-		const after = updateCustomer(db, row.customer_id, {
+		const id = customer();
+		recheck(id, []);
+		updateCustomer(db, id, {
 			onboarding_status: "ACTIVE",
 			kyc_risk_rating: "LOW",
 			name: "Ann Example",
 			country: "GB",
 		});
-		expect(after.screened_list_version).toBe("v1");
+		expect(proofOf(id)[1]).toBe("DEMO_SDN@v1");
+	});
+});
+
+describe("a check is stored only while it still holds", () => {
+	const STRICTNESS = "screening_sensitivity";
+
+	/** A customer nobody checked yet, so only what the test changes can differ. */
+	function uncheckedCustomer(): string {
+		return createCustomer(db, {
+			customer_reference: "REF-1",
+			name: "Anna Clean",
+			country: "RU",
+			dob: "1971-04-03",
+		}).customer_id;
+	}
+
+	/** A check that read the customer and the strictness, and is still searching. */
+	const runningCheck = (id: string) =>
+		checkOf(id, {
+			settings: { [STRICTNESS]: getSetting(db, STRICTNESS) },
+			matches: [makeTiered()],
+		});
+
+	it.each([
+		["name", "Ivan Fakovich"],
+		["country", "BY"],
+		["dob", "1971-03-04"],
+	])(
+		"another %s: nothing of it is kept, and the customer stays due",
+		(field, value) => {
+			const id = uncheckedCustomer();
+			const check = runningCheck(id);
+			db.exec(`UPDATE customers SET ${field} = ?`, [value]);
+			const changed = getCustomer(db, id);
+
+			expect(storeCheck(db, check)).toEqual({
+				stored: false,
+				customer: changed,
+				matches: [],
+				newHits: 0,
+				clearedHits: 0,
+			});
+			expect(getCustomer(db, id)).toEqual(changed);
+			expect(listReviewMatches(db)).toEqual([]);
+		},
+	);
+
+	it("another strictness: nothing of it is kept", () => {
+		const id = uncheckedCustomer();
+		const check = runningCheck(id);
+		setSetting(db, STRICTNESS, "strict");
+
+		expect(storeCheck(db, check)).toMatchObject({ stored: false, matches: [] });
+	});
+
+	it("another check stored first: that one stays, and is what the caller gets back", () => {
+		const id = uncheckedCustomer();
+		const slow = runningCheck(id);
+		const quick = [makeTiered({ ofac_entity_id: "DEMO_SDN:0002" })];
+		const kept = storeCheck(
+			db,
+			checkOf(id, { matches: quick, listVersion: "DEMO_SDN@v2" }),
+		);
+
+		expect(storeCheck(db, slow)).toEqual({
+			...kept,
+			stored: false,
+			newHits: 0,
+		});
+	});
+
+	it("a deleted customer: nothing is stored about them", () => {
+		const id = uncheckedCustomer();
+		const check = runningCheck(id);
+		deleteCustomer(db, id);
+
+		expect(storeCheck(db, check)).toBeNull();
+		expect(db.selectObjects("SELECT * FROM match_events")).toEqual([]);
+	});
+
+	it("an approval or a decision made meanwhile does not throw the result away", () => {
+		const id = uncheckedCustomer();
+		const [match] = recheck(id, [makeTiered()]);
+		if (match === undefined) throw new Error("row missing");
+		const check = runningCheck(id);
+		updateCustomer(db, id, { onboarding_status: "ACTIVE" });
+		resolveMatch(db, match.match_id, "TRUE_POSITIVE", "Avery Analyst");
+
+		expect(storeCheck(db, check)).toMatchObject({
+			stored: true,
+			customer: { onboarding_status: "ACTIVE" },
+			matches: [{ resolution_status: "TRUE_POSITIVE" }],
+		});
+	});
+});
+
+describe("storeCheck counts what it changed", () => {
+	const match = (entity: string) => makeTiered({ ofac_entity_id: entity });
+
+	/** A customer with one undecided match for each of these listed people. */
+	function customerWith(...entities: ReadonlyArray<string>): string {
+		const { customer_id: id } = createCustomer(db, {
+			customer_reference: "R",
+			name: "Ann",
+		});
+		recheck(id, entities.map(match));
+		return id;
+	}
+
+	it("new matches, and undecided ones that no longer fit and went", () => {
+		const id = customerWith("stays", "goes", "was decided, so it stays");
+		const decided = listReviewMatches(db).find(
+			(row) => row.ofac_entity_id === "was decided, so it stays",
+		);
+		if (decided === undefined) throw new Error("row missing");
+		resolveMatch(db, decided.match_id, "TRUE_POSITIVE");
+		const next = { matches: [match("stays"), match("new")] };
+
+		expect(storeCheck(db, checkOf(id, next))).toMatchObject({
+			newHits: 1,
+			clearedHits: 1,
+		});
+		// Nothing changed since, so there is nothing to count.
+		expect(storeCheck(db, checkOf(id, next))).toMatchObject({
+			newHits: 0,
+			clearedHits: 0,
+		});
+	});
+
+	it("but not a match that only made room for a closer one: it still fits", () => {
+		const id = customerWith("made room");
+
+		const closer = checkOf(id, { matches: [match("closer")], leftOut: 1 });
+
+		expect(storeCheck(db, closer)).toMatchObject({
+			newHits: 1,
+			clearedHits: 0,
+		});
+	});
+});
+
+describe("saveScreeningSettings", () => {
+	function twoCheckedCustomers(): void {
+		for (const reference of ["R1", "R2"]) {
+			const { customer_id } = createCustomer(db, {
+				customer_reference: reference,
+				name: "Ann",
+			});
+			storeCheck(db, checkOf(customer_id, { leftOut: 25 }));
+		}
+	}
+	const proofs = () =>
+		listCustomers(db).map((row) => [
+			row.screened_at,
+			row.screened_list_version,
+			row.matches_left_out,
+		]);
+
+	it("saves the strictness and makes every customer due", () => {
+		twoCheckedCustomers();
+
+		saveScreeningSettings(db, { a: "strict", b: "{}" });
+
+		expect([getSetting(db, "a"), getSetting(db, "b")]).toEqual([
+			"strict",
+			"{}",
+		]);
+		expect(proofs()).toEqual([
+			[null, null, 0],
+			[null, null, 0],
+		]);
+	});
+
+	it("does both or neither", () => {
+		twoCheckedCustomers();
+		const before = proofs();
+		const broken = { a: "strict", b: null as unknown as string };
+
+		expect(() => saveScreeningSettings(db, broken)).toThrow();
+
+		expect(getSetting(db, "a")).toBeNull();
+		expect(proofs()).toEqual(before);
 	});
 });

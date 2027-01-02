@@ -4,13 +4,13 @@
 // bridge type-safe — the same shape as @amlfilter/browser engine/protocol.ts.
 
 import type {
+	CheckOutcome,
 	CreateCustomerPayload,
 	CustomerPatch,
 	CustomerRow,
+	FinishedCheck,
 	MatchEvent,
-	ReviewFilters,
 	ReviewRow,
-	TieredMatch,
 } from "../types";
 
 export type DbRequest =
@@ -43,29 +43,15 @@ export type DbRequest =
 			readonly customerId: string;
 	  }
 	| {
-			readonly kind: "recordMatches";
+			readonly kind: "storeCheck";
 			readonly id: number;
-			readonly customerId: string;
-			readonly matches: ReadonlyArray<TieredMatch>;
+			readonly check: FinishedCheck;
 	  }
 	| {
-			readonly kind: "replaceMatches";
+			readonly kind: "listReviewMatches";
 			readonly id: number;
-			readonly customerId: string;
-			readonly matches: ReadonlyArray<TieredMatch>;
-			readonly searchedLists: ReadonlyArray<string>;
-	  }
-	| {
-			readonly kind: "markScreened";
-			readonly id: number;
-			readonly customerId: string;
-			readonly listVersion: string;
-			readonly leftOut: number;
-	  }
-	| {
-			readonly kind: "listReviewMatches" | "countReviewMatches";
-			readonly id: number;
-			readonly filters: ReviewFilters;
+			/** Left out: every customer's. */
+			readonly customerId: string | undefined;
 	  }
 	| {
 			readonly kind: "resolveMatch";
@@ -86,6 +72,11 @@ export type DbRequest =
 			readonly id: number;
 			readonly key: string;
 			readonly value: string;
+	  }
+	| {
+			readonly kind: "saveScreeningSettings";
+			readonly id: number;
+			readonly settings: Readonly<Record<string, string>>;
 	  };
 
 interface DbOk<K extends DbRequest["kind"], R> {
@@ -110,13 +101,11 @@ export type DbResponse =
 	| DbOk<"getCustomer", CustomerRow | null>
 	| DbOk<"updateCustomer", CustomerRow>
 	| DbOk<"deleteCustomer", null>
-	| DbOk<"recordMatches", ReadonlyArray<ReviewRow>>
-	| DbOk<"replaceMatches", ReadonlyArray<ReviewRow>>
-	| DbOk<"markScreened", CustomerRow>
+	| DbOk<"storeCheck", CheckOutcome | null>
 	| DbOk<"listReviewMatches", ReadonlyArray<ReviewRow>>
-	| DbOk<"countReviewMatches", number>
 	| DbOk<"resolveMatch", ReviewRow>
 	| DbOk<"getMatchEvents", ReadonlyArray<MatchEvent>>
 	| DbOk<"getSetting", string | null>
 	| DbOk<"setSetting", null>
+	| DbOk<"saveScreeningSettings", null>
 	| DbErr;

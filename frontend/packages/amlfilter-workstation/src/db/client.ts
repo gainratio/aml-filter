@@ -5,13 +5,13 @@
 
 import { decodeWorkerError } from "../errors";
 import type {
+	CheckOutcome,
 	CreateCustomerPayload,
 	CustomerPatch,
 	CustomerRow,
+	FinishedCheck,
 	MatchEvent,
-	ReviewFilters,
 	ReviewRow,
-	TieredMatch,
 	WorkstationStore,
 } from "../types";
 import type { DbRequest, DbResponse } from "./protocol";
@@ -22,6 +22,11 @@ export interface WorkerLike {
 	addEventListener(
 		type: "message",
 		listener: (event: MessageEvent<DbResponse>) => void,
+	): void;
+	/** Without a `message`, the browser could not fetch the worker's file. */
+	addEventListener(
+		type: "error",
+		listener: (event: { readonly message?: string }) => void,
 	): void;
 	terminate(): void;
 }
@@ -46,6 +51,10 @@ export class DbClient implements WorkstationStore {
 		this.#worker = worker;
 		this.#worker.addEventListener("message", (event) => {
 			this.#onMessage(event.data);
+		});
+		this.#worker.addEventListener("error", ({ message }) => {
+			const reason = message || "its file could not be fetched";
+			this.#refusePending(`the database worker stopped: ${reason}`);
 		});
 	}
 
@@ -103,61 +112,17 @@ export class DbClient implements WorkstationStore {
 		});
 	}
 
-	public recordMatches(
-		customerId: string,
-		matches: ReadonlyArray<TieredMatch>,
-	): Promise<ReadonlyArray<ReviewRow>> {
-		return this.#call({
-			kind: "recordMatches",
-			id: this.#allocId(),
-			customerId,
-			matches,
-		});
-	}
-
-	public replaceMatches(
-		customerId: string,
-		matches: ReadonlyArray<TieredMatch>,
-		searchedLists: ReadonlyArray<string>,
-	): Promise<ReadonlyArray<ReviewRow>> {
-		return this.#call({
-			kind: "replaceMatches",
-			id: this.#allocId(),
-			customerId,
-			matches,
-			searchedLists,
-		});
-	}
-
-	public markScreened(
-		customerId: string,
-		listVersion: string,
-		leftOut: number,
-	): Promise<CustomerRow> {
-		return this.#call({
-			kind: "markScreened",
-			id: this.#allocId(),
-			customerId,
-			listVersion,
-			leftOut,
-		});
+	public storeCheck(check: FinishedCheck): Promise<CheckOutcome | null> {
+		return this.#call({ kind: "storeCheck", id: this.#allocId(), check });
 	}
 
 	public listReviewMatches(
-		filters: ReviewFilters,
+		customerId?: string,
 	): Promise<ReadonlyArray<ReviewRow>> {
 		return this.#call({
 			kind: "listReviewMatches",
 			id: this.#allocId(),
-			filters,
-		});
-	}
-
-	public countReviewMatches(filters: ReviewFilters): Promise<number> {
-		return this.#call({
-			kind: "countReviewMatches",
-			id: this.#allocId(),
-			filters,
+			customerId,
 		});
 	}
 
@@ -189,16 +154,20 @@ export class DbClient implements WorkstationStore {
 		await this.#call({ kind: "setSetting", id: this.#allocId(), key, value });
 	}
 
+	public async saveScreeningSettings(
+		settings: Readonly<Record<string, string>>,
+	): Promise<void> {
+		await this.#call({
+			kind: "saveScreeningSettings",
+			id: this.#allocId(),
+			settings,
+		});
+	}
+
 	public terminate(): void {
-		// Settle outstanding requests before the worker dies — otherwise their
-		// promises would hang forever (no reply is ever coming).
-		const error = new Error(
+		this.#refusePending(
 			`DbClient terminated with ${this.#pending.size} request(s) in flight`,
 		);
-		for (const pending of this.#pending.values()) {
-			pending.reject(error);
-		}
-		this.#pending.clear();
 		// Block new requests — a #send() after this must reject, not post to a
 		// dead worker and hang forever (no reply is ever coming).
 		this.#terminated = true;
@@ -237,6 +206,16 @@ export class DbClient implements WorkstationStore {
 			this.#pending.set(request.id, { resolve, reject });
 			this.#worker.postMessage(request);
 		});
+	}
+
+	/** Settle the outstanding requests when no reply is coming any more. Without
+	 * this their promises would hang forever. */
+	#refusePending(reason: string): void {
+		const error = new Error(reason);
+		for (const pending of this.#pending.values()) {
+			pending.reject(error);
+		}
+		this.#pending.clear();
 	}
 
 	#onMessage(response: DbResponse): void {

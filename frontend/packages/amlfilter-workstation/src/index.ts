@@ -5,6 +5,7 @@
 // someone else's data you must trust) stays on @amlfilter/browser's signed
 // fail-closed bundle path — two stores, two trust models.
 
+export type { NameScreener } from "./check";
 export { DbClient, type WorkerLike } from "./db/client";
 export type { DbErr, DbRequest, DbResponse } from "./db/protocol";
 export {
@@ -28,7 +29,6 @@ export {
 } from "./list_selection";
 export {
 	LocalOnboardingService,
-	type NameScreener,
 	ONBOARDING_THRESHOLD,
 	type OnboardRequest,
 	type OnboardResult,
@@ -60,20 +60,20 @@ export {
 	tierMatch,
 } from "./tier_match";
 export { classifyTier, STRONG_TIER_FLOOR } from "./tiering";
-export {
-	type CreateCustomerPayload,
-	type CustomerPatch,
-	type CustomerRow,
-	type IdDocument,
-	type MatchEvent,
-	type MatchEventType,
-	type MatchReasonJson,
-	type MatchTier,
-	NO_LIMIT,
-	type ResolutionStatus,
-	type ReviewFilters,
-	type ReviewRow,
-	type ReviewState,
-	type TieredMatch,
-	type WorkstationStore,
+export type {
+	CheckOutcome,
+	CreateCustomerPayload,
+	CustomerPatch,
+	CustomerRow,
+	FinishedCheck,
+	IdDocument,
+	MatchEvent,
+	MatchEventType,
+	MatchReasonJson,
+	MatchTier,
+	ResolutionStatus,
+	ReviewRow,
+	ReviewState,
+	TieredMatch,
+	WorkstationStore,
 } from "./types";

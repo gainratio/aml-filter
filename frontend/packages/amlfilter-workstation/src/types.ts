@@ -16,8 +16,7 @@ export type { MatchTier };
  * disposition (if any) is still valid; CHANGED = the watchlist entity moved
  * materially since it was last dispositioned and needs a fresh look; NOT_FOUND =
  * somebody decided about it, and it was not in the results of the last check that
- * searched its list. Set by replaceMatches; a new decision turns CHANGED into
- * CURRENT.
+ * searched its list. Set by storeCheck; a new decision turns CHANGED into CURRENT.
  */
 export type ReviewState = "CURRENT" | "CHANGED" | "NOT_FOUND";
 
@@ -163,24 +162,34 @@ export interface ReviewRow {
 	readonly named_as: string | null;
 }
 
-/** As a `limit`: every match there is. Reading them page by page while a check
- * is running can miss one that moves to an earlier page. */
-export const NO_LIMIT = Number.MAX_SAFE_INTEGER;
+/** A check of one customer that has ended, ready to be stored. */
+export interface FinishedCheck {
+	/** The customer as they were when the check began. */
+	readonly customer: CustomerRow;
+	/** The stored settings its strictness was read from. */
+	readonly settings: Readonly<Record<string, string | null>>;
+	readonly matches: ReadonlyArray<TieredMatch>;
+	/** How many more matches it found than it could hand over. */
+	readonly leftOut: number;
+	/** The lists it went through; it says nothing about any other list. */
+	readonly searchedLists: ReadonlyArray<string>;
+	/** Those lists and their versions as one stamp; empty when there were none. */
+	readonly listVersion: string;
+}
 
-/** Review-board filters (review.py:128–139 query params, camelCased). */
-export interface ReviewFilters {
-	readonly customerId?: string;
-	readonly tier?: MatchTier;
-	readonly resolutionStatus?: ResolutionStatus;
-	/** Filter to matches in a given review state (CURRENT vs CHANGED). */
-	readonly reviewState?: ReviewState;
-	/**
-	 * When true, return only matches that need attention: still PENDING OR
-	 * materially CHANGED since their last disposition.
-	 */
-	readonly needsReview?: boolean;
-	readonly limit?: number;
-	readonly offset?: number;
+/** What the store made of a finished check. */
+export interface CheckOutcome {
+	/** False when the check no longer held and nothing of it was kept: the customer
+	 * or the strictness had changed, or another check was stored first. */
+	readonly stored: boolean;
+	/** The customer as now on record. */
+	readonly customer: CustomerRow;
+	/** Every match the customer now has. */
+	readonly matches: ReadonlyArray<ReviewRow>;
+	/** Matches this check added. */
+	readonly newHits: number;
+	/** Undecided matches that went, because they no longer fit. */
+	readonly clearedHits: number;
 }
 
 /**
@@ -201,27 +210,14 @@ export interface WorkstationStore {
 		patch: CustomerPatch,
 	): Promise<CustomerRow>;
 	deleteCustomer(customerId: string): Promise<void>;
-	recordMatches(
-		customerId: string,
-		matches: ReadonlyArray<TieredMatch>,
-	): Promise<ReadonlyArray<ReviewRow>>;
-	/** Replace the customer's matches on `searchedLists`; matches on any other
-	 * list are left alone, because this check did not look there. */
-	replaceMatches(
-		customerId: string,
-		matches: ReadonlyArray<TieredMatch>,
-		searchedLists: ReadonlyArray<string>,
-	): Promise<ReadonlyArray<ReviewRow>>;
-	/** Record a completed screen against the lists stamped `listVersion`, and how
-	 * many matches it found beyond the ones it handed over. */
-	markScreened(
-		customerId: string,
-		listVersion: string,
-		leftOut: number,
-	): Promise<CustomerRow>;
-	listReviewMatches(filters: ReviewFilters): Promise<ReadonlyArray<ReviewRow>>;
-	/** How many matches fit the filters, whatever `limit` and `offset` say. */
-	countReviewMatches(filters: ReviewFilters): Promise<number>;
+	/** Store a finished check if it still holds; null when the customer is gone. */
+	storeCheck(check: FinishedCheck): Promise<CheckOutcome | null>;
+	/** Save how strict a check is, and make every customer due in the same step. */
+	saveScreeningSettings(
+		settings: Readonly<Record<string, string>>,
+	): Promise<void>;
+	/** Every match, or every match of one customer, the closest first. */
+	listReviewMatches(customerId?: string): Promise<ReadonlyArray<ReviewRow>>;
 	resolveMatch(
 		matchId: string,
 		resolution: string,
@@ -229,10 +225,10 @@ export interface WorkstationStore {
 		notes?: string,
 	): Promise<ReviewRow>;
 	/**
-	 * The append-only-during-lifecycle audit trail for a match, ordered oldest-first. History
-	 * survives match_id rotation: events are found by the current match_id OR by
-	 * the (customer_id, ofac_entity_id) pair, so a replaceMatches that re-issues
-	 * the row does not orphan its prior events.
+	 * The append-only-during-lifecycle audit trail for a match, ordered oldest-first.
+	 * Events are found by the current match_id OR by
+	 * the (customer_id, ofac_entity_id) pair, because earlier versions re-issued
+	 * the row at every check.
 	 */
 	getMatchEvents(matchId: string): Promise<ReadonlyArray<MatchEvent>>;
 	getSetting(key: string): Promise<string | null>;

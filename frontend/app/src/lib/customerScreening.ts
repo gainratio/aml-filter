@@ -10,7 +10,14 @@
  */
 import type { CatalogListInfo } from "@amlfilter/browser";
 import type { ReviewMatch } from "./api";
-import { checkCoverage, type ListCoverage } from "./listCoverage";
+import {
+	checkCoverage,
+	type ListCoverage,
+	type OlderMatches,
+	olderMatches,
+	searchedIds,
+} from "./listCoverage";
+import { isOpen } from "./reviewQueues";
 
 /** What the matches alone say about a customer. */
 export type MatchState = "clear" | "toReview" | "confirmed" | "cleared";
@@ -43,23 +50,22 @@ export interface ScreeningSummary {
 	readonly state: MatchState;
 	/** Matches still waiting for a decision (PENDING or materially CHANGED). */
 	readonly open: number;
+	/** The matches the state speaks of: the open ones, or else the confirmed. */
+	readonly matches: ReadonlyArray<ReviewMatch>;
 }
 
-const CLEAR: ScreeningSummary = { state: "clear", open: 0 };
-
-function isOpen(match: ReviewMatch): boolean {
-	return (
-		match.resolution_status === "PENDING" || match.review_state === "CHANGED"
-	);
-}
+const CLEAR: ScreeningSummary = { state: "clear", open: 0, matches: [] };
 
 function summarize(matches: ReadonlyArray<ReviewMatch>): ScreeningSummary {
-	const open = matches.filter(isOpen).length;
-	if (open > 0) return { state: "toReview", open };
-	const confirmed = matches.some(
+	const open = matches.filter(isOpen);
+	if (open.length > 0) {
+		return { state: "toReview", open: open.length, matches: open };
+	}
+	const confirmed = matches.filter(
 		(match) => match.resolution_status === "TRUE_POSITIVE",
 	);
-	return { state: confirmed ? "confirmed" : "cleared", open: 0 };
+	const state = confirmed.length > 0 ? "confirmed" : "cleared";
+	return { state, open: 0, matches: confirmed };
 }
 
 /** Group matches by customer and summarize each customer's screening result. */
@@ -84,6 +90,8 @@ export function screeningSummaries(
 export interface ScreeningView {
 	readonly state: ScreeningState;
 	readonly open: number;
+	/** Why the last check found none of the open or confirmed matches itself. */
+	readonly older: OlderMatches;
 	/** Matches the last check found beyond the ones it could show. */
 	readonly more: number;
 	/** Nobody checked the customer against the lists in use now, the way names are
@@ -138,10 +146,21 @@ export function screeningStateFor(
 		version === null || summaries === null
 			? null
 			: checkCoverage(stamp, catalog, now);
-	const proof = { more, due, checking: due && checking, coverage };
-	if (summaries === null) return { ...proof, state: "unknown", open: 0 };
-	const { state, open } = screeningSummaryFor(summaries, customer.customer_id);
-	const view = (shown: ScreeningState) => ({ ...proof, state: shown, open });
+	const { state, open, matches } =
+		summaries === null
+			? CLEAR
+			: screeningSummaryFor(summaries, customer.customer_id);
+	const older = olderMatches(matches, searchedIds(stamp));
+	const view = (shown: ScreeningState) => ({
+		state: shown,
+		open,
+		older,
+		more,
+		due,
+		checking: due && checking,
+		coverage,
+	});
+	if (summaries === null) return view("unknown");
 	if (state === "toReview" || state === "confirmed") return view(state);
 	if (coverage === null) return view(failed ? "unknown" : "listsLoading");
 	if (due) return view(checking ? "checking" : "checkAgain");

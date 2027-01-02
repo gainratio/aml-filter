@@ -8,6 +8,35 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A decision you made is never deleted by a check.** Turning a list off, opening the
+  app on a phone, a stricter setting, a new copy of a list or a corrected name used to
+  delete a match somebody had decided about, and the row could turn green. The match now
+  stays with its decision, name and note. The customer's row and the Review page say why
+  the last check did not find it, for example "Found on the EU list, which the last check
+  did not search." If you change the decision meanwhile and a later check finds the match
+  again, it asks for a new look. **Reversed contract:** a check used to delete every match
+  it did not find again.
+- **Decisions that an earlier version dropped come back.** When a check finds such a
+  match again, the last decision returns with its name, note and day. The match is marked
+  "CHANGED — needs re-review", because its details may have changed meanwhile.
+- **A second decision no longer shows the first person's note.** When a match came up
+  again and was decided without a new note, the record kept the old one. "Not a match"
+  could stand there with the note that had confirmed the match. **Reversed contract:** an
+  empty note used to keep what was there. What was decided before, by whom and why stays
+  in the history.
+- **The Review page shows every match, 50 at a time.** It used to stop after the 100
+  strongest: with 294 open matches, 46 customers never appeared. A decision can now be
+  changed on the page.
+- **Correct a customer while everybody is being checked, and the correction counts.** The
+  check used to store its result for the old name over the new one, and the row turned
+  green. A result is now stored only if the customer and the settings are still the ones
+  that were checked.
+- **A new strictness reaches every customer.** If you closed the page before the new
+  check was over, the rest kept their old result for good. And a strictness for a single
+  list was saved but not used until the page was opened again.
+- Without a connection, Customers, Review and Settings no longer stay on "Opening the
+  local KYC database…". They say that part of the app did not load, with a Retry button.
+- The note "SAR draft" or "SAR filed" no longer disappears from a match after a check.
 - **"No match" looks clear only after a check of every list, none of them out of date.**
   A phone searches the US list alone until you ask for the rest, and it showed the same
   green "no match" as a search of all four, for a name on the EU, UN or UK list too. Now
@@ -36,8 +65,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   customer again with fewer lists removed the matches found on the others and turned the
   customer green. **Reversed contract:** turning a list off used to remove its matches;
   they now stay until that list is searched again and no longer matches. Matches that an
-  earlier version removed this way come back, as new ones to review, the next time all
-  lists are searched.
+  earlier version removed this way come back the next time all lists are searched.
 - **Changing the lists while offline no longer leaves the workstation unable to start.**
   The new choice is saved only after the lists have loaded.
 - **The answer stays while the other lists are on their way, and one tap counts for the

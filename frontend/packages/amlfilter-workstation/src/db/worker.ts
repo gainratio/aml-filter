@@ -5,7 +5,6 @@
 import { encodeWorkerError } from "../errors";
 import { acquirePool } from "./acquire";
 import {
-	countReviewMatches,
 	createCustomer,
 	createCustomers,
 	deleteCustomer,
@@ -14,11 +13,10 @@ import {
 	getSetting,
 	listCustomers,
 	listReviewMatches,
-	markScreened,
-	recordMatches,
-	replaceMatches,
 	resolveMatch,
+	saveScreeningSettings,
 	setSetting,
+	storeCheck,
 	updateCustomer,
 } from "./operations";
 import type { DbRequest, DbResponse } from "./protocol";
@@ -115,50 +113,19 @@ async function execute(request: DbRequest): Promise<DbResponse> {
 		case "deleteCustomer":
 			deleteCustomer(requireDb(), request.customerId);
 			return { ok: true, id: request.id, kind: "deleteCustomer", result: null };
-		case "recordMatches":
+		case "storeCheck":
 			return {
 				ok: true,
 				id: request.id,
-				kind: "recordMatches",
-				result: recordMatches(requireDb(), request.customerId, request.matches),
-			};
-		case "replaceMatches":
-			return {
-				ok: true,
-				id: request.id,
-				kind: "replaceMatches",
-				result: replaceMatches(
-					requireDb(),
-					request.customerId,
-					request.matches,
-					request.searchedLists,
-				),
-			};
-		case "markScreened":
-			return {
-				ok: true,
-				id: request.id,
-				kind: "markScreened",
-				result: markScreened(
-					requireDb(),
-					request.customerId,
-					request.listVersion,
-					request.leftOut,
-				),
+				kind: "storeCheck",
+				result: storeCheck(requireDb(), request.check),
 			};
 		case "listReviewMatches":
 			return {
 				ok: true,
 				id: request.id,
 				kind: "listReviewMatches",
-				result: listReviewMatches(requireDb(), request.filters),
-			};
-		case "countReviewMatches":
-			return {
-				ok: true,
-				id: request.id,
-				kind: "countReviewMatches",
-				result: countReviewMatches(requireDb(), request.filters),
+				result: listReviewMatches(requireDb(), request.customerId),
 			};
 		case "resolveMatch":
 			return {
@@ -190,6 +157,14 @@ async function execute(request: DbRequest): Promise<DbResponse> {
 		case "setSetting":
 			setSetting(requireDb(), request.key, request.value);
 			return { ok: true, id: request.id, kind: "setSetting", result: null };
+		case "saveScreeningSettings":
+			saveScreeningSettings(requireDb(), request.settings);
+			return {
+				ok: true,
+				id: request.id,
+				kind: "saveScreeningSettings",
+				result: null,
+			};
 	}
 }
 

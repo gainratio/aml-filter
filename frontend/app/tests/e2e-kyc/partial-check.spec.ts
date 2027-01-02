@@ -287,6 +287,9 @@ test("a customer checked against one list reads that way, and keeps the alerts o
 	});
 	await page.goto("/customers");
 	await expect(row).toContainText("1 to review");
-	await expect(row).toContainText(NOT_SEARCHED);
+	await expect(row).toContainText(
+		"Found on the EU list, which the last check did not search.",
+	);
+	await expect(row).toContainText("The UN and UK lists were not searched.");
 	expect(errors).toEqual([]);
 });

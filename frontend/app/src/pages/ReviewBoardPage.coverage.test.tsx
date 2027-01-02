@@ -36,7 +36,6 @@ vi.mock("../lib/workstation", () => ({
 vi.mock("../lib/api", () => ({
 	apiClient: {
 		listReviewMatches: vi.fn(),
-		countReviewMatches: vi.fn(async () => 0),
 		listCustomers: vi.fn(),
 		listSars: vi.fn(async () => []),
 		createSar: vi.fn(async (report) => ({
@@ -60,6 +59,31 @@ function checkedAgainst(
 				screened_list_version,
 			}) as CustomerResponse,
 	);
+}
+
+/** An open match of customer `number` in {@link checkedAgainst}, on the US list. */
+function match(
+	number: string,
+	overrides: Partial<ReviewMatch> = {},
+): ReviewMatch {
+	return {
+		match_id: `m-${number}`,
+		tier: "STRONG",
+		match_score: 0.95,
+		match_type: "NAME",
+		resolution_status: "PENDING",
+		reviewer_id: null,
+		review_notes: null,
+		detected_at: "2027-01-01T10:00:00Z",
+		customer_id: `cust-${number}`,
+		customer_reference: `REF-${number}`,
+		customer_name: "Ivan Fakovich",
+		sanctioned_name: "Ivan Fakovich",
+		source_list: "OFAC_SDN",
+		review_state: "CURRENT",
+		named_as: null,
+		...overrides,
+	};
 }
 
 beforeEach(() => {
@@ -163,29 +187,56 @@ describe("ReviewBoardPage — what an empty board is worth", () => {
 	});
 });
 
+describe("ReviewBoardPage — a match the last check did not find itself", () => {
+	const row = async (reference: string) =>
+		(await screen.findByText(reference)).closest("tr") as HTMLElement;
+	const LEFT_OUT = "Found on the EU list, which the last check did not search.";
+	const GONE = "Not in the results of the last check.";
+
+	beforeEach(() => {
+		inUse = US_ONLY;
+		mockClient.listCustomers.mockResolvedValue(
+			checkedAgainst([US_ONLY, US_ONLY, US_ONLY]),
+		);
+		mockClient.listReviewMatches.mockResolvedValue([
+			match("1", { source_list: "EU_CONSOLIDATED" }),
+			match("2"),
+			match("3", {
+				resolution_status: "TRUE_POSITIVE",
+				review_state: "NOT_FOUND",
+			}),
+		]);
+		render(
+			<MemoryRouter>
+				<ReviewBoardPage />
+			</MemoryRouter>,
+		);
+	});
+
+	it("says why on its row, and nothing on the others", async () => {
+		await waitFor(async () =>
+			expect(await row("REF-1")).toHaveTextContent(LEFT_OUT),
+		);
+		expect(await row("REF-2")).not.toHaveTextContent(/last check/);
+		expect(await row("REF-3")).toHaveTextContent(GONE);
+	});
+
+	it("counts like any other", async () => {
+		await row("REF-1");
+		expect(screen.getByRole("tab", { name: /Needs review/ })).toHaveTextContent(
+			"2",
+		);
+		expect(
+			screen.getByRole("tab", { name: /Confirmed matches/ }),
+		).toHaveTextContent("1");
+	});
+});
+
 describe("ReviewBoardPage — a report about a match", () => {
 	beforeEach(() => {
 		inUse = US_ONLY;
 		mockClient.listCustomers.mockResolvedValue(checkedAgainst([US_ONLY]));
-		mockClient.listReviewMatches.mockResolvedValue([
-			{
-				match_id: "m-1",
-				tier: "STRONG",
-				match_score: 0.95,
-				match_type: "NAME",
-				resolution_status: "PENDING",
-				reviewer_id: null,
-				review_notes: null,
-				detected_at: "2027-01-01T10:00:00Z",
-				customer_id: "cust-1",
-				customer_reference: "REF-1",
-				customer_name: "Ivan Fakovich",
-				sanctioned_name: "Ivan Fakovich",
-				source_list: "OFAC_SDN",
-				review_state: "CURRENT",
-				named_as: null,
-			} satisfies ReviewMatch,
-		]);
+		mockClient.listReviewMatches.mockResolvedValue([match("1")]);
 	});
 
 	async function openReport(): Promise<HTMLElement> {

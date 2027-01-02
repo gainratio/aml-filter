@@ -6,7 +6,12 @@
 import type { CatalogListInfo } from "@amlfilter/browser";
 import type { TFunction } from "i18next";
 import type { CheckedLists, CustomerResponse } from "./api";
-import { coverageSentences, datedNames, listNames } from "./coverageText";
+import {
+	coverageSentences,
+	datedNames,
+	listNames,
+	olderMatchSentences,
+} from "./coverageText";
 import { hasNextMatches, type ScreeningView } from "./customerScreening";
 import { checkCoverage, type ListCoverage } from "./listCoverage";
 
@@ -59,6 +64,23 @@ export function lastCheckSentence(
 		: t(`${KEY}.notCheckedYet`);
 }
 
+/** Which lists the check left out. A list the matches were found on earlier is
+ * named with them, and not a second time. */
+function leftOutSentences(
+	{ older }: ScreeningView,
+	coverage: ListCoverage,
+	t: TFunction,
+	now?: Date,
+): string[] {
+	const notSearched = coverage.notSearched.filter(
+		({ id }) => !older.leftOut.includes(id),
+	);
+	return [
+		...olderMatchSentences(older, t),
+		...coverageSentences({ ...coverage, notSearched }, t, now),
+	];
+}
+
 export function screeningWords(
 	view: ScreeningView,
 	t: TFunction,
@@ -72,7 +94,7 @@ export function screeningWords(
 		badge,
 		details: [
 			...resultSentences(view, coverage, t),
-			...coverageSentences(coverage, t, now),
+			...leftOutSentences(view, coverage, t, now),
 		],
 	};
 }

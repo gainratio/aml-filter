@@ -346,7 +346,9 @@ countries } }` — the customer's identity fields plus the matched entity's iden
 fields. (It is for stability, not collision-resistance; it never gates trust — the
 signed catalog does that.)
 
-On a rescan (`replaceMatches` → `planReplacement`, `db/operations.ts`):
+Every check of a customer, the first one and every later one, runs through one function
+(`checkCustomer`, `check.ts`) and is stored by one database call (`storeCheck`,
+`db/operations.ts`). For each match it says:
 
 - **Unchanged** (fingerprint equal) → the match keeps its prior disposition and stays
   **suppressed** (no event, no re-review).
@@ -354,11 +356,24 @@ On a rescan (`replaceMatches` → `planReplacement`, `db/operations.ts`):
   **`CHANGED`** while **keeping the prior disposition**, and a `CHANGED` event is
   appended. It then shows up under the review board's "Needs review" / "Changed only"
   views.
-- **Dropped** (a list that was searched no longer matches) → the match is removed and a
-  `SUPPRESSED` event is appended.
+- **No longer found** (on a list that was searched) → a `SUPPRESSED` event is appended.
+  If nobody had decided about the match, it is removed. If somebody had, the match and the
+  decision stay, marked **`NOT_FOUND`**, and the review board says that the last check did
+  not find it. No check deletes a decision. Earlier versions did, and an old version that
+  is served again still does, but the history keeps the decision: when the next check
+  finds the match again, the last decision is put back and the match flagged `CHANGED`
+  (`withDroppedDecisions`).
 - **Not searched** (the match is on a list this check left out, because it is turned off
   or the device loads fewer lists) → the match stays exactly as it was. A check speaks
   only for the lists it searched.
+
+A check takes a moment, and a run over every customer takes minutes, so people go on
+working meanwhile. `storeCheck` therefore compares before it writes, in the same
+transaction: the customer's name, country and birth date, the strictness, and the last
+stored check must still be what this check read when it began. If one of them has changed,
+nothing is stored and the customer stays due. A new strictness is saved in one transaction
+that makes every customer due (`saveScreeningSettings`), so a tab that is closed halfway
+through the new check leaves nobody with a result from the old setting.
 
 Every transition is written to the append-only-during-lifecycle **`match_events`** audit
 trail (`appendEvent` is INSERT-only; explicit customer deletion removes that customer's
@@ -540,7 +555,8 @@ tables that hold the workstation's state:
     `detected_at`, `resolution_status` (NOT NULL, default `'PENDING'`), `resolved_at`,
     `reviewer_id`, `review_notes`.
   - **v2 columns**: `material_fingerprint` (the re-review fingerprint above) and
-    `review_state` (NOT NULL, default `'CURRENT'`; set to `'CHANGED'` on a material change).
+    `review_state` (NOT NULL, default `'CURRENT'`; `'CHANGED'` on a material change;
+    `'NOT_FOUND'` when the last check of that list did not find a match somebody decided about).
   - `UNIQUE (customer_id, ofac_entity_id)` so a customer/entity pair has one match row.
   - Index `idx_kyc_matches_review` on `(resolution_status, match_tier)` for the review
     board.

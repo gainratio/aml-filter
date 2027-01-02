@@ -14,9 +14,9 @@ import type {
 	MatchEvent,
 	RescanService,
 	RescanSummary,
-	ReviewFilters,
 	ReviewRow,
 	ScreeningConfig,
+	ThresholdOverrides,
 	WorkstationStore,
 } from "@amlfilter/workstation";
 import {
@@ -33,7 +33,6 @@ import type {
 	CustomerResponse,
 	CustomerUpdateRequest,
 	ReviewMatch,
-	ReviewMatchListParams,
 	ReviewResolutionStatus,
 	ReviewResolveBody,
 	SarRecord,
@@ -50,7 +49,12 @@ export interface WorkstationServices {
 	readonly store: WorkstationStore;
 	readonly onboarding: LocalOnboardingService;
 	readonly tracker: LocalMatchTracker;
+	/** Checks customers again, over this DB + screener. */
 	readonly rescan: RescanService;
+	/** Re-fetch + re-verify the signed watchlist and swap it into the running
+	 * engine, with the strictness as it is saved now (reuses the warm embedder —
+	 * no second model download). Does nothing while nothing is loaded. */
+	readonly reloadWatchlist: () => Promise<void>;
 }
 
 /** Lazy provider — construction stays side-effect free (no Worker spawn). */
@@ -108,24 +112,13 @@ function toReviewMatch(row: ReviewRow): ReviewMatch {
 	};
 }
 
-function toReviewFilters(params: ReviewMatchListParams = {}): ReviewFilters {
-	const { resolution_status, ...filters } = params;
-	return resolution_status === undefined
-		? filters
-		: { ...filters, resolutionStatus: resolution_status };
-}
-
-/** Deep-equal two screening configs: same sensitivity and same overrides. */
-function configsEqual(a: ScreeningConfig, b: ScreeningConfig): boolean {
-	if (a.sensitivity !== b.sensitivity) {
-		return false;
-	}
-	const aKeys = Object.keys(a.overrides);
-	const bKeys = Object.keys(b.overrides);
-	if (aKeys.length !== bKeys.length) {
-		return false;
-	}
-	return aKeys.every((key) => a.overrides[key] === b.overrides[key]);
+/** True when both are equally strict for every single list. */
+function sameOverrides(a: ThresholdOverrides, b: ThresholdOverrides): boolean {
+	const lists = Object.keys(a);
+	return (
+		lists.length === Object.keys(b).length &&
+		lists.every((list) => a[list] === b[list])
+	);
 }
 
 export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
@@ -210,19 +203,9 @@ export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
 	}
 
 	// --- slice: review board ---------------------------------------------------
-	public async listReviewMatches(
-		params?: ReviewMatchListParams,
-	): Promise<ReviewMatch[]> {
+	public async listReviewMatches(): Promise<ReviewMatch[]> {
 		const { store } = await this.#services();
-		const rows = await store.listReviewMatches(toReviewFilters(params));
-		return rows.map(toReviewMatch);
-	}
-
-	public async countReviewMatches(
-		params?: ReviewMatchListParams,
-	): Promise<number> {
-		const { store } = await this.#services();
-		return store.countReviewMatches(toReviewFilters(params));
+		return (await store.listReviewMatches()).map(toReviewMatch);
 	}
 
 	public async resolveReviewMatch(
@@ -273,13 +256,17 @@ export class LocalApiClient implements Pick<ApiClient, keyof ApiClient> {
 	public async setScreeningConfig(
 		config: ScreeningConfig,
 	): Promise<RescanSummary> {
-		const { store, rescan } = await this.#services();
+		const { store, rescan, reloadWatchlist } = await this.#services();
+		const before = await loadScreeningConfig(store);
+		const sameLists = sameOverrides(before.overrides, config.overrides);
 		// Only re-screen if the config actually changed: persist + rescan are
 		// expensive, so an idempotent save is a clean no-op.
-		if (configsEqual(await loadScreeningConfig(store), config)) {
+		if (sameLists && before.sensitivity === config.sensitivity) {
 			return { customersScanned: 0, newHits: 0, clearedHits: 0 };
 		}
 		await saveScreeningConfig(store, config);
+		// A running engine keeps the strictness of each list from when it was loaded.
+		if (!sameLists) await reloadWatchlist();
 		return rescan.rescanAll();
 	}
 }

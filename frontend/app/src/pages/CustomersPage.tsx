@@ -1,6 +1,5 @@
 /** KYC customer onboarding page (the /v1/customers tier). */
 
-import { NO_LIMIT } from "@amlfilter/workstation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ListsInUse } from "../components/ListsInUse";
@@ -103,9 +102,7 @@ async function loadScreening(): Promise<ReadonlyMap<
 	ScreeningSummary
 > | null> {
 	try {
-		return screeningSummaries(
-			await apiClient.listReviewMatches({ limit: NO_LIMIT }),
-		);
+		return screeningSummaries(await apiClient.listReviewMatches());
 	} catch {
 		return null;
 	}

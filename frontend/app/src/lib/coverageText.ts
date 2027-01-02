@@ -9,6 +9,7 @@ import {
 	type CoveredList,
 	isOutOfDate,
 	type ListCoverage,
+	type OlderMatches,
 } from "./listCoverage";
 import { listShortName } from "./plainLabels";
 
@@ -117,6 +118,24 @@ export function coverageSentences(
 				];
 	const old = searched.filter((list) => list.outOfDate);
 	return [...leftOut, ...oldListSentences(old, say, now)];
+}
+
+/** Why the last check found none of some matches itself; nothing when it did. */
+export function olderMatchSentences(
+	{ leftOut, gone }: OlderMatches,
+	t: Translate,
+): string[] {
+	const say = t as TFunction;
+	if (leftOut.length > 0) {
+		const lists = leftOut.map((id) => ({ id }));
+		return [
+			say("common:coverage.foundOnLeftOut", {
+				count: lists.length,
+				lists: listNames(lists, t),
+			}),
+		];
+	}
+	return gone ? [say("common:coverage.notFoundAgain")] : [];
 }
 
 /**

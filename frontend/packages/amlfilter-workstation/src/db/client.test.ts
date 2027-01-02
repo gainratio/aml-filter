@@ -6,23 +6,29 @@ import type { DbRequest, DbResponse } from "./protocol";
 
 class FakeWorker implements WorkerLike {
 	public readonly requests: DbRequest[] = [];
-	#listener: ((event: MessageEvent<DbResponse>) => void) | null = null;
+	readonly #events = new EventTarget();
+
+	public readonly addEventListener: WorkerLike["addEventListener"] = (
+		type: string,
+		listener: unknown,
+	) => this.#events.addEventListener(type, listener as EventListener);
 
 	public postMessage(message: DbRequest): void {
 		this.requests.push(message);
 	}
 
-	public addEventListener(
-		_type: "message",
-		listener: (event: MessageEvent<DbResponse>) => void,
-	): void {
-		this.#listener = listener;
-	}
-
 	public terminate(): void {}
 
 	public reply(response: DbResponse): void {
-		this.#listener?.({ data: response } as MessageEvent<DbResponse>);
+		this.#events.dispatchEvent(new MessageEvent("message", { data: response }));
+	}
+
+	/** What the page hears when the worker cannot go on. The browser gives no
+	 * reason when it could not fetch the worker's file. */
+	public stop(reason?: string): void {
+		this.#events.dispatchEvent(
+			Object.assign(new Event("error"), { message: reason }),
+		);
 	}
 }
 
@@ -94,6 +100,32 @@ describe("DbClient", () => {
 		await expect(resolve).rejects.toBeInstanceOf(NotFoundError);
 	});
 
+	it("does not wait for an answer when the worker's file could not be fetched", {
+		timeout: 1000,
+	}, async () => {
+		const worker = new FakeWorker();
+		const open = new DbClient(worker).open();
+
+		worker.stop();
+
+		await expect(open).rejects.toThrow(
+			"the database worker stopped: its file could not be fetched",
+		);
+	});
+
+	it("passes on why the worker stopped, if it says so", {
+		timeout: 1000,
+	}, async () => {
+		const worker = new FakeWorker();
+		const open = new DbClient(worker).open();
+
+		worker.stop("out of memory");
+
+		await expect(open).rejects.toThrow(
+			"the database worker stopped: out of memory",
+		);
+	});
+
 	it("rejects all in-flight requests on terminate", {
 		timeout: 1000,
 	}, async () => {
@@ -119,63 +151,52 @@ describe("DbClient", () => {
 		await expect(client.listCustomers()).rejects.toThrow(/terminated/);
 	});
 
-	it("round-trips replaceMatches as its own request kind", async () => {
+	it("sends a finished check as one request, so nothing can come in between", async () => {
 		const worker = new FakeWorker();
 		const client = new DbClient(worker);
-		const promise = client.replaceMatches("c-1", [], ["OFAC_SDN"]);
-		const request = worker.requests[0];
-		if (request === undefined) throw new Error("request missing");
-		expect(request).toMatchObject({
-			kind: "replaceMatches",
-			searchedLists: ["OFAC_SDN"],
-		});
-		worker.reply({
-			ok: true,
-			id: request.id,
-			kind: "replaceMatches",
-			result: [],
-		});
-		await expect(promise).resolves.toEqual([]);
-	});
-
-	it("sends how many matches a check left out along with its proof", async () => {
-		const worker = new FakeWorker();
-		const client = new DbClient(worker);
-		const promise = client.markScreened("c-1", "OFAC_SDN@v1", 25);
-		const request = worker.requests[0];
-		if (request === undefined) throw new Error("request missing");
-		expect(request).toMatchObject({
-			kind: "markScreened",
-			customerId: "c-1",
-			listVersion: "OFAC_SDN@v1",
+		const check = {
+			customer: makeCustomerRow(),
+			settings: { screening_sensitivity: null },
+			matches: [],
 			leftOut: 25,
-		});
-		worker.reply({
-			ok: true,
-			id: request.id,
-			kind: "markScreened",
-			result: makeCustomerRow(),
-		});
-		await expect(promise).resolves.toEqual(makeCustomerRow());
+			searchedLists: ["OFAC_SDN"],
+			listVersion: "OFAC_SDN@v1",
+		};
+		const promise = client.storeCheck(check);
+		expect(worker.requests).toMatchObject([{ kind: "storeCheck", check }]);
+		worker.reply({ ok: true, id: 1, kind: "storeCheck", result: null });
+		await expect(promise).resolves.toBeNull();
 	});
 
-	it("asks for the number of matches apart from the matches themselves", async () => {
+	it("asks for the matches of one customer, or of everybody", async () => {
 		const worker = new FakeWorker();
 		const client = new DbClient(worker);
-		const promise = client.countReviewMatches({ needsReview: true });
-		const request = worker.requests[0];
-		if (request === undefined) throw new Error("request missing");
-		expect(request).toMatchObject({
-			kind: "countReviewMatches",
-			filters: { needsReview: true },
-		});
+		const one = client.listReviewMatches("c-1");
+		const all = client.listReviewMatches();
+		expect(worker.requests).toMatchObject([
+			{ kind: "listReviewMatches", customerId: "c-1" },
+			{ kind: "listReviewMatches", customerId: undefined },
+		]);
+		worker.reply({ ok: true, id: 1, kind: "listReviewMatches", result: [] });
+		worker.reply({ ok: true, id: 2, kind: "listReviewMatches", result: [] });
+		await expect(Promise.all([one, all])).resolves.toEqual([[], []]);
+	});
+
+	it("sends a change of strictness as one request", async () => {
+		const worker = new FakeWorker();
+		const client = new DbClient(worker);
+		const settings = { screening_sensitivity: "strict" };
+		const promise = client.saveScreeningSettings(settings);
+		expect(worker.requests).toMatchObject([
+			{ kind: "saveScreeningSettings", settings },
+		]);
 		worker.reply({
 			ok: true,
-			id: request.id,
-			kind: "countReviewMatches",
-			result: 252,
+			id: 1,
+			kind: "saveScreeningSettings",
+			result: null,
 		});
-		await expect(promise).resolves.toBe(252);
+		await expect(promise).resolves.toBeUndefined();
 	});
 
 	it("sends atomic createCustomers as one typed worker request", async () => {

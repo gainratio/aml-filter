@@ -233,7 +233,7 @@ test("local-first journey: no login → onboard → tiered match → resolve →
 	//     (…|OFAC_SDN@demo-2|… ≠ …|OFAC_SDN@demo-1|…), delta-sync + RELOAD every
 	//     list into the running engine (fail-closed verify), then re-screen every
 	//     customer. The previously-resolved match MUST survive with its
-	//     FALSE_POSITIVE disposition (proof replaceMatches carries the audit trail
+	//     FALSE_POSITIVE disposition (proof a later check carries the audit trail
 	//     forward across a real reload + rescan).
 	// =======================================================================
 	servePublishV2 = true;

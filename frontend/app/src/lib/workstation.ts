@@ -88,8 +88,6 @@ export interface WorkstationDeps {
 export interface WorkstationHandle extends WorkstationServices {
 	/** Kick (or await) the engine bootstrap, streaming boot stages to the UI. */
 	readonly engineBoot: (onStage?: OnStage) => Promise<void>;
-	/** The bidirectional auto-rescan service (Wave 2), over this DB + screener. */
-	readonly rescan: RescanService;
 	/** The loaded watchlist version; null until the engine has bootstrapped. */
 	readonly watchlistVersion: () => string | null;
 	/** False when the lists in use are the saved ones because the website gave no
@@ -98,9 +96,6 @@ export interface WorkstationHandle extends WorkstationServices {
 	/** Cheap signed-manifest poll for the currently PUBLISHED watchlist version
 	 * — what "Check for updates" compares against the loaded version. */
 	readonly fetchPublishedVersion: () => Promise<string>;
-	/** Re-fetch + re-verify the signed watchlist and swap it into the running
-	 * engine (reuses the warm embedder — no second model download). */
-	readonly reloadWatchlist: () => Promise<void>;
 	/** Every list in the signed catalog — the selectable set the Watchlists
 	 * settings section renders a toggle for. Each entry carries its own version,
 	 * entity count and freshness, so the toggle can state how old the list is. */
@@ -326,7 +321,9 @@ async function build(deps: WorkstationDeps): Promise<WorkstationHandle> {
 			serial(() => deps.runtime.fetchPublishedVersion()),
 		reloadWatchlist: (): Promise<void> =>
 			serial(async () => {
-				// Plain new-publish reload: keep the active selection + thresholds.
+				// Asked at its turn, when a boot that was still running is over. The
+				// first boot reads the settings itself.
+				if (deps.runtime.version() === null) return;
 				await deps.runtime.reload(await currentSelection());
 			}),
 		catalogLists: (): Promise<ReadonlyArray<CatalogListInfo>> =>
