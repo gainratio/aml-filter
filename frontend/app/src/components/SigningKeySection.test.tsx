@@ -113,7 +113,7 @@ describe("SigningKeySection", () => {
 		);
 
 		expect(
-			await screen.findByText(/lives only in this tab/),
+			await screen.findByText(/lost when you close this tab/),
 		).toBeInTheDocument();
 	});
 
@@ -136,16 +136,14 @@ describe("SigningKeySection", () => {
 });
 
 describe("resetting the key", () => {
-	it("warns that past receipts then need the exported public key, and only resets on confirm", async () => {
+	it("warns that earlier score proofs then need the old public key, and only resets on confirm", async () => {
 		renderSection();
 		const before = await shownPublicKey();
 
 		fireEvent.click(screen.getByRole("button", { name: "Reset signing key…" }));
 
 		expect(
-			screen.getByText(
-				/can then only be verified with the public key you exported/,
-			),
+			screen.getByText(/can then only be checked with the old public key/),
 		).toBeInTheDocument();
 		expect((await keys.load()).publicKeyHex).toBe(before);
 
@@ -204,14 +202,14 @@ describe("exporting the key", { timeout: 60_000 }, () => {
 		type("Passphrase", PASSPHRASE);
 		type("Repeat passphrase", `${PASSPHRASE}!`);
 
-		const message = await screen.findByText("Passwords don't match.");
+		const message = await screen.findByText("The two passphrases don't match.");
 		expect(message).toHaveAttribute("role", "alert");
 		const confirm = screen.getByLabelText("Repeat passphrase");
 		expect(confirm).toHaveAttribute("aria-describedby", message.id);
 		expect(confirm).toHaveAttribute("aria-invalid", "true");
 
 		type("Repeat passphrase", PASSPHRASE);
-		expect(screen.queryByText("Passwords don't match.")).toBeNull();
+		expect(screen.queryByText("The two passphrases don't match.")).toBeNull();
 		expect(confirm).not.toHaveAttribute("aria-invalid", "true");
 	});
 
@@ -226,7 +224,7 @@ describe("exporting the key", { timeout: 60_000 }, () => {
 		);
 
 		expect(
-			await screen.findByText("Passwords don't match."),
+			await screen.findByText("The two passphrases don't match."),
 		).toBeInTheDocument();
 		expect(blobs).toHaveLength(0);
 	});

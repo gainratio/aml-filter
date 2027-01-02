@@ -227,6 +227,20 @@ describe("static discovery artifacts", () => {
 		}
 	});
 
+	test("no page types in how big the first download is", () => {
+		// The lists grow, and a number written on ten pages is wrong on nine of them.
+		// src/lib/firstVisit.ts holds it; the home page and the loading screen show it.
+		for (const file of [
+			"index.html",
+			"public/llms.txt",
+			...GUIDE_ROUTES.map((route) => `public${route}index.html`),
+			"src/locales/en/landing.json",
+			"src/locales/en/screen.json",
+		]) {
+			expect(readAppFile(file), file).not.toMatch(/\d ?MB/);
+		}
+	});
+
 	test("a guide that talks about spelling also says that a search can miss one", () => {
 		const aboutSpelling = GUIDE_ROUTES.map((route) => ({
 			route,

@@ -87,11 +87,11 @@ describe("SettingsPage", () => {
 		);
 	});
 
-	it("offers the receipt signing key section (export, import, reset)", async () => {
+	it("offers the key for score proofs (export, import, reset)", async () => {
 		render(<SettingsPage />);
 
 		expect(
-			await screen.findByRole("heading", { name: "Receipt signing key" }),
+			await screen.findByRole("heading", { name: "Key for score proofs" }),
 		).toBeInTheDocument();
 		expect(
 			screen.getByRole("button", { name: "Reset signing key…" }),

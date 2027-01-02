@@ -122,7 +122,7 @@ describe("ScreenPage — the age of the list being screened against", () => {
 		};
 		render(<ScreenPage />);
 		const warning = await screen.findByText(
-			"US OFAC · Not updated for 3 days (last update 29 July 2026) — the OFAC feed was unreachable",
+			"US OFAC · Not updated for 3 days (last update 29 July 2026): the OFAC feed was unreachable",
 		);
 		expect(warning).toBeVisible();
 	});
@@ -187,9 +187,11 @@ describe("ScreenPage — the age of the list being screened against", () => {
 		};
 		render(<ScreenPage />);
 		expect(
-			await screen.findByText(/US OFAC.*in a bundle built 6 hours ago/i),
+			await screen.findByText(/US OFAC.*in the copy we built 6 hours ago/i),
 		).toBeInTheDocument();
-		expect(screen.queryByText(/age unknown/i)).not.toBeInTheDocument();
+		expect(
+			screen.queryByText(/can't tell how old this list is/i),
+		).not.toBeInTheDocument();
 	});
 
 	it("says the age is unknown rather than implying freshness when it cannot be read", async () => {
@@ -197,7 +199,9 @@ describe("ScreenPage — the age of the list being screened against", () => {
 			resolve: () => Promise.reject(new Error("catalog read failed")),
 		};
 		render(<ScreenPage />);
-		expect(await screen.findByText(/age unknown/i)).toBeInTheDocument();
+		expect(
+			await screen.findByText(/can't tell how old this list is/i),
+		).toBeInTheDocument();
 	});
 
 	// On a phone the search pins US OFAC (see ./screenScope); a catalog without it
@@ -210,7 +214,9 @@ describe("ScreenPage — the age of the list being screened against", () => {
 			resolve: () => Promise.resolve([ofacList({ id: "EU_CONSOLIDATED" })]),
 		};
 		render(<ScreenPage />);
-		expect(await screen.findByText(/age unknown/i)).toBeInTheDocument();
+		expect(
+			await screen.findByText(/can't tell how old this list is/i),
+		).toBeInTheDocument();
 	});
 
 	it("still renders the search box and the list directory", async () => {

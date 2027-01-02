@@ -153,7 +153,7 @@ test("the example on the front page is what the app answers for that name", asyn
 	const found = await example.locator(".landing__dossier-entity").innerText();
 	await expect(example).toContainText(/on the US list \(OFAC\)/i);
 	await expect(example).toContainText("born 14 March 1971");
-	await expect(example).toContainText("also goes by “Vanya Fakovich”");
+	await expect(example).toContainText("also gives the name “Vanya Fakovich”");
 	await expect(example).toContainText(/spelled almost the same/i);
 	await expect(example).toContainText(/sound alike/i);
 

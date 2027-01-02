@@ -59,20 +59,20 @@
 		"clearCache": "Failed to clear cached lists"
 	},
 	"signingKey": {
-		"title": "Receipt signing key",
-		"description": "Every score receipt is signed with this browser's own key. Anyone with the public key below can check that a receipt was not changed after it was signed. The key is kept in this browser's local SQLite database and never leaves the device unless you export it.",
+		"title": "Key for score proofs",
+		"description": "This browser signs every score proof with its own key. Anyone who has the public key below can check that a proof was not changed after it was signed. The key is saved in this browser only, and it never leaves your device unless you export it.",
 		"loading": "Loading the signing key…",
 		"unavailable": "The signing key can't be loaded here: {{reason}}",
-		"publicKeyLabel": "Public key (share this to let others check your receipts)",
-		"memoryNotice": "This browser refused persistent storage, so the signing key lives only in this tab and is lost when you close it. Receipts you make now can only be checked later if you export the key below.",
+		"publicKeyLabel": "Public key (share it so that others can check your score proofs)",
+		"memoryNotice": "This browser would not save the key, so it is lost when you close this tab. To check today's score proofs later, export the key below.",
 		"error": "Something went wrong: {{message}}",
 		"export": {
 			"title": "Export the key",
-			"description": "Saves the key to a file, encrypted with a passphrase you choose (at least {{min}} characters). The file is a standard age file: useless without the passphrase, and the passphrase can't be recovered, so keep both safe.",
+			"description": "Saves the key to a file and locks it with a passphrase you choose (at least {{min}} characters). The file is useless without the passphrase, and nobody can recover a lost passphrase, so keep both safe.",
 			"passphrase": "Passphrase",
 			"confirm": "Repeat passphrase",
 			"button": "Export encrypted key",
-			"mismatch": "Passwords don't match.",
+			"mismatch": "The two passphrases don't match.",
 			"tooShort": "Use at least {{min}} characters.",
 			"done": "Key exported.",
 			"empty": "Enter a passphrase.",
@@ -84,7 +84,7 @@
 		},
 		"import": {
 			"title": "Import a key",
-			"description": "Replaces this browser's key with the one in an export file, for example when you move to a new computer. Receipts signed with the current key will then only verify with its public key, so export it first if you still need it.",
+			"description": "Replaces this browser's key with the one in an export file, for example when you move to a new computer. Score proofs signed with the current key can then only be checked with its public key, so export the current key first if you still need it.",
 			"file": "Key file",
 			"passphrase": "Import passphrase",
 			"button": "Import key",
@@ -104,7 +104,7 @@
 		},
 		"reset": {
 			"button": "Reset signing key…",
-			"warning": "Resetting deletes this key and makes a new one. Receipts signed before the reset can then only be verified with the public key you exported or wrote down (shown above). Export the key first if you may need to prove old receipts.",
+			"warning": "This deletes the key and makes a new one. Score proofs signed before can then only be checked with the old public key (shown above), so write it down or export the key first if you may need to prove an old score.",
 			"confirm": "Delete the key and make a new one",
 			"cancel": "Cancel",
 			"done": "Signing key reset. New public key: {{publicKey}}"

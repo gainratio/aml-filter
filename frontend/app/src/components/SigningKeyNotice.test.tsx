@@ -28,13 +28,19 @@ describe("SigningKeyNotice", () => {
 		await renderOver({ persistence: "memory", reason: "opfs-unavailable" });
 
 		expect(
-			await screen.findByText(/signing key is temporary/),
+			await screen.findByText(
+				/would not save your key, so it is lost when you close this tab/,
+			),
 		).toBeInTheDocument();
 	});
 
 	it("stays silent when the key is stored on the device", async () => {
 		await renderOver({ persistence: "opfs", pool: "p", file: "f" });
 
-		expect(screen.queryByText(/signing key is temporary/)).toBeNull();
+		expect(
+			screen.queryByText(
+				/would not save your key, so it is lost when you close this tab/,
+			),
+		).toBeNull();
 	});
 });

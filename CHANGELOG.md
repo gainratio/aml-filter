@@ -38,9 +38,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   "SARs filed" and "File SAR" only ever saved a report in this browser. The form, the
   list and the status now say that nothing is sent to FinCEN or any other authority.
 - **Guide pages corrected against the code and the live site.** Names are not converted
-  between alphabets; the first visit is about 80 MB in total, not 80 MB plus the model;
-  a phone starts with the US list only; the UK list is the FCDO's UK Sanctions List; the
-  app shows the list version, not the manifest hash, sequence and signature.
+  between alphabets; no search finds every spelling; a phone starts with the US list
+  only; only the Customers page checks customers again when a list changes; the UK list
+  is the FCDO's UK Sanctions List; the app shows the list version, not the manifest hash,
+  sequence and signature. The size of the first download is written in one place
+  (`frontend/app/src/lib/firstVisit.ts`).
 - **The home page example shows what the app really answers.** A browser test types the
   same made-up name into the app and compares. The old card showed a score, a "Tier 1"
   label and signal values that the app never produced.

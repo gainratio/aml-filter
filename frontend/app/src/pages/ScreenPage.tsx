@@ -28,6 +28,7 @@ import { CoverageNote } from "../components/CoverageNote";
 import { Footer } from "../components/Footer";
 import { SigningKeyNotice } from "../components/SigningKeyNotice";
 import { listAgeText, listDates, listNames } from "../lib/coverageText";
+import { FIRST_VISIT_MB } from "../lib/firstVisit";
 import { formatBytes } from "../lib/formatBytes";
 import { type ListCoverage, listCoverage } from "../lib/listCoverage";
 import { listName } from "../lib/plainLabels";
@@ -96,8 +97,7 @@ type Phase =
 
 // Maps each boot stage to its `screen`-namespace translation key. The
 // with-progress and without-progress banners share the same base key per stage,
-// so the wording stays consistent (the model line's accurate ~23 MB size — the
-// real quantized ONNX export is 22,972,370 bytes — lives in `boot.loadingModel`).
+// so the wording stays consistent.
 const STAGE_KEY: Readonly<Record<BootStage["kind"], string>> = {
 	downloading: "boot.downloading",
 	verified: "boot.verified",
@@ -773,7 +773,9 @@ function BootBanner({
 		<div className="screen-banner screen-banner--booting" role="status">
 			<span>{stageMessage(phase.stage, t)}</span>
 			{isFirstRunDownload(phase.stage) ? (
-				<span className="screen-banner__note">{t("boot.firstRunNote")}</span>
+				<span className="screen-banner__note">
+					{t("boot.firstRunNote", { firstVisitMb: FIRST_VISIT_MB })}
+				</span>
 			) : null}
 		</div>
 	);

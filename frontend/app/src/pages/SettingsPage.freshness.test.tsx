@@ -91,7 +91,7 @@ describe("SettingsPage — per-list freshness", () => {
 	it("shows a STALE list's REAL age and the reason, visibly", async () => {
 		render(<SettingsPage />);
 		const warning = await screen.findByText(
-			/Not updated for 3 days \(last update 29 July 2026\) — the EU feed was unreachable/i,
+			/Not updated for 3 days \(last update 29 July 2026\): the EU feed was unreachable/i,
 		);
 		expect(warning).toBeInTheDocument();
 		// Visible in the document flow — not a title attribute, not hover-only.
@@ -163,7 +163,7 @@ describe("SettingsPage — per-list freshness", () => {
 
 	// A bundle published before per-list freshness has no per-list `fetchedAt`, so
 	// the engine ages it from the bundle's own build stamp and says so. The age is
-	// real — it must NOT read "Age unknown" — but it is the BUNDLE's age, and the
+	// real — it must NOT say that we can't tell — but it is the BUNDLE's age, and the
 	// copy has to say that rather than claim a per-list refresh time we do not
 	// have. (aml-filter.com was serving exactly such a bundle when this shipped.)
 	it("states a legacy list's age as the BUNDLE's build time, not as a refresh", async () => {
@@ -177,9 +177,11 @@ describe("SettingsPage — per-list freshness", () => {
 		]);
 		render(<SettingsPage />);
 		expect(
-			await screen.findByText(/in a bundle built 4 hours ago/i),
+			await screen.findByText(/in the copy we built 4 hours ago/i),
 		).toBeInTheDocument();
-		expect(screen.queryByText(/age unknown/i)).not.toBeInTheDocument();
+		expect(
+			screen.queryByText(/can't tell how old this list is/i),
+		).not.toBeInTheDocument();
 	});
 
 	it("says the age is UNKNOWN rather than fresh when fetchedAt is unusable", async () => {
@@ -187,7 +189,9 @@ describe("SettingsPage — per-list freshness", () => {
 			{ ...LISTS[0], fetchedAt: "not-a-date" },
 		]);
 		render(<SettingsPage />);
-		expect(await screen.findByText(/age unknown/i)).toBeInTheDocument();
+		expect(
+			await screen.findByText(/can't tell how old this list is/i),
+		).toBeInTheDocument();
 		expect(screen.queryByText(/updated .* ago/i)).not.toBeInTheDocument();
 	});
 });

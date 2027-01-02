@@ -186,9 +186,8 @@ The boot + screen flow:
    `file_sha256`. Any signature or hash mismatch aborts the load — there is no fallback
    to unverified bytes. The resulting `SyncResult` (`version`, `manifestHash`,
    `chunksFetched`, `chunksReused`, `bytesFetched`) is exposed via
-   `ScreeningEngine.syncStats()` and rendered on `/screen` (`Signed watchlist synced · N chunks verified`,
-   `Cached watchlist verified · N chunks reused (0 B fetched)`, or
-   `Watchlist patch applied · X chunks updated, Y cached chunks reused`), while `/customers`
+   `ScreeningEngine.syncStats()` and shown in words on `/screen` (the `sync` texts in
+   `frontend/app/src/locales/en/screen.json`), while `/customers`
    provides an interactive **Check for updates** trigger (`checkForWatchlistUpdates()`)
    alongside the 30-minute background poller in `WorkstationGate`.
 3. **Materialize + decode.** The verified bundle is materialized into `catalog.json` +
@@ -404,30 +403,30 @@ output to `[0, 1]`, so an out-of-range score reaching the sealer is a bug or hos
 data — and a clamped signature would attest a number the engine never produced. Sealing
 therefore **throws** on any out-of-range score rather than clamping it. Verification
 independently re-checks the same range, plus that the inputs hash uses the `sha256`
-scheme — so even a validly-signed out-of-range receipt renders **Not verified**.
+scheme — so even a validly-signed out-of-range receipt reads "Score altered".
 
-**The six UI verification states.** The chip beside each match score renders exactly one
-of:
+**The six states of the check.** "Score proof" on each match says exactly one of:
 
-| State | Chip reads | When |
+| State | It reads | When |
 | --- | --- | --- |
-| pending | "Verification pending…" | receipt present, trust key still loading |
-| checking | "Verifying…" | key loaded, signature check in flight |
-| verified | "Verified" (✓) | signature and every subject check pass |
-| invalid | "Not verified — tampered or invalid signature" (✕) | payload, signature, or subject check fails |
-| wrong-key | "Not verified — untrusted signer" (⚠) | valid signature, but not this install's key |
-| unavailable | "Verification unavailable" (?) | browser storage blocked / trust key can't load |
+| pending | "Checking score proof…" | receipt present, trust key still loading |
+| checking | "Checking score proof…" | key loaded, signature check in flight |
+| verified | "Score unaltered" (✓) | signature and every subject check pass |
+| invalid | "Score altered — don't rely on it" (✕) | payload, signature, or subject check fails |
+| wrong-key | "Score proof from another device" (⚠) | valid signature, but not this install's key |
+| unavailable | "Score proof can't be checked here" (?) | browser storage blocked / trust key can't load |
 
-A receipt-bearing match **never renders without a chip** — there is no state in which a
-sealed score appears and its verification status is silently omitted.
+A match with a receipt **always says where its check stands**. The last three states also
+appear as a warning on the card itself, next to the score, so nobody has to open "Score
+proof" to learn that something is wrong.
 
 **Fail-closed on trust, additive on availability.** The receipt panel is never rendered
 without a ready trust anchor: while the key resolves the state is pending (the
 fail-closed default), and blocked storage lands on unavailable — a receipt is never
 judged against a stale or absent key. At the same time, receipts are **additive
 provenance**: screening never goes dark because provenance is unavailable. Matches still
-score, render, and can be reviewed; only the chip reports that the receipt could not be
-checked.
+score, render, and can be reviewed; only the warning on the card reports that the receipt
+could not be checked.
 
 **Where the key lives, and the move out of `localStorage`.** SQLite is the only store
 for app data: the seed is never written to `localStorage` or IndexedDB, and
@@ -448,7 +447,7 @@ old `localStorage` entry (if any) is not deleted, since it is still the only dur
 copy. There is no IndexedDB fallback. If another tab is holding the key database, the
 key is reported unavailable rather than a second key being invented.
 
-**Export, import and reset (`/settings` → Receipt signing key).**
+**Export, import and reset (`/settings` → Key for score proofs).**
 
 - **Export** writes the key to a standard [age](https://age-encryption.org/v1) file
   encrypted under a passphrase you choose (12+ characters, typed twice): scrypt at work
@@ -489,9 +488,8 @@ afterwards" — **not** proof the machine was uncompromised at signing time, and
 hardware-backed key. Treat it as an integrity seal on the score's journey from engine to
 screen, not as an attestation of the environment.
 
-**Where the verdict shows.** A good check is inside "Score proof" on the card, because
-it says nothing about the person. A check that did not pass or could not run is a
-warning on the card itself.
+**Why a good check is not on the card itself.** It says nothing about the person, so it
+stays inside "Score proof", one click away.
 
 **i18n and the panel labels.** Every app-rendered string, including the verdict words,
 goes through i18next like the rest of the app. The receipt panel is rendered by

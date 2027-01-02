@@ -50,9 +50,7 @@ async function resetKeyInAnotherTab(settings: Page): Promise<void> {
 
 	await settings.getByRole("button", { name: "Reset signing key…" }).click();
 	await expect(
-		settings.getByText(
-			/can then only be verified with the public key you exported/,
-		),
+		settings.getByText(/can then only be checked with the old public key/),
 	).toBeVisible();
 	await settings
 		.getByRole("button", { name: "Delete the key and make a new one" })

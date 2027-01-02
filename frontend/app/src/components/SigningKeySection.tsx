@@ -1,5 +1,5 @@
 /**
- * Settings → Receipt signing key. Shows this browser's public key (what a
+ * Settings → Key for score proofs. Shows this browser's public key (what a
  * reviewer pins to check receipts), says plainly when the key only lives in
  * this tab, and offers the three key operations:
  *   - export: the key encrypted under a passphrase (never plaintext)

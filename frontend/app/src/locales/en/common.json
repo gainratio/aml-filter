@@ -121,10 +121,10 @@
 	},
 	"listAge": {
 		"fresh": "updated {{age}} ({{date}})",
-		"freshFromBundle": "in a bundle built {{age}} ({{date}})",
+		"freshFromBundle": "in the copy we built {{age}} ({{date}})",
 		"old": "Not updated for {{age}} (last update {{date}})",
-		"oldWithReason": "Not updated for {{age}} (last update {{date}}) — {{reason}}",
-		"unknown": "Age unknown — this list cannot say when it was last refreshed"
+		"oldWithReason": "Not updated for {{age}} (last update {{date}}): {{reason}}",
+		"unknown": "We can't tell how old this list is"
 	},
 	"listsInUse": {
 		"names_one": "Your customers are checked against the {{lists}} list.",
@@ -172,6 +172,6 @@
 		"settingsLink": "Open Settings"
 	},
 	"signingKey": {
-		"temporary": "This browser refused persistent storage, so the signing key is temporary: it is lost when you close this tab, and score proofs made now can't be checked here later."
+		"temporary": "This browser would not save your key, so it is lost when you close this tab. Score proofs made now can't be checked here later."
 	}
 }

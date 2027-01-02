@@ -81,20 +81,19 @@ into the score, and which **source list** the match came from. Adjust the strict
 slider (Lenient / Balanced / Strict) to see the match threshold tighten. See
 [`ARCHITECTURE.md`](ARCHITECTURE.md) for the scoring contract.
 
-Beside each match score you'll also see a small **Verified** chip — the engine seals
-every score it produces with a signed **score receipt**. Expand **Score receipt** on the
-match card to see the full signed envelope: algorithm, signer key, payload hash,
-signature, sealed score, tier, engine version, watchlist version, identity inputs hash,
-Assay policy version, Assay input hash, and the five ordered contributions. Prove it to
-yourself: the verdict is computed in your browser, with no server asked, against
-this install's own key — if the sealed data were altered in any way, the chip would read
-**Not verified — tampered**.
+Every result also has a **Score proof**. The engine signs each score it gives, and the
+card checks that signature in your browser, with no server asked. Open **Score proof** to
+see the signed details: algorithm, signer key, payload hash, signature, score, strength,
+engine version, list version, and the five parts of the score. If any of it had been
+changed after it was signed, the card itself would warn **Score altered — don't rely on
+it**.
 
 That key belongs to this browser. To keep it when you clear browser data or move to a
-new computer, open **`/settings` → Receipt signing key → Export the key**, pick a
+new computer, open **`/settings` → Key for score proofs → Export the key**, pick a
 passphrase (12+ characters), and keep the file. **Import a key** on the new browser
-restores it, so your old receipts still verify there. **Reset signing key** makes a new
-key; after that, receipts signed earlier only verify against the public key you saved.
+restores it, so your old score proofs can still be checked there. **Reset signing key**
+makes a new key; after that, earlier score proofs can only be checked with the public key
+you saved.
 
 ## 3. Choose lists and sensitivity (`/settings`)
 
@@ -213,7 +212,7 @@ pnpm --filter aml-filter-app preview    # serves the dist/ build; open the print
 - **`/screen` never becomes ready** — it boots the embedder and verifies the signed
   watchlist bundle on first load; give the model fetch a moment on a cold cache, and
   confirm a clean browser console.
-- **"Local screening engine unavailable" on a fresh clone** — check the terminal: the
+- **"AML-Filter could not start" on a fresh clone** — check the terminal: the
   `dev` script stages the model weights and WASM runtime before Vite starts, and it
   fails loudly if a download or hash check fails. Re-run
   `pnpm --filter aml-filter-app dev`; it resumes and skips whatever is already staged

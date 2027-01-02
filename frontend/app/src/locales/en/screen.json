@@ -9,7 +9,7 @@
 	},
 	"scope": {
 		"all": "Searching {{count}} lists: {{names}}",
-		"allUnknown": "Searching every list in the signed catalog.",
+		"allUnknown": "Searching all the lists.",
 		"listsLabel": "Sanctions lists",
 		"usOnly": "Searching US OFAC only on this device, to save memory.",
 		"streamingNote": "Each search takes a few seconds on this device, because it checks the lists one at a time to save memory."
@@ -38,9 +38,9 @@
 	"boot": {
 		"downloading": "Downloading the sanctions lists…",
 		"downloadingProgress": "{{label}} {{pct}}% ({{size}} so far)",
-		"firstRunNote": "First visit only: up to about 80 MB. After that the search runs in this tab, and nothing you type leaves the device.",
+		"firstRunNote": "First visit only: up to about {{firstVisitMb}} MB. After that the search runs in this tab, and nothing you type leaves the device.",
 		"verified": "The lists are genuine.",
-		"loadingModel": "Getting the name checker ready (about 23 MB, first visit only)…",
+		"loadingModel": "Getting the name checker ready…",
 		"loadingModelProgress": "{{label}} {{pct}}%",
 		"loadingModelBytes": "{{label}} {{size}}",
 		"ready": "Ready.",

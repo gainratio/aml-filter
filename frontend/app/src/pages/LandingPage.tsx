@@ -8,6 +8,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Footer } from "../components/Footer";
 import { DEMO_STATS } from "../generated/landing-stats";
+import { FIRST_VISIT_MB } from "../lib/firstVisit";
 import { listName } from "../lib/plainLabels";
 import "../styles/landing.css";
 
@@ -212,7 +213,7 @@ function Hero() {
 						</Link>
 					</div>
 					<p className="landing__footnote">
-						{t("hero.footnote", { modelMb: DEMO_STATS.modelSizeMb })}
+						{t("hero.footnote", { firstVisitMb: FIRST_VISIT_MB })}
 					</p>
 				</div>
 

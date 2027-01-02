@@ -7,7 +7,7 @@
 		"audience": "Made for small businesses without a compliance team. A match means “look closer”, and you decide. This is not legal advice and not a compliance product, so don't rely on it to meet a legal obligation.",
 		"ctaPrimary": "▶ Check a name now",
 		"ctaSecondary": "Check your customer list",
-		"footnote": "The first visit downloads about 80 MB; after that the page opens in seconds. A phone starts with just the US list, and one tap adds the others."
+		"footnote": "The first visit downloads about {{firstVisitMb}} MB; after that the page opens in seconds. A phone starts with just the US list, and one tap adds the others."
 	},
 	"example": {
 		"heading": "Example",
@@ -21,7 +21,7 @@
 		"where": "On the US list (OFAC) · born 14 March 1971",
 		"why": "Why it matched",
 		"reasons": {
-			"alias": "The list says he also goes by “Vanya Fakovich”",
+			"alias": "The list also gives the name “Vanya Fakovich”",
 			"spelling": "That is spelled almost the same as the name you typed",
 			"sound": "The two sound alike when you say them"
 		},

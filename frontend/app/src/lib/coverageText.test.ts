@@ -173,11 +173,11 @@ describe("listAgeText — how old a list on offer is", () => {
 	it("says why our website could not refresh it, and warns once it is old", () => {
 		const missed = { stale: true, staleReason: "the feed was down" };
 		expect(listAgeText({ ...US, ...missed }, t, NOW)).toEqual({
-			text: "Not updated for 11 hours (last update 1 January 2027) — the feed was down",
+			text: "Not updated for 11 hours (last update 1 January 2027): the feed was down",
 			outOfDate: false,
 		});
 		expect(listAgeText({ ...old, ...missed }, t, NOW)).toEqual({
-			text: "Not updated for 196 days (last update 19 June 2026) — the feed was down",
+			text: "Not updated for 196 days (last update 19 June 2026): the feed was down",
 			outOfDate: true,
 		});
 	});
@@ -185,14 +185,14 @@ describe("listAgeText — how old a list on offer is", () => {
 	it("never claims a list's own update time when only the bundle's is known", () => {
 		const list = { ...US, agedFrom: "generatedAt" as const };
 		expect(listAgeText(list, t, NOW).text).toBe(
-			"in a bundle built 11 hours ago (1 January 2027)",
+			"in the copy we built 11 hours ago (1 January 2027)",
 		);
 	});
 
 	it("says the age is unknown rather than implying it is fresh", () => {
 		for (const list of [null, entry("OFAC_SDN", "not a date")]) {
 			expect(listAgeText(list, t, NOW)).toEqual({
-				text: "Age unknown — this list cannot say when it was last refreshed",
+				text: "We can't tell how old this list is",
 				outOfDate: true,
 			});
 		}

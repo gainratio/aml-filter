@@ -215,7 +215,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
 		expect(text).toMatch(/74\s*KB/i);
-		// Scoped to the stage line: the payoff note legitimately says "70 MB".
+		// Scoped to the stage line: the note beside it says how big the whole download is.
 		expect(text).not.toMatch(/0\s*MB so far/i);
 	});
 
@@ -231,7 +231,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 		expect(screen.getByRole("status").textContent ?? "").toMatch(/1\.4\s*MB/i);
 	});
 
-	it("tells the visitor the download is one-time and that screening stays in the tab", async () => {
+	it("tells the visitor how big the one-time download is and that screening stays in the tab", async () => {
 		setScript([
 			{
 				kind: "downloading",
@@ -241,7 +241,7 @@ describe("ScreenPage boot banner — a first-time visitor can tell what is happe
 		render(<ScreenPage />);
 		await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
 		const text = screen.getByRole("status").textContent ?? "";
-		expect(text).toMatch(/once|one-time|first/i);
+		expect(text).toMatch(/first visit only: up to about 80 MB/i);
 		expect(text).toMatch(/leaves the device/i);
 		// The note must NOT resurrect the withdrawn promise.
 		expect(text).not.toMatch(/runs offline|works offline|offline use/i);
