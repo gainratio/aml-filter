@@ -463,8 +463,8 @@ key is reported unavailable rather than a second key being invented.
 - **Reset** deletes the key (and any leftover `localStorage` copy) behind a warning:
   receipts signed before the reset can then only be verified with the public key you
   exported or wrote down. Every tab is told (BroadcastChannel); receipts already on
-  screen re-check and read "Not verified — untrusted signer", and the next screen signs
-  with the new key.
+  screen re-check and their cards warn "Score proof from another device", and the next
+  screen signs with the new key.
 
 **Corrupt-seed quarantine.** If an old `localStorage` seed is found corrupted, the
 engine does not silently destroy the evidence: only a SHA-256 digest, length, and
@@ -472,8 +472,8 @@ timestamp go into the `install_key_quarantine` table (the arbitrary value is nev
 copied), a fresh key is generated, and the returned key flags the reset
 (`resetFromCorruptSeed`). All key work runs under one origin-scoped Web Lock, so
 concurrent tabs cannot mint divergent keys. Receipts sealed before the reset now verify
-against a key this install no longer holds, so they read "Not verified — untrusted
-signer" — which is the honest answer.
+against a key this install no longer holds, so they read "Score proof from another
+device", which is the honest answer.
 
 **Availability when provenance cannot load.** Receipt sealing is additive: a blocked,
 quota-failing, or temporarily unavailable storage/crypto provider returns the original
@@ -487,12 +487,14 @@ afterwards" — **not** proof the machine was uncompromised at signing time, and
 hardware-backed key. Treat it as an integrity seal on the score's journey from engine to
 screen, not as an attestation of the environment.
 
-**i18n and the panel labels.** Every app-rendered string — the chip labels, all six
-states — goes through i18next like the rest of the app. The expanded receipt panel
-itself is rendered by `@gainratio/receipt-ui` 0.3.0. The app does not yet pass that
-library's injectable labels, so the panel-internal labels ("Algorithm", "Signer", …)
-remain English. (The `DossierCard` source comment points readers
-here.)
+**Where the verdict shows.** A good check is inside "Score proof" on the card, because
+it says nothing about the person. A check that did not pass or could not run is a
+warning on the card itself.
+
+**i18n and the panel labels.** Every app-rendered string, including the verdict words,
+goes through i18next like the rest of the app. The receipt panel is rendered by
+`@gainratio/receipt-ui` 0.3.0; the app passes it the verdict words but not the other
+injectable labels, so "Algorithm", "Signer key", … remain English.
 
 ## Local data model (SQLite-WASM)
 

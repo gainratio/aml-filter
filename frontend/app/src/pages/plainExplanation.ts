@@ -9,17 +9,25 @@
  * as-is rather than dropped.
  */
 import type { TFunction } from "i18next";
+import { AND } from "../lib/coverageText";
 
 const MATCHED_PREFIX = "Match due to: ";
 const WEAK_PREFIX = "Low confidence match";
 
 const PART_KEY: Readonly<Record<string, string>> = {
-	"strong vector similarity": "strongVector",
 	"strong name match": "strongName",
+	"strong vector similarity": "strongVector",
 	"alias match": "alias",
 	"DOB match": "dob",
 	"country match": "country",
 };
+
+/** What the engine can say about the name, strongest first. One is enough for a reader. */
+const NAME_PARTS = [
+	"strong name match",
+	"strong vector similarity",
+	"alias match",
+];
 
 export function plainExplanation(explanation: string, t: TFunction): string {
 	if (explanation.startsWith(WEAK_PREFIX)) {
@@ -28,13 +36,23 @@ export function plainExplanation(explanation: string, t: TFunction): string {
 	if (!explanation.startsWith(MATCHED_PREFIX)) {
 		return explanation;
 	}
-	const reasons = explanation
-		.slice(MATCHED_PREFIX.length)
-		.split(", ")
+	const parts = explanation.slice(MATCHED_PREFIX.length).split(", ");
+	const strongest = NAME_PARTS.find((part) => parts.includes(part));
+	const reasons = parts
+		.filter((part) => part === strongest || !NAME_PARTS.includes(part))
 		.map((part) => {
 			const key = PART_KEY[part];
 			return key === undefined ? part : t(`dossier.explain.parts.${key}`);
-		})
-		.join(", ");
-	return t("dossier.explain.matched", { reasons });
+		});
+	return t("dossier.explain.matched", { reasons: AND.format(reasons) });
+}
+
+/**
+ * The reasons that can move the score. "Person or organisation" never can (its
+ * weight is 0), because the app doesn't ask that question.
+ */
+export function countedReasons<R extends { readonly weight: number | null }>(
+	reasons: ReadonlyArray<R>,
+): ReadonlyArray<R> {
+	return reasons.filter((reason) => reason.weight !== 0);
 }

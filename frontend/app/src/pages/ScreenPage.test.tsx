@@ -780,8 +780,9 @@ describe("ScreenPage — in-browser search", () => {
 		await waitFor(() =>
 			expect(screen.getByText(/1 potential match/)).toBeTruthy(),
 		);
-		// The reasons[] detail block now carries the exact-DOB-match line.
-		expect(screen.getByText("Exact DOB match: 1971-03-14")).toBeTruthy();
+		expect(
+			screen.getByText("Date of birth", { selector: "dt" }).nextSibling,
+		).toHaveTextContent(/^the same$/);
 	});
 
 	it("omits dob from the engine.screen call when the DOB input is left empty", async () => {

@@ -32,14 +32,14 @@ describe("plainExplanation over every golden engine summary", () => {
 		expect(text).not.toMatch(/vector|similarity|DOB|Match due to|confidence/);
 	});
 
-	it("maps a full strong summary phrase by phrase", () => {
+	it("gives the strongest reason about the name, then what else is the same", () => {
 		expect(
 			plainExplanation(
 				"Match due to: strong vector similarity, strong name match, DOB match, country match",
 				t,
 			),
 		).toBe(
-			"Why it matched: the names are very alike, the spelling is very close, the date of birth matches, the country matches",
+			"Why it matched: one of the names on this entry is spelled almost the same, the date or year of birth is the same and the country is the same.",
 		);
 	});
 

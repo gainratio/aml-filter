@@ -68,15 +68,15 @@
 	},
 	"dossier": {
 		"facts": {
-			"aka": "aka",
-			"dob": "DOB",
-			"country": "country",
-			"address": "address",
-			"id": "id"
+			"aka": "Also known as",
+			"dob": "Born",
+			"country": "Country",
+			"address": "Address",
+			"id": "ID"
 		},
 		"ids": {
 			"passport": "passport {{value}}",
-			"nationalId": "national-id {{value}}"
+			"nationalId": "national ID {{value}}"
 		},
 		"whyScore": "Why this score?",
 		"scoreScale": "The score goes from 0 to 1. The higher it is, the closer the match.",
@@ -107,15 +107,20 @@
 			}
 		},
 		"similarity": "{{pct}}% alike",
+		"fact": {
+			"same": "the same",
+			"partly": "partly the same",
+			"different": "not the same, or not on the list"
+		},
 		"explain": {
-			"matched": "Why it matched: {{reasons}}",
-			"weak": "Weak match — check it by hand",
+			"matched": "Why it matched: {{reasons}}.",
+			"weak": "Weak match. Check it by hand.",
 			"parts": {
 				"strongVector": "the names are very alike",
-				"strongName": "the spelling is very close",
-				"alias": "matches a listed alias",
-				"dob": "the date of birth matches",
-				"country": "the country matches"
+				"strongName": "one of the names on this entry is spelled almost the same",
+				"alias": "it is close to one of the other names on this entry",
+				"dob": "the date or year of birth is the same",
+				"country": "the country is the same"
 			}
 		}
 	}

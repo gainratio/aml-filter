@@ -333,7 +333,8 @@ code {
 }
 .match-card__fact dt {
 	color: #64748b;
-	min-width: 5rem;
+	flex: none;
+	width: 6.5rem;
 }
 .match-card__fact dd {
 	color: #1e293b;
@@ -365,8 +366,8 @@ code {
 }
 .match-card__signal dt {
 	color: #64748b;
-	min-width: 9rem;
-	font-family: source-code-pro, Menlo, monospace;
+	flex: none;
+	width: 11.5rem;
 }
 .match-card__signal dd {
 	color: #1e293b;

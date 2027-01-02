@@ -19,7 +19,7 @@ import {
 	resolutionLabel,
 	tierLabel,
 } from "../lib/plainLabels";
-import { plainExplanation } from "./plainExplanation";
+import { countedReasons, plainExplanation } from "./plainExplanation";
 
 const REVIEW_NAMESPACES = ["review", "common"] as const;
 
@@ -220,7 +220,7 @@ function HistoryDrawer({
 	history: HistoryEntry | undefined;
 }) {
 	const { t } = useTranslation(REVIEW_NAMESPACES);
-	const reasons = match.reasons ?? [];
+	const reasons = countedReasons(match.reasons ?? []);
 	const hasEvidence = reasons.length > 0 || Boolean(match.explanation);
 
 	return (

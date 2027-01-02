@@ -120,11 +120,11 @@ test("boots over the signed bundle and screens the committed demo entity", async
 	await page.locator("#screen-dob-input").fill("1971-03-14");
 	const dobCard = scoredCard(page);
 	await expect(dobCard).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
-	await expect(dobCard).toContainText("1971-03-14");
+	await expect(dobCard).toContainText("14 March 1971");
 	await expect(
 		// The signal is labelled in plain words; the code stays `dob_match`.
-		dobCard.locator(".match-card__signal dt", { hasText: /date of birth/i }),
-	).toHaveCount(1, { timeout: RESULT_TIMEOUT_MS });
+		dobCard.locator(".match-card__signal", { hasText: /date of birth/i }),
+	).toContainText("the same", { timeout: RESULT_TIMEOUT_MS });
 
 	// --- negative: nonsense yields a clean no-match ---
 	await page.locator("#screen-dob-input").fill("");
@@ -165,12 +165,14 @@ test("the example on the front page is what the app answers for that name", asyn
 		timeout: RESULT_TIMEOUT_MS,
 	});
 	await expect(card.locator(".match-card__list")).toHaveText("US OFAC");
-	await expect(card).toContainText("1971-03-14");
+	await expect(card).toContainText("14 March 1971");
 	await expect(card.locator(".match-card__why")).toContainText(
-		/the spelling is very close/i,
+		/spelled almost the same/i,
 	);
 	await card.getByText("Why this score?").click();
-	await expect(card).toContainText("Alias match: Vanya Fakovich");
+	await expect(
+		card.locator(".match-card__signal", { hasText: /other name/i }),
+	).toContainText("Vanya Fakovich");
 	await expect(card.locator(".match-card__via")).toContainText(
 		/sounds similar/i,
 	);

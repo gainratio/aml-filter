@@ -655,7 +655,7 @@ describe("ReviewBoardPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: /history for R-TP/i }));
 		await waitFor(() =>
 			expect(
-				screen.getByText(/Name likeness · 55% weight/i),
+				screen.getByText(/Likeness to the main name · 55% weight/i),
 			).toBeInTheDocument(),
 		);
 		expect(screen.getByText(/no history recorded/i)).toBeInTheDocument();

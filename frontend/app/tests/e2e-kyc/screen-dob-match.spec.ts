@@ -11,10 +11,9 @@ import { expect, test } from "@playwright/test";
  * the UI: /screen had no date-of-birth input, so a query DOB never reached
  * `engine.screen({ dob })`. This guard drives the real /screen Date-of-birth
  * input with the known demo entity "Ivan Fakovich" (OFAC_SDN:0001) and its
- * published ISO DOB (1971-03-14), and asserts the dossier now surfaces the
- * exact-DOB-match reason the scorer emits ("Exact DOB match: 1971-03-14") — i.e.
- * the date input's YYYY-MM-DD value flowed through to the scored dob_match
- * signal. It also confirms a clean in-page console throughout.
+ * published ISO DOB (1971-03-14), and asserts the card says the date of birth is
+ * the same — i.e. the date input's YYYY-MM-DD value flowed through to the scored
+ * dob_match signal. It also confirms a clean in-page console throughout.
  *
  * `http://localhost` is a secure context — REQUIRED for OPFS + WebCrypto
  * fail-closed verification; a LAN IP / host.docker.internal would fail
@@ -71,10 +70,15 @@ test("entering a matching DOB on /screen surfaces the dob_match reason in the do
 	await expect(scoredCard).toBeVisible({ timeout: RESULT_TIMEOUT_MS });
 	await expect(scoredCard.locator(".match-card__name")).toHaveText(DEMO_NAME);
 
-	// The load-bearing assertion: the parity-locked scorer's exact-DOB-match
-	// reason is now rendered — i.e. the date input threaded its value into
-	// engine.screen({ dob }) and produced a scored dob_match signal.
-	await expect(scoredCard).toContainText(`Exact DOB match: ${DEMO_DOB_ISO}`);
+	// The load-bearing assertion: the parity-locked scorer's exact date match is
+	// on the card — i.e. the date input threaded its value into
+	// engine.screen({ dob }) and produced a scored dob_match signal. A matching
+	// year alone would read "partly the same".
+	await expect(
+		scoredCard
+			.locator(".match-card__signal", { hasText: "Date of birth" })
+			.locator("dd"),
+	).toHaveText("the same");
 
 	expect(errors, `in-browser errors:\n${errors.join("\n")}`).toEqual([]);
 });

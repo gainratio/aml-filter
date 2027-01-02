@@ -113,8 +113,14 @@ function failingService(error: unknown): KeyService {
 	};
 }
 
+/** The warning on the card itself. */
 function headBadge(container: HTMLElement): Element | null {
 	return container.querySelector(".match-card__head .receipt-status");
+}
+
+/** The verdict inside the closed "Score proof" part. */
+function proofBadge(container: HTMLElement): Element | null {
+	return container.querySelector(".match-card__receipt .receipt-status");
 }
 
 beforeEach(async () => {
@@ -145,21 +151,24 @@ describe("DossierCard receipt verdict", () => {
 				match.score_receipt?.payload.assay?.inputs_hash ?? "missing",
 			),
 		).toBeVisible();
-		expect(screen.getByText("Name likeness")).toBeVisible();
+		expect(screen.getByText("Likeness to the main name")).toBeVisible();
 		expect(screen.queryByText("name_vector")).toBeNull();
 		expect(screen.getByText("0.8 × 0.6 = 0.48")).toBeVisible();
 	});
 
-	it("renders a Score-unaltered icon+text badge beside the score for a receipt signed by this install", async () => {
+	// A shop owner can't know what "Score unaltered" means, and on the card's first
+	// line it pushed "Sanctioned" to second place. A good check is one tap away.
+	it("keeps a good check inside Score proof, as an icon and words", async () => {
 		const match = await signedMatch();
 		const { container } = renderCard(match);
 
 		await waitFor(() => {
-			expect(headBadge(container)?.getAttribute("data-status")).toBe(
+			expect(proofBadge(container)?.getAttribute("data-status")).toBe(
 				"verified",
 			);
 		});
-		const badge = headBadge(container);
+		expect(headBadge(container)).toBeNull();
+		const badge = proofBadge(container);
 		// The verdict must survive without color (WCAG 1.4.1): a distinct icon
 		// AND a distinct word label, in a live status region.
 		expect(badge?.getAttribute("role")).toBe("status");
@@ -171,7 +180,6 @@ describe("DossierCard receipt verdict", () => {
 		expect(badge?.querySelector(".receipt-status__text")?.textContent).toBe(
 			"Score unaltered",
 		);
-		// Beside the score, not instead of it.
 		expect(
 			container.querySelector(".match-card__head .match-card__score")
 				?.textContent,
@@ -221,7 +229,7 @@ describe("DossierCard receipt verdict", () => {
 		const match = await signedMatch();
 		const { container } = renderCard(match);
 		await waitFor(() => {
-			expect(headBadge(container)?.getAttribute("data-status")).toBe(
+			expect(proofBadge(container)?.getAttribute("data-status")).toBe(
 				"verified",
 			);
 		});
@@ -244,7 +252,7 @@ describe("DossierCard receipt verdict", () => {
 		if (receipt === undefined) throw new Error("test setup: receipt missing");
 		const { container, rerender } = renderCard(match);
 		await waitFor(() => {
-			expect(headBadge(container)?.getAttribute("data-status")).toBe(
+			expect(proofBadge(container)?.getAttribute("data-status")).toBe(
 				"verified",
 			);
 		});
@@ -271,23 +279,22 @@ describe("DossierCard receipt verdict", () => {
 	});
 });
 
-// A receipt-bearing match must NEVER render badge-less: a silent badge gap is
-// indistinguishable from "this match was never sealed", which quietly downgrades
-// the product's central trust claim. So the trust-anchor lifecycle gets its own
-// distinct, i18n'd rendered states — pending while the key loads, unavailable
-// when storage is blocked or the load fails — alongside the verify verdicts.
+// A receipt-bearing match must NEVER be silent about its check: a gap would read
+// as "this match was never sealed". "Score proof" always says where the check
+// stands, and a check that could not run or did not pass is on the card itself.
 describe("DossierCard trust-anchor states", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});
 
-	it("renders the verification-PENDING state while the trust anchor loads (never badge-less)", async () => {
+	it("says inside Score proof that the check is still running, without a warning", async () => {
 		const match = await signedMatch();
 		const { container } = renderCard(match);
 
-		// Synchronously after mount the key cannot have resolved yet — the badge
-		// must already exist, in its pending state, not appear later from nothing.
-		const badge = headBadge(container);
+		// Synchronously after mount the key cannot have resolved yet: "Score proof"
+		// must already say so, not appear later from nothing.
+		expect(headBadge(container)).toBeNull();
+		const badge = proofBadge(container);
 		expect(badge).not.toBeNull();
 		expect(badge?.getAttribute("data-status")).toBe("pending");
 		expect(badge?.querySelector(".receipt-status__text")?.textContent).toBe(
@@ -296,13 +303,13 @@ describe("DossierCard trust-anchor states", () => {
 
 		// And it resolves into the real verdict, not a dead placeholder.
 		await waitFor(() => {
-			expect(headBadge(container)?.getAttribute("data-status")).toBe(
+			expect(proofBadge(container)?.getAttribute("data-status")).toBe(
 				"verified",
 			);
 		});
 	});
 
-	it("renders the verification-UNAVAILABLE state when the trust-anchor load FAILS (never badge-less)", async () => {
+	it("warns on the card, and inside Score proof, when the key can't be read", async () => {
 		const match = await signedMatch();
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -328,16 +335,19 @@ describe("DossierCard trust-anchor states", () => {
 			"Score proof can't be checked here",
 		);
 
+		expect(proofBadge(container)?.getAttribute("data-status")).toBe(
+			"unavailable",
+		);
 		// No receipt panel may open against a missing trust anchor (fail-closed),
 		// and the failure is audit-logged as a structured event.
-		expect(container.querySelector(".match-card__receipt")).toBeNull();
+		expect(container.querySelector(".receipt-panel")).toBeNull();
 		expect(warn).toHaveBeenCalledWith(
 			"amlfilter.receipt.trust_anchor_load_failed",
 			expect.anything(),
 		);
 	});
 
-	it("renders the verification-UNAVAILABLE state when another tab holds the key", async () => {
+	it("warns on the card when another tab holds the key", async () => {
 		const match = await signedMatch();
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -359,12 +369,10 @@ describe("DossierCard receipt panel", () => {
 		const match = await signedMatch();
 		const { container } = renderCard(match);
 
-		// The disclosure appears once the install key (the trust anchor) has
-		// loaded — no verdict UI renders against a missing key (fail-closed).
+		// The panel appears once the install key (the trust anchor) has loaded:
+		// nothing is judged against a missing key (fail-closed).
 		await waitFor(() => {
-			expect(
-				container.querySelector("details.match-card__receipt"),
-			).not.toBeNull();
+			expect(container.querySelector(".receipt-panel")).not.toBeNull();
 		});
 		const disclosure = container.querySelector("details.match-card__receipt");
 		expect(disclosure?.querySelector("summary")?.textContent).toBe(
@@ -473,8 +481,15 @@ describe("DossierCard plain labels", () => {
 					contribution: 0.097,
 					description: "Sequence similarity: 0.387",
 				},
+				{
+					signal: "alias_match",
+					value: "Vanya Fakovich",
+					weight: 0.35,
+					contribution: 0.0875,
+					description: "Alias match: Vanya Fakovich",
+				},
 			],
-			explanation: "Match due to: strong vector similarity, alias match",
+			explanation: "Match due to: alias match",
 			...over,
 		};
 	}
@@ -494,16 +509,19 @@ describe("DossierCard plain labels", () => {
 		);
 	});
 
-	it("explains the score in plain words, never engine terms", () => {
+	// "Name likeness 50% alike" beside "Spelling close 97% alike" read like a
+	// contradiction. They look at different names, so each row says which.
+	it("explains the score in plain words, and says which name each number is about", () => {
 		const { container } = renderCard(scoredMatch());
 		fireEvent.click(screen.getByText("Why this score?"));
-		expect(screen.getByText("Name likeness")).toBeVisible();
-		expect(screen.getByText("75% alike")).toBeVisible();
-		expect(screen.getByText("Spelling close")).toBeVisible();
-		expect(screen.getByText("39% alike")).toBeVisible();
+		const row = (label: string) =>
+			screen.getByText(label).closest(".match-card__signal")?.textContent;
+		expect(row("Likeness to the main name")).toContain("75% alike");
+		expect(row("Spelling of the closest name")).toContain("39% alike");
+		expect(row("Other name that matched")).toContain("Vanya Fakovich");
 		expect(
 			screen.getByText(
-				"Why it matched: the names are very alike, matches a listed alias",
+				"Why it matched: it is close to one of the other names on this entry.",
 			),
 		).toBeVisible();
 		const text = container.textContent ?? "";
@@ -519,10 +537,11 @@ describe("DossierCard plain labels", () => {
 		}
 	});
 
-	it("says a question nobody asked did not count, not the engine's sentence", () => {
+	it("leaves out a question nobody asked", () => {
 		const { container } = renderCard(
 			scoredMatch({
 				reasons: [
+					...scoredMatch().reasons,
 					{
 						signal: "entity_type_match",
 						value: 0,
@@ -534,24 +553,50 @@ describe("DossierCard plain labels", () => {
 			}),
 		);
 		fireEvent.click(screen.getByText("Why this score?"));
-		expect(screen.getByText("Person or organisation")).toBeVisible();
-		expect(screen.getByText(/not asked/i)).toBeVisible();
-		expect(container.textContent).not.toMatch(/query/i);
+		expect(container.querySelectorAll(".match-card__signal")).toHaveLength(3);
+		expect(container.textContent).not.toMatch(/organisation|query/i);
 	});
 
-	it("labels the facts from the list in words", () => {
-		const { container } = renderCard(scoredMatch());
-		const labels = [
-			...container.querySelectorAll(".match-card__fact dt"),
-		].map((label) => label.textContent);
-		expect(labels).toContain("Also known as");
-		expect(labels).toContain("Born");
+	it.each([
+		[1, "the same"],
+		[0.5, "partly the same"],
+		[0, "not the same, or not on the list"],
+	])("says how the birth date and the country compare (%s)", (value, words) => {
+		const reason = { value, weight: 0.05, contribution: 0, description: "x" };
+		renderCard(
+			scoredMatch({
+				reasons: [
+					{ ...reason, signal: "dob_match" },
+					{ ...reason, signal: "country_match" },
+				],
+			}),
+		);
+		fireEvent.click(screen.getByText("Why this score?"));
+		expect(screen.getAllByText(words)).toHaveLength(2);
+	});
+
+	it("writes out the facts from the list", () => {
+		const { container } = renderCard(
+			scoredMatch({
+				aliases: ["Vanya Fakovich"],
+				dob: ["1971-03-14", "1972"],
+				countries: ["RU"],
+			}),
+		);
+		const facts = [...container.querySelectorAll(".match-card__fact")].map(
+			(fact) => [...fact.children].map((part) => part.textContent),
+		);
+		expect(facts).toEqual([
+			["Also known as", "Vanya Fakovich"],
+			["Born", "14 March 1971, 1972"],
+			["Country", "Russia"],
+		]);
 	});
 
 	it("says a no-reason low score is weak instead of printing the engine line", () => {
 		renderCard(
 			scoredMatch({ explanation: "Low confidence match (score: 0.492)" }),
 		);
-		expect(screen.getByText("Weak match — check it by hand")).toBeVisible();
+		expect(screen.getByText("Weak match. Check it by hand.")).toBeVisible();
 	});
 });

@@ -176,7 +176,7 @@ test("searches the sanctions list in-browser over the minified build, with full 
 		await scoredCard.locator(".match-card__signal dt").count(),
 	).toBeGreaterThan(0);
 	// the dossier carries the DOB the v3 watchlist publishes for this entity.
-	await expect(scoredCard).toContainText("1971-03-14");
+	await expect(scoredCard).toContainText("14 March 1971");
 	// A confident hit (0.75, above Balanced's 0.40 display line) leads as a
 	// PRIMARY card; nothing here is low-confidence, so no disclosure renders.
 	await expect(page.locator("details.screen-results__low")).toHaveCount(0);

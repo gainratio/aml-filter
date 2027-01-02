@@ -16,7 +16,8 @@ type Translate = TFunction<"common"> | TFunction;
 
 /** The app ships in English only; this fixes "1 January 2027", "US, UN and EU". */
 const LOCALE = "en-GB";
-const AND = new Intl.ListFormat(LOCALE, { type: "conjunction" });
+/** Joins words the way a person writes them: "US, UN and EU". */
+export const AND = new Intl.ListFormat(LOCALE, { type: "conjunction" });
 const DAY = new Intl.DateTimeFormat(LOCALE, {
 	dateStyle: "long",
 	timeZone: "UTC",

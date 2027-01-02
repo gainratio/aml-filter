@@ -62,6 +62,14 @@ export function riskLabel(code: string, t: Translate): string {
 	return lookup(t, "risk", code, code);
 }
 
+const COUNTRY = new Intl.DisplayNames(["en"], { type: "region" });
+
+/** A country by name. The US and EU lists give codes, the UK and UN lists names. */
+export function countryName(code: string, t: Translate): string {
+	const name = /^[A-Z]{2}$/.test(code) ? COUNTRY.of(code) : undefined;
+	return lookup(t, "country", code, name ?? code);
+}
+
 /** A customer's onboarding status (`PENDING_REVIEW`, `ACTIVE`, …) in words. */
 export function onboardingLabel(code: string, t: Translate): string {
 	return lookup(t, "onboarding", code, code);

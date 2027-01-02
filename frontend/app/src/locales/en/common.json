@@ -48,12 +48,15 @@
 			"SUPPRESSED": "No longer matched"
 		},
 		"reason": {
-			"name_vector": "Name likeness",
-			"name_sequence": "Spelling close",
-			"alias_match": "Matches a listed alias",
+			"name_vector": "Likeness to the main name",
+			"name_sequence": "Spelling of the closest name",
+			"alias_match": "Other name that matched",
 			"dob_match": "Date of birth",
 			"country_match": "Country",
 			"entity_type_match": "Person or organisation"
+		},
+		"country": {
+			"00": "Not known"
 		},
 		"risk": {
 			"SANCTION": "Sanctioned",

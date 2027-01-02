@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { i18n } from "../i18n";
 import {
 	actorLabel,
+	countryName,
 	kycRiskLabel,
 	listName,
 	matchEventLabel,
@@ -33,6 +34,20 @@ describe("listName — the four signed lists by plain name", () => {
 
 	it("falls back to the id only when there is no title either", () => {
 		expect(listName("CH_SECO", t)).toBe("CH_SECO");
+	});
+});
+
+describe("countryName — one spelling for a country", () => {
+	it.each([
+		["RU", "Russia"],
+		["IR", "Iran"],
+		// The UK and UN lists write the name out already.
+		["Congo (Democratic Republic)", "Congo (Democratic Republic)"],
+		// The EU list's own code for a country it doesn't know.
+		["00", "Not known"],
+		["XX", "XX"],
+	])("%s reads as %s", (code, name) => {
+		expect(countryName(code, t)).toBe(name);
 	});
 });
 
@@ -71,9 +86,9 @@ describe("review codes read as plain words", () => {
 
 describe("score reasons read as plain words", () => {
 	it.each([
-		["name_vector", "Name likeness"],
-		["name_sequence", "Spelling close"],
-		["alias_match", "Matches a listed alias"],
+		["name_vector", "Likeness to the main name"],
+		["name_sequence", "Spelling of the closest name"],
+		["alias_match", "Other name that matched"],
 		["dob_match", "Date of birth"],
 		["country_match", "Country"],
 		["entity_type_match", "Person or organisation"],

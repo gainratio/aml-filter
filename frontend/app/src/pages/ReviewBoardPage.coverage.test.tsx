@@ -172,7 +172,7 @@ describe("ReviewBoardPage — a report about a match", () => {
 		expect(narrative).toHaveTextContent(
 			"Lists searched in the last check: US (1 January 2027). Lists not searched: UN, EU and UK.",
 		);
-		fireEvent.change(screen.getByLabelText("Compliance officer"), {
+		fireEvent.change(screen.getByLabelText("Person responsible"), {
 			target: { value: "Avery Analyst" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save draft" }));

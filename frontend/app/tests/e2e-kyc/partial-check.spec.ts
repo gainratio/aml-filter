@@ -36,8 +36,9 @@ async function searchFor(page: Page, name: string): Promise<void> {
 }
 
 async function startReviewing(page: Page): Promise<void> {
-	await page.locator("#analyst-name").fill("Phone Analyst");
-	await page.getByRole("button", { name: /start reviewing/i }).click();
+	const name = page.locator("#analyst-name");
+	await name.fill("Phone Analyst");
+	await name.press("Enter");
 }
 
 async function onboard(page: Page, name: string): Promise<void> {

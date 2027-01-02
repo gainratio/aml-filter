@@ -11,6 +11,7 @@ import {
 	verifyMatchReceipt,
 } from "@amlfilter/browser";
 import {
+	type ReceiptLabels,
 	ReceiptPanel,
 	type ReceiptStatus,
 	useReceiptVerification,
@@ -18,14 +19,16 @@ import {
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dayText } from "../lib/coverageText";
 import { useKeyService } from "../lib/installKeysContext";
 import {
+	countryName,
 	listName,
 	reasonLabel,
 	riskLabel,
 	tierLabel,
 } from "../lib/plainLabels";
-import { plainExplanation } from "./plainExplanation";
+import { countedReasons, plainExplanation } from "./plainExplanation";
 
 /** The unified view model rendered for a directory entity or scored match. */
 export interface Dossier {
@@ -115,10 +118,15 @@ function identifierLines(
 	return lines;
 }
 
+/** "14 March 1971". An entry that gives only a year or a month keeps it as it is. */
+function birthDate(date: string): string {
+	return /^\d{4}-\d{2}-\d{2}$/.test(date) ? (dayText(date) ?? date) : date;
+}
+
 /**
  * The trust-anchor lifecycle around receipt verification. Every state is
- * RENDERED — a receipt-bearing match must never appear badge-less, because a
- * silent badge gap reads as "this match was never sealed".
+ * RENDERED in "Score proof": saying nothing about the check would read as
+ * "this match was never sealed".
  */
 type InstallKeyState =
 	| { readonly status: "loading" }
@@ -132,7 +140,7 @@ type InstallKeyState =
  * another), reset to `loading` — the fail-closed default — while resolving,
  * so a receipt is never judged against a stale key. A failed load (no Worker,
  * the key database held by another tab) lands on `unavailable` (rendered,
- * audit-logged), never on a silently missing badge.
+ * audit-logged), never on silence.
  */
 function useInstallKeyState(
 	receipt: ScoreReceipt | undefined,
@@ -171,21 +179,12 @@ function useInstallKeyState(
 }
 
 /**
- * Everything the head badge can say: the library's four verify verdicts plus
- * the two app-owned trust-anchor states.
+ * Everything a verdict can say: the library's four plus the two app-owned
+ * trust-anchor states.
  */
-type BadgeStatus = ReceiptStatus | "pending" | "unavailable";
+type VerdictStatus = ReceiptStatus | "pending" | "unavailable";
 
-const BADGE_ICON: Record<BadgeStatus, string> = {
-	pending: "…",
-	unavailable: "?",
-	checking: "…",
-	verified: "✓",
-	invalid: "✕",
-	"wrong-key": "⚠",
-};
-
-const BADGE_LABEL_KEY: Record<BadgeStatus, string> = {
+const VERDICT_KEY: Record<VerdictStatus, string> = {
 	pending: "dossier.receipt.status.pending",
 	unavailable: "dossier.receipt.status.unavailable",
 	checking: "dossier.receipt.status.checking",
@@ -194,65 +193,108 @@ const BADGE_LABEL_KEY: Record<BadgeStatus, string> = {
 	"wrong-key": "dossier.receipt.status.wrongKey",
 };
 
+/** Our words for the verdict the library's own panel shows. */
+function verdictLabels(t: TFunction): ReceiptLabels {
+	return {
+		status: {
+			checking: { text: t(VERDICT_KEY.checking) },
+			verified: { text: t(VERDICT_KEY.verified) },
+			invalid: { text: t(VERDICT_KEY.invalid) },
+			"wrong-key": { text: t(VERDICT_KEY["wrong-key"]) },
+		},
+	};
+}
+
+/** The verdicts shown outside the library's panel. A good one never is. */
+type ChipStatus = Exclude<VerdictStatus, "checking" | "verified">;
+
+const CHIP_ICON: Record<ChipStatus, string> = {
+	pending: "…",
+	unavailable: "?",
+	invalid: "✕",
+	"wrong-key": "⚠",
+};
+
 interface ReceiptStatusChipProps {
-	readonly status: BadgeStatus;
+	readonly status: ChipStatus;
 	readonly t: TFunction;
 }
 
 /**
  * App-rendered status chip: the same accessible markup contract as
  * receipt-ui's StatusPill (live status region, aria-hidden icon + word label —
- * WCAG 1.4.1), but with the label routed through i18next. Composed over the
- * library's public `useReceiptVerification` hook instead of `ReceiptBadge` so
- * every app-rendered string stays translatable; receipt-ui 0.3.0's injectable
- * panel labels are not yet wired here (tracked in docs/ARCHITECTURE.md).
+ * WCAG 1.4.1), for the two states the library doesn't know and for the warning
+ * on the card itself.
  */
 function ReceiptStatusChip({ status, t }: ReceiptStatusChipProps) {
 	return (
 		<span className="receipt-status" data-status={status} role="status">
 			<span aria-hidden="true" className="receipt-status__icon">
-				{BADGE_ICON[status]}
+				{CHIP_ICON[status]}
 			</span>
-			<span className="receipt-status__text">{t(BADGE_LABEL_KEY[status])}</span>
+			<span className="receipt-status__text">{t(VERDICT_KEY[status])}</span>
 		</span>
 	);
 }
 
-interface VerifyVerdictChipProps {
+interface SignedByProps {
 	readonly receipt: ScoreReceipt;
 	readonly publicKey: string;
 	readonly t: TFunction;
 }
 
-/** The verify verdict once the trust anchor is ready. A separate component so
- * the verification hook runs unconditionally (rules of hooks). */
-function VerifyVerdictChip({ receipt, publicKey, t }: VerifyVerdictChipProps) {
+/** A separate component so the verification hook runs unconditionally (rules of hooks). */
+function FailedVerdict({ receipt, publicKey, t }: SignedByProps) {
 	const status = useReceiptVerification(receipt, publicKey, verifyMatchReceipt);
-	return <ReceiptStatusChip status={status} t={t} />;
+	return status === "invalid" || status === "wrong-key" ? (
+		<ReceiptStatusChip status={status} t={t} />
+	) : null;
 }
 
-interface ReceiptVerdictProps {
+interface ReceiptProps {
 	readonly receipt: ScoreReceipt;
 	readonly keyState: InstallKeyState;
 	readonly t: TFunction;
 }
 
-/** One rendered state for every trust-anchor + verification combination. */
-function ReceiptVerdict({ receipt, keyState, t }: ReceiptVerdictProps) {
+/**
+ * The warning on the card itself, only when the score's check did not pass or
+ * could not run. A good check stays inside "Score proof", so the first thing on
+ * the card is what the list says about this person.
+ */
+function ReceiptWarning({ receipt, keyState, t }: ReceiptProps) {
 	if (keyState.status === "ready") {
 		return (
-			<VerifyVerdictChip
-				publicKey={keyState.publicKey}
-				receipt={receipt}
-				t={t}
-			/>
+			<FailedVerdict publicKey={keyState.publicKey} receipt={receipt} t={t} />
 		);
 	}
+	return keyState.status === "unavailable" ? (
+		<ReceiptStatusChip status="unavailable" t={t} />
+	) : null;
+}
+
+/** "Score proof": where the check stands, and the signed receipt once it can be judged. */
+function ReceiptProof({ receipt, keyState, t }: ReceiptProps) {
 	return (
-		<ReceiptStatusChip
-			status={keyState.status === "loading" ? "pending" : "unavailable"}
-			t={t}
-		/>
+		<details className="match-card__details match-card__receipt">
+			<summary>{t("dossier.receipt.summary")}</summary>
+			{keyState.status === "ready" ? (
+				<ReceiptPanel
+					expectedPublicKey={keyState.publicKey}
+					labels={verdictLabels(t)}
+					receipt={receipt}
+					renderPayload={(payload) => (
+						<ReceiptSubject payload={payload} t={t} />
+					)}
+					verify={verifyMatchReceipt}
+				/>
+			) : (
+				<ReceiptStatusChip
+					status={keyState.status === "loading" ? "pending" : "unavailable"}
+					t={t}
+				/>
+			)}
+		</details>
 	);
 }
 
@@ -329,16 +371,29 @@ const SIMILARITY_SIGNALS: ReadonlySet<string> = new Set([
 	"name_sequence",
 ]);
 
-/** One reason's value in plain words. Similarity signals become a percentage;
- * the rest keep the engine's own sentence (e.g. "Alias match: Vanya Fakovich"). */
-function reasonValue(reason: MatchReason, t: TFunction): string {
-	if (
-		SIMILARITY_SIGNALS.has(reason.signal) &&
-		typeof reason.value === "number"
-	) {
-		return t("dossier.similarity", { pct: Math.round(reason.value * 100) });
+/** Signals whose value is how far a fact agrees: 1 fully, 0 not at all. */
+const FACT_SIGNALS: ReadonlySet<string> = new Set([
+	"dob_match",
+	"country_match",
+]);
+
+/** One reason's value in plain words: a percentage, how far a fact agrees, or
+ * the other name that matched. A signal added later keeps the engine's sentence. */
+function reasonValue(
+	{ signal, value, description }: MatchReason,
+	t: TFunction,
+): string {
+	if (typeof value === "string") {
+		return value;
 	}
-	return reason.description ?? String(reason.value);
+	if (SIMILARITY_SIGNALS.has(signal)) {
+		return t("dossier.similarity", { pct: Math.round(value * 100) });
+	}
+	if (FACT_SIGNALS.has(signal)) {
+		const agrees = value === 1 ? "same" : value > 0 ? "partly" : "different";
+		return t(`dossier.fact.${agrees}`);
+	}
+	return description ?? String(value);
 }
 
 interface FoundViaProps {
@@ -380,8 +435,14 @@ interface DossierCardProps {
 export function DossierCard({ dossier }: DossierCardProps) {
 	const { t } = useTranslation("screen");
 	const identifiers = identifierLines(dossier.identifiers, t);
-	const places = [...new Set([...dossier.nationalities, ...dossier.countries])];
-	const receiptKeyState = useInstallKeyState(dossier.score_receipt);
+	const places = new Set(
+		[...dossier.nationalities, ...dossier.countries].map((country) =>
+			countryName(country, t),
+		),
+	);
+	const reasons = countedReasons(dossier.reasons ?? []);
+	const receipt = dossier.score_receipt;
+	const keyState = useInstallKeyState(receipt);
 	return (
 		<li className="match-card">
 			<div className="match-card__head">
@@ -392,12 +453,8 @@ export function DossierCard({ dossier }: DossierCardProps) {
 				{dossier.score !== undefined && (
 					<span className="match-card__score">{dossier.score.toFixed(3)}</span>
 				)}
-				{dossier.score_receipt !== undefined && (
-					<ReceiptVerdict
-						keyState={receiptKeyState}
-						receipt={dossier.score_receipt}
-						t={t}
-					/>
+				{receipt !== undefined && (
+					<ReceiptWarning keyState={keyState} receipt={receipt} t={t} />
 				)}
 				<span className="match-card__list">
 					{listName(dossier.source_list, t)}
@@ -415,10 +472,16 @@ export function DossierCard({ dossier }: DossierCardProps) {
 					/>
 				)}
 				{dossier.dob.length > 0 && (
-					<Fact label={t("dossier.facts.dob")} value={dossier.dob.join(", ")} />
+					<Fact
+						label={t("dossier.facts.dob")}
+						value={dossier.dob.map(birthDate).join(", ")}
+					/>
 				)}
-				{places.length > 0 && (
-					<Fact label={t("dossier.facts.country")} value={places.join(", ")} />
+				{places.size > 0 && (
+					<Fact
+						label={t("dossier.facts.country")}
+						value={[...places].join(", ")}
+					/>
 				)}
 				{dossier.addresses.length > 0 && (
 					<Fact
@@ -436,12 +499,12 @@ export function DossierCard({ dossier }: DossierCardProps) {
 					{plainExplanation(dossier.explanation, t)}
 				</p>
 			)}
-			{dossier.reasons !== undefined && dossier.reasons.length > 0 && (
+			{reasons.length > 0 && (
 				<details className="match-card__details">
 					<summary>{t("dossier.whyScore")}</summary>
 					<p className="match-card__scale">{t("dossier.scoreScale")}</p>
 					<dl className="match-card__signals">
-						{dossier.reasons.map((reason) => (
+						{reasons.map((reason) => (
 							<div className="match-card__signal" key={reason.signal}>
 								<dt>{reasonLabel(reason.signal, t)}</dt>
 								<dd>{reasonValue(reason, t)}</dd>
@@ -451,20 +514,9 @@ export function DossierCard({ dossier }: DossierCardProps) {
 					<FoundVia channels={dossier.retrieved_via} t={t} />
 				</details>
 			)}
-			{dossier.score_receipt !== undefined &&
-				receiptKeyState.status === "ready" && (
-					<details className="match-card__details match-card__receipt">
-						<summary>{t("dossier.receipt.summary")}</summary>
-						<ReceiptPanel
-							expectedPublicKey={receiptKeyState.publicKey}
-							receipt={dossier.score_receipt}
-							renderPayload={(payload) => (
-								<ReceiptSubject payload={payload} t={t} />
-							)}
-							verify={verifyMatchReceipt}
-						/>
-					</details>
-				)}
+			{receipt !== undefined && (
+				<ReceiptProof keyState={keyState} receipt={receipt} t={t} />
+			)}
 		</li>
 	);
 }

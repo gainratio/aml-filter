@@ -3,17 +3,18 @@ import { expect, type Page, test } from "@playwright/test";
 /**
  * C1 — the Avow score-receipt journey, proven END-TO-END over the minified
  * production build: the engine SEALS each returned match into a signed
- * receipt at screen time, the dossier card DISPLAYS it beside the score, and
- * the card VERIFIES it against this install's own key (the SQLite
- * install_key row the sealer signs with), rendering a fail-closed icon+text
- * verdict (WCAG 1.4.1 — never color-only).
+ * receipt at screen time, the card SHOWS it under "Score proof", and the card
+ * VERIFIES it against this install's own key (the SQLite install_key row the
+ * sealer signs with), rendering a fail-closed icon+text verdict (WCAG 1.4.1 —
+ * never color-only). A check that does not pass is also a warning on the card
+ * itself; a good one is not, because it says nothing about the person.
  *
  * The guard is property-based, not shape-based. The second half breaks the
  * trust property for real, through the product: a second tab resets the
  * signing key in Settings (behind its warning). The receipt already on screen
- * in the first tab was signed by the OLD key, so its badge must drop to the
- * distinct "untrusted signer" state; a fresh screen then signs with the NEW
- * key and verifies again. If this guard can no longer go red, it is measuring
+ * in the first tab was signed by the OLD key, so the card must warn that the
+ * proof is from another device; a fresh screen then signs with the NEW key and
+ * verifies again. If this guard can no longer go red, it is measuring
  * shape, not the property.
  */
 
@@ -101,25 +102,25 @@ test("seals → displays → verifies a score receipt in-browser; a reset key fa
 		"Ivan Fakovich",
 		{ timeout: RESULT_TIMEOUT_MS },
 	);
-	const badge = scoredCard.locator(".match-card__head .receipt-status");
-	await expect(badge).toHaveAttribute("data-status", "verified", {
+	const warning = scoredCard.locator(".match-card__head .receipt-status");
+	const panel = scoredCard.locator("section.receipt-panel");
+	const verdict = panel.locator(".receipt-status");
+	await expect(verdict).toHaveAttribute("data-status", "verified", {
 		timeout: RESULT_TIMEOUT_MS,
 	});
+	await expect(warning).toHaveCount(0);
+
+	// The full receipt is one disclosure away.
+	await scoredCard.locator("details.match-card__receipt > summary").click();
+	await expect(panel).toBeVisible();
 	// Icon + word label — the verdict must survive without color.
-	await expect(badge.locator(".receipt-status__text")).toHaveText(
+	await expect(verdict.locator(".receipt-status__text")).toHaveText(
 		"Score unaltered",
 	);
-	await expect(badge.locator(".receipt-status__icon")).toHaveAttribute(
+	await expect(verdict.locator(".receipt-status__icon")).toHaveAttribute(
 		"aria-hidden",
 		"true",
 	);
-	// Beside the score, not instead of it.
-	await expect(scoredCard.locator(".match-card__score")).not.toBeEmpty();
-
-	// The full receipt panel is one disclosure away.
-	await scoredCard.locator("details.match-card__receipt > summary").click();
-	const panel = scoredCard.locator("section.receipt-panel");
-	await expect(panel).toBeVisible();
 	await expect(panel).toContainText("Ed25519");
 	await expect(panel).toContainText("input fingerprint");
 
@@ -135,11 +136,12 @@ test("seals → displays → verifies a score receipt in-browser; a reset key fa
 	watchErrors(settings, errors);
 	await resetKeyInAnotherTab(settings);
 
-	// The receipt on screen was signed by the retired key: fail closed.
-	await expect(badge).toHaveAttribute("data-status", "wrong-key", {
+	// The receipt on screen was signed by the retired key: fail closed, and say so
+	// on the card itself.
+	await expect(warning).toHaveAttribute("data-status", "wrong-key", {
 		timeout: RESULT_TIMEOUT_MS,
 	});
-	await expect(badge.locator(".receipt-status__text")).toHaveText(
+	await expect(warning.locator(".receipt-status__text")).toHaveText(
 		"Score proof from another device",
 	);
 
@@ -154,8 +156,11 @@ test("seals → displays → verifies a score receipt in-browser; a reset key fa
 		{ timeout: RESULT_TIMEOUT_MS },
 	);
 	await expect(
-		rekeyedCard.locator(".match-card__head .receipt-status"),
+		rekeyedCard.locator(".receipt-panel .receipt-status"),
 	).toHaveAttribute("data-status", "verified", { timeout: RESULT_TIMEOUT_MS });
+	await expect(
+		rekeyedCard.locator(".match-card__head .receipt-status"),
+	).toHaveCount(0);
 
 	expect(
 		errors,
