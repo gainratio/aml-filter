@@ -15,8 +15,9 @@ export type { MatchTier };
  * Whether a match still reflects the facts a reviewer last saw. CURRENT = the
  * disposition (if any) is still valid; CHANGED = the watchlist entity moved
  * materially since it was last dispositioned and needs a fresh look; NOT_FOUND =
- * somebody decided about it, and the last check that searched its list no longer
- * found it. Set by replaceMatches; a new decision turns CHANGED into CURRENT.
+ * somebody decided about it, and it was not in the results of the last check that
+ * searched its list. Set by replaceMatches; a new decision turns CHANGED into
+ * CURRENT.
  */
 export type ReviewState = "CURRENT" | "CHANGED" | "NOT_FOUND";
 

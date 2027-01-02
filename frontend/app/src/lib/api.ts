@@ -17,6 +17,7 @@ import type {
 	CreateCustomerPayload,
 	MatchReasonJson,
 	RescanSummary,
+	ReviewState,
 	ScreeningConfig,
 } from "@amlfilter/workstation";
 import { LocalApiClient } from "./localApi";
@@ -160,13 +161,6 @@ export type ReviewResolutionStatus =
 
 /** A disposition a reviewer can apply (every status except PENDING). */
 export type ReviewDisposition = Exclude<ReviewResolutionStatus, "PENDING">;
-
-/**
- * Whether a match still reflects the facts a reviewer last saw. CURRENT = the
- * disposition (if any) is still valid; CHANGED = the watchlist entity moved
- * materially since it was last dispositioned and needs a fresh look.
- */
-type ReviewState = "CURRENT" | "CHANGED";
 
 /** The lifecycle event types recorded on a match's append-only audit trail. */
 type MatchEventType =

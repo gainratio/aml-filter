@@ -300,6 +300,28 @@ describe("ReviewBoardPage", () => {
 		).toBeNull();
 	});
 
+	it("keeps a decided match that the last check did not find, and says so", async () => {
+		mockClient.listReviewMatches.mockResolvedValue([
+			makeMatch({
+				resolution_status: "TRUE_POSITIVE",
+				reviewer_id: "Avery Analyst",
+				review_state: "NOT_FOUND",
+			}),
+		]);
+
+		renderBoard();
+
+		const row = (await screen.findByText("REF-001")).closest("tr");
+		if (row === null) throw new Error("row not found");
+		expect(
+			within(row).getByText("Confirmed match", { selector: "span.badge" }),
+		).toBeInTheDocument();
+		expect(within(row).getByText("Avery Analyst")).toBeInTheDocument();
+		expect(
+			within(row).getByText("Not in the results of the last check."),
+		).toBeInTheDocument();
+	});
+
 	it("renders the Resolve controls for a CHANGED row that already has a disposition", async () => {
 		mockClient.listReviewMatches.mockResolvedValue([
 			makeMatch({

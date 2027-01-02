@@ -68,6 +68,7 @@
 	"card": {
 		"score": "{{score}}%",
 		"changedBadge": "CHANGED — needs re-review",
+		"notFound": "Not in the results of the last check.",
 		"emptyReviewer": "-",
 		"resolved": "Resolved",
 		"fileSar": "File SAR",

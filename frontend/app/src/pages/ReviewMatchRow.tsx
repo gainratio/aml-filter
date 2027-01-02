@@ -146,6 +146,9 @@ export function MatchRow({
 							</span>
 						</div>
 					)}
+					{match.review_state === "NOT_FOUND" && (
+						<div className="mt-sm text-sm">{t("card.notFound")}</div>
+					)}
 					{filedSar && (
 						<div className="mt-sm">
 							<span className="badge badge-danger">
