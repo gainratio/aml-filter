@@ -8,7 +8,9 @@ test.describe("local-first app shell", () => {
 	test("shows the public landing at /", async ({ page }) => {
 		await page.goto("http://localhost:5173/");
 		await expect(page).toHaveURL("http://localhost:5173/");
-		await expect(page.locator("h1")).toContainText("entirely in your browser");
+		await expect(page.locator("h1")).toContainText(
+			"Check a name against the sanctions lists",
+		);
 	});
 
 	test("the workstation is reachable with no login gate", async ({ page }) => {

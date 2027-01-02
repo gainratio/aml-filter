@@ -14,12 +14,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   back as "No matches". `00123` became `123`, and the next customer with number 123 was
   dropped as a duplicate. East of London every birth date moved back by a day, and
   `04/03/1980` always meant 3 April. Now UTF-8 and UTF-16 arrive as written, a reference
-  keeps its zeros, and a date never passes through the computer's time zone. Where the
-  file leaves something open, the page asks: whether a few names look right when it had to
-  guess the letters, and which day `04/03/1980` means when no other date in the column
-  says so. When another date does, the page shows how it read them. The first five
-  customers are shown before anything is saved, and every row that stays out is named with
-  the reason.
+  keeps its zeros, and a date never passes through the computer's time zone. The page
+  shows the first customers before anything is saved. It asks when some letters may be
+  wrong, lets you choose which day `04/03/1980` means, and names the columns it doesn't
+  use.
 
   **Customers you imported before this version stay as they were stored**, with wrong
   letters in a name, without the zeros of a reference, or with a birth date one day early.
@@ -27,8 +25,21 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   For a wrong reference or birth date: if you haven't decided anything about that customer
   yet, delete the customer and import the file again. If you have, leave it. A coming
   update corrects such customers without deleting anything.
+- **Nobody is left out of an import unseen.** After an import the page lists every row
+  that stayed out, with the reason, and says that those customers are not checked. You can
+  save these rows as a file, correct them and import that file. A row now also stays out
+  when a comma may have cut its name in two, when a quotation mark in it is never closed
+  (that used to take the rows after it along), when a cell shows an error such as
+  `#VALUE!`, and when its number and name are already there with another birth date.
 - **The customers table shows names.** It listed customers by reference only. The name now
   comes first, with the reference under it.
+- **The home page example shows what the app answers on its sample list.** A browser test
+  types the same made-up name into the app and compares. The old card showed a score, a
+  "Tier 1" label and signal values that the app never produced.
+- **The home page says what a check can miss.** A phone or tablet searches the US list
+  only, until you tap once more. The customer page misses names that the search finds, and
+  on a phone, a tablet or a computer with little memory it checks the US list only, until
+  you turn on the others in Settings.
 
 - **PR CI no longer depends on the WAF-blocked custom domain.** The memory e2e
   lane mirrored the production bundle from `https://aml-filter.com/bundle/origin`;
@@ -91,6 +102,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a real iPhone.
 
 ### Changed
+
+- **The home page is written for the owner of a small business.** It says what the app
+  does, what it costs, what it downloads, how recent the lists are and that no search finds
+  every spelling. The description, the link preview and `llms.txt` start with the same
+  sentence, and a test compares them.
 
 - **`@gainratio/errors` bumped to `^0.3.1`** (0.3.1 makes a namespaced key with no
   translation fall back to English, not the raw key).
