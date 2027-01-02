@@ -6,7 +6,7 @@
 // cases that matter: a fresh list states its age, and a stale one states its
 // REAL age plus why it is stale — visibly, in text, with no hover required.
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../lib/api";
 import { SettingsPage } from "./SettingsPage";
@@ -91,11 +91,41 @@ describe("SettingsPage — per-list freshness", () => {
 	it("shows a STALE list's REAL age and the reason, visibly", async () => {
 		render(<SettingsPage />);
 		const warning = await screen.findByText(
-			/Not updated for 3 days — the EU feed was unreachable/i,
+			/Not updated for 3 days \(last update 29 July 2026\) — the EU feed was unreachable/i,
 		);
 		expect(warning).toBeInTheDocument();
 		// Visible in the document flow — not a title attribute, not hover-only.
 		expect(warning).toBeVisible();
+	});
+
+	it("warns about an old list even when the website did not flag it", async () => {
+		mockCatalogLists.mockResolvedValue([
+			{ ...LISTS[0], fetchedAt: "2026-06-19T00:00:00Z" },
+		]);
+		render(<SettingsPage />);
+		const warning = await screen.findByText(
+			"Not updated for 43 days (last update 19 June 2026)",
+		);
+		expect(warning).toHaveClass("watchlist-age--stale");
+	});
+
+	it("says what leaving a list out means, and nothing while all are on", async () => {
+		render(<SettingsPage />);
+		const eu = await screen.findByRole("checkbox", { name: /EU Consolidated/ });
+		expect(screen.queryByText(/can't clear anyone/)).toBeNull();
+		fireEvent.click(eu);
+		expect(
+			screen.getByText("The EU list is off, so a check can't clear anyone."),
+		).toBeInTheDocument();
+	});
+
+	it("does not promise that matches disappear with their list", async () => {
+		render(<SettingsPage />);
+		expect(
+			await screen.findByText(
+				/If you turn a list off, matches already found on it stay/,
+			),
+		).toBeInTheDocument();
 	});
 
 	it("does not present the stale list as if it were fresh", async () => {

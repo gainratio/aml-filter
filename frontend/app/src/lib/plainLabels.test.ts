@@ -59,7 +59,7 @@ describe("review codes read as plain words", () => {
 		["DISPOSITIONED", "Decision recorded"],
 		["REOPENED", "Reopened"],
 		["CHANGED", "Details changed"],
-		["SUPPRESSED", "Unchanged, kept as decided"],
+		["SUPPRESSED", "No longer matched"],
 	])("event %s reads as %s", (code, label) => {
 		expect(matchEventLabel(code, t)).toBe(label);
 	});

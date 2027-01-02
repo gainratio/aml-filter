@@ -45,7 +45,7 @@
 			"DISPOSITIONED": "Decision recorded",
 			"REOPENED": "Reopened",
 			"CHANGED": "Details changed",
-			"SUPPRESSED": "Unchanged, kept as decided"
+			"SUPPRESSED": "No longer matched"
 		},
 		"reason": {
 			"name_vector": "Name likeness",
